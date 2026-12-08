@@ -229,16 +229,23 @@ export function flatSplits(a: Activity): number[] {
 export function wallAnalysis(a: Activity): WallAnalysis | null {
   const raw = a.splits;
   if (!raw || raw.length < 25) return null;
-  const s = flatSplits(a);
+  // Dernier tour incomplet (arrivée à 80,56 km) : un « km » de 172 s fausserait les fenêtres de la fin
+  const partial = (a.km?.[raw.length - 1]?.[0] ?? 1000) < 800;
+  const s = flatSplits(a).slice(0, partial ? raw.length - 1 : raw.length);
   const mean = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;
+  const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)];
   const base = mean(s.slice(0, 20));
   let worst = 0;
+  for (let i = 24; i + 5 <= s.length; i++) worst = Math.max(worst, mean(s.slice(i, i + 5)));
+  // Un mur ne se rattrape pas : le ralentissement commence au premier tronçon de 5 km dont la médiane est ≥ 12 % au-dessus
+  // de la base et dont tous les suivants le sont aussi jusqu'à l'arrivée. Un arrêt au ravitaillement ou une portion
+  // technique (médiane qui revient ensuite) n'en est pas un ; la médiane écarte un km isolé très lent.
   let trigger: number | null = null;
-  for (let i = 24; i + 5 <= s.length; i++) {
-    const seg = mean(s.slice(i, i + 5));
-    worst = Math.max(worst, seg);
-    if (trigger === null && seg >= 1.2 * base) trigger = i;
+  for (let i = s.length - 5; i >= 24; i--) {
+    if (median(s.slice(i, i + 5)) < 1.12 * base) break;
+    trigger = i;
   }
+  if (worst < 1.2 * base) trigger = null;
   const fade = worst ? worst / base : 1;
   if (trigger === null) return { wall: false, wallKm: null, preWallKm: s.length, basePace: base, fade, potential: null };
   // Le tronçon de 5 km n'est que le déclencheur : le mur commence au premier km franchement plus lent (+8 %),
