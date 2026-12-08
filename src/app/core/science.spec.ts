@@ -125,10 +125,10 @@ describe('mur du marathon', () => {
   });
 
   it('en trail, une longue montée n’est pas un mur', () => {
-    // Km 30-37 en montée (+100 m/km) : 30 % plus lents au chrono, mais au même rythme ramené au plat
-    const times = Array.from({ length: 42 }, (_, i) => (i >= 29 && i < 37 ? 450 : 330));
+    // Km 30-42 en montée (+100 m/km) : 36 % plus lents au chrono, mais au même rythme ramené au plat
+    const times = Array.from({ length: 42 }, (_, i) => (i >= 29 ? 450 : 330));
     const km = times.map((t, i) => {
-      const up = i >= 29 && i < 37;
+      const up = i >= 29;
       return [1000, t, 150, up ? 100 : 5, up ? 0 : 5, 330, 0, 170];
     });
     const a = run('2025-11-09', 42.2, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' });
@@ -143,6 +143,15 @@ describe('mur du marathon', () => {
     const w = wallAnalysis(run('2025-11-09', 42.2, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' }))!;
     expect(w.wall).toBe(true);
     expect(w.preWallKm).toBe(30);
+  });
+
+  it('un ralentissement rattrapé (ravitaillement, portion technique) n’est pas le mur : il commence là où l’allure ne revient plus', () => {
+    // Ultra de 80 km : km 26-30 lents (arrêt), retour à la normale, puis effondrement durable dès le km 60
+    const times = Array.from({ length: 80 }, (_, i) => (i >= 25 && i < 30 ? 480 : i >= 59 ? 480 : 330));
+    const km = times.map((t) => [1000, t, 150, 5, 5, t, 0, 170]);
+    const w = wallAnalysis(run('2026-11-29', 80.5, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' }))!;
+    expect(w.wall).toBe(true);
+    expect(w.wallKm).toBe(60);
   });
 
   it('pondère l’exposant : le mur pèse moins que l’a priori', () => {
