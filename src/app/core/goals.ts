@@ -22,7 +22,7 @@ import { Activity, Athlete, Goal, Health, PlannedCalendar, PlannedSession } from
 import {
   CriticalSpeed, ExponentEstimate, Reference, SessionType, bestEfforts, criticalSpeed, heatPenalty, kmEffort, goalKmEffort,
   officialDistance, raceDistance, personalExponentFromRaces, references, riegel, tanda, tandaPace, timeForVdot, vickers, efficiency, isComparableEasy,
-  wallAnalysis,
+  wallAnalysis, lastMarathonRace,
 } from './science';
 import { clock } from './format';
 import { RacePlan, racePlan } from './race-plan';
@@ -1246,8 +1246,8 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
       advice.push(`Allure cible ${paceStr(pace)} /km : les 3 premiers km 2 à 3 s plus lents, puis régulier ; le dernier tiers dira s'il reste de la marge.`);
     }
   }
-  const lastMarathon = [...ctx.acts].reverse().find((a) => a.distanceKm >= 40 && wallAnalysis(a)?.wall);
-  if (lastMarathon && (goal.distanceKm >= 30 || goal.kind === 'trail')) {
+  const lastMarathon = lastMarathonRace(ctx.acts, ctx.types);
+  if (lastMarathon && wallAnalysis(lastMarathon)?.wall && (goal.distanceKm >= 30 || goal.kind === 'trail')) {
     advice.push(`Ton marathon s'est terminé au mur : vise 60 à 90 g de glucides par heure dès la première heure, et teste ton ravitaillement sur les sorties longues.`);
   }
   for (const i of items) if (i.advice && i.score < 1) advice.push(i.advice);

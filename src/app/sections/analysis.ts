@@ -6,7 +6,7 @@ import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import {
   SESSION_TYPES, SessionType, acwr, bestEfforts, dailyLoads, efSeries, foster, heatAdjustedPace, heatPenalty, marathonShape,
-  raceDistance, polarizationIndex, riegel, tanda, wallAnalysis, theilSen, timeForVdot, trimp, vdot, vickers, vo2maxCurve,
+  raceDistance, lastMarathonRace, polarizationIndex, riegel, tanda, wallAnalysis, theilSen, timeForVdot, trimp, vdot, vickers, vo2maxCurve,
 } from '../core/science';
 import { addDays, isoDay, monthly, parseDay, startOfWeek, weekly } from '../core/stats';
 import { freshnessState, pmc } from '../core/insights';
@@ -97,7 +97,7 @@ export class AnalysisSection {
   protected readonly best = computed(() => this.sci.references()[0] ?? null);
   private readonly tandaRes = computed(() => tanda(this.acts(), this.today));
   protected readonly lastMarathon = computed(() => {
-    const a = [...this.acts()].reverse().find((x) => this.sci.types().get(x.id) === 'race' && x.distanceKm >= 40);
+    const a = lastMarathonRace(this.acts(), this.sci.types());
     return a ? { a, wall: wallAnalysis(a) } : null;
   });
 

@@ -1,6 +1,6 @@
 import { Activity, Athlete } from './models';
 import {
-  PRIOR_EXPONENT, acwr, classify, officialDistance, raceDistance, personalExponentFromRaces, wallAnalysis, criticalSpeed, foster, heatPenalty, kmEffort, personalExponent, polarizationIndex, riegel,
+  PRIOR_EXPONENT, acwr, classify, officialDistance, raceDistance, lastMarathonRace, personalExponentFromRaces, wallAnalysis, criticalSpeed, foster, heatPenalty, kmEffort, personalExponent, polarizationIndex, riegel,
   tanda, theilSen, timeForVdot, trimp, vdot, vickers,
 } from './science';
 
@@ -124,6 +124,27 @@ describe('mur du marathon', () => {
     expect(w.potential!).toBeCloseTo(riegel(29 * 320, 29, 42.2), 6);
   });
 
+  it('en trail, une longue montée n’est pas un mur', () => {
+    // Km 30-37 en montée (+100 m/km) : 30 % plus lents au chrono, mais au même rythme ramené au plat
+    const times = Array.from({ length: 42 }, (_, i) => (i >= 29 && i < 37 ? 450 : 330));
+    const km = times.map((t, i) => {
+      const up = i >= 29 && i < 37;
+      return [1000, t, 150, up ? 100 : 5, up ? 0 : 5, 330, 0, 170];
+    });
+    const a = run('2025-11-09', 42.2, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' });
+    expect(wallAnalysis(a)!.wall).toBe(false);
+    // Sans le dénivelé par km, le même profil passerait pour un mur
+    expect(wallAnalysis({ ...a, km: undefined })!.wall).toBe(true);
+  });
+
+  it('en trail, un vrai ralentissement sur le plat reste un mur, au bon km', () => {
+    const times = [...new Array(30).fill(330), ...new Array(12).fill(450)];
+    const km = times.map((t) => [1000, t, 150, 5, 5, t, 0, 170]);
+    const w = wallAnalysis(run('2025-11-09', 42.2, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' }))!;
+    expect(w.wall).toBe(true);
+    expect(w.preWallKm).toBe(30);
+  });
+
   it('pondère l’exposant : le mur pèse moins que l’a priori', () => {
     const ten = run('2026-03-15', 10.05, 2580, { name: '10km de Valbourg', avgHr: 180, kind: 'road' });
     const total = crashed.reduce((a, b) => a + b, 0);
@@ -152,5 +173,24 @@ describe('mur du marathon', () => {
     expect(raceDistance({ ...base, distanceKm: 10.5 })).toBe(10500);
     const result = { event: '10 km', course: null, distanceKm: 10, officialSec: 2590, rank: null, finishers: null, sex: null, sexRank: null, sexCount: null, category: null, catRank: null, catCount: null, fetchedAt: '' };
     expect(raceDistance({ ...base, distanceKm: 10.5, result })).toBe(10000);
+  });
+});
+
+describe('dernier marathon', () => {
+  const races = (...ids: string[]) => new Map(ids.map((i) => [i, 'race' as const]));
+  it('ignore un trail de 70 km et retient la dernière course de distance marathon', () => {
+    const marathon = run('2026-04-12', 42.4, 12000, { id: 'm' });
+    const trail = run('2026-12-06', 70, 30000, { id: 't', kind: 'trail' });
+    const semi = run('2026-09-01', 21.1, 5400, { id: 's' });
+    expect(lastMarathonRace([marathon, semi, trail], races('m', 's', 't'))?.id).toBe('m');
+  });
+  it('exige une course et ignore une sortie longue ou un ultra sur route', () => {
+    const long = run('2026-05-01', 42, 14000, { id: 'l' });
+    const ultra = run('2026-06-01', 50, 18000, { id: 'u' });
+    expect(lastMarathonRace([long, ultra], races('u'))).toBeNull();
+  });
+  it('tient compte de la distance officielle saisie', () => {
+    const a = run('2026-04-12', 44.5, 12000, { id: 'm', result: { distanceKm: 42.195 } as Activity['result'] });
+    expect(lastMarathonRace([a], races('m'))?.id).toBe('m');
   });
 });
