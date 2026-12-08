@@ -4,6 +4,7 @@
  */
 import { Activity, Athlete, Goal } from './models';
 import { addDays, parseDay } from './stats';
+import { minetti } from '../../engine/fit/analyse';
 import { C } from '../ui/palette';
 
 const DAY_MS = 86_400_000;
@@ -174,6 +175,16 @@ export function raceDistance(a: Activity): number {
   return a.kind === 'trail' ? a.distanceKm * 1000 : officialDistance(a.distanceKm);
 }
 
+/** Dernière course sur route de distance marathon (± 4 %, distance officielle saisie comprise) ; les trails et ultras n'en sont pas */
+export function lastMarathonRace(acts: Activity[], types: Map<string, SessionType>): Activity | null {
+  for (let i = acts.length - 1; i >= 0; i--) {
+    const a = acts[i];
+    if (a.kind === 'trail' || types.get(a.id) !== 'race') continue;
+    if (Math.abs(raceDistance(a) - 42195) / 42195 < 0.04) return a;
+  }
+  return null;
+}
+
 export interface WallAnalysis {
   wall: boolean;
   /** Kilomètre où commence le premier tronçon de 5 km effondré */
@@ -189,27 +200,56 @@ export interface WallAnalysis {
 }
 
 /**
+ * Temps de chaque km ramené au plat, pour juger du ralentissement sans confondre une côte avec un mur.
+ * Source : l'allure ajustée des tours au km (FIT, Coros) ; à défaut, le temps corrigé du coût de la pente
+ * (Minetti, pente nette du km, D+/D− des tours) ; sans dénivelé par km, les temps bruts.
+ */
+export function flatSplits(a: Activity): number[] {
+  const s = a.splits ?? [];
+  const km = a.km;
+  if (!km || km.length < s.length) return s;
+  const flat = minetti(0);
+  return s.map((t, i) => {
+    const r = km[i];
+    // Tour de ~1 km seulement (les tours de séance ne sont pas alignés sur les splits)
+    if (!r || Math.abs(r[0] - 1000) > 120) return t;
+    const gap = r[5];
+    if (gap && gap > 0) return Math.max(t * 0.6, Math.min(t * 1.3, (gap * r[0]) / 1000));
+    if (r[3] == null && r[4] == null) return t;
+    const g = ((r[3] ?? 0) - (r[4] ?? 0)) / r[0];
+    return t * (flat / Math.max(0.3 * flat, minetti(g)));
+  });
+}
+
+/**
  * Détection du « mur » à partir des splits au km : un tronçon de 5 km après le 25e
- * au moins 20 % plus lent que les 20 premiers km (inspiré de Smyth 2018).
+ * au moins 20 % plus lent que les 20 premiers km (inspiré de Smyth 2018). Les km sont ramenés
+ * au plat (`flatSplits`) : une montée longue en trail n'est pas un mur.
  */
 export function wallAnalysis(a: Activity): WallAnalysis | null {
-  const s = a.splits;
-  if (!s || s.length < 25) return null;
+  const raw = a.splits;
+  if (!raw || raw.length < 25) return null;
+  const s = flatSplits(a);
   const mean = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;
   const base = mean(s.slice(0, 20));
   let worst = 0;
-  let wallKm: number | null = null;
+  let trigger: number | null = null;
   for (let i = 24; i + 5 <= s.length; i++) {
     const seg = mean(s.slice(i, i + 5));
     worst = Math.max(worst, seg);
-    if (wallKm === null && seg >= 1.2 * base) wallKm = i + 1;
+    if (trigger === null && seg >= 1.2 * base) trigger = i;
   }
   const fade = worst ? worst / base : 1;
-  if (wallKm === null) return { wall: false, wallKm: null, preWallKm: s.length, basePace: base, fade, potential: null };
-  // Dernier km avant le premier split plus lent de 8 % que l'allure de base
-  let pre = s.findIndex((x, i) => i >= 20 && x > 1.08 * base);
-  if (pre < 0 || pre > wallKm) pre = wallKm - 1;
-  const held = s.slice(0, pre).reduce((t, x) => t + x, 0);
+  if (trigger === null) return { wall: false, wallKm: null, preWallKm: s.length, basePace: base, fade, potential: null };
+  // Le tronçon de 5 km n'est que le déclencheur : le mur commence au premier km franchement plus lent (+8 %),
+  // remonté si le ralentissement avait déjà débuté avant la fenêtre (sinon le repère arrive 1 à 3 km trop tard)
+  const slow = (j: number) => s[j] > 1.08 * base;
+  let j = trigger;
+  while (j > 20 && slow(j - 1)) j--;
+  while (j < trigger + 4 && !slow(j)) j++;
+  const wallKm = j + 1;
+  const pre = j;
+  const held = raw.slice(0, pre).reduce((t, x) => t + x, 0);
   const potential = riegel(held, pre, a.distanceKm);
   return { wall: true, wallKm, preWallKm: pre, basePace: base, fade, potential };
 }

@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountsLoader } from './accounts.mjs';
@@ -389,6 +389,8 @@ test('sauvegarde : dix envois vides ne suffisent pas à tout effacer (30 jours),
   const tmp = store.tmpFile(id);
   writeFileSync(tmp, data);
   store.commitObject(id, tmp);
+  // Le ménage compare la date du fichier à l'horloge simulée : l'aligner, sinon le test dépend de la date réelle
+  utimesSync(join(store.dir, 'objects', id), new Date(now), new Date(now));
   store.putManifest({ version: 1, header: {}, blob: 'abc', objects: [id] }, null);
   for (let v = 2; v <= 11; v++) store.putManifest({ version: v, header: {}, blob: 'abc', objects: [] }, v - 1);
   store.gc();

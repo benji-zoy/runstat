@@ -5,12 +5,13 @@ import { PeriodService } from '../core/period.service';
 import { summarize, parseDay } from '../core/stats';
 import { activeDays, paceOf, runnerProfile, topN, weekStreaks } from '../core/insights';
 import { BADGES } from '../core/badges';
+import { rhythm } from '../core/recap-stats';
 import { headlineHeight, tripFor } from '../core/equivalences';
 import { clock, day, duration, km, num, pace, smart } from '../core/format';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_NAMES = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const SLIDES = 9;
+const SLIDES = 10;
 /** Plein écran (téléphone) : chaque diapositive reste affichée 6 s, comme une story */
 const SLIDE_MS = 6000;
 
@@ -61,6 +62,9 @@ const SLIDE_MS = 6000;
                 <div><b class="display">{{ duration(r.s.sec) }}</b><span>de course</span></div>
                 <div><b class="display">{{ r.weeks }}</b><span>semaines d'affilée max</span></div>
               </div>
+              @if (r.prevCount) {
+                <p class="sub">{{ r.s.count >= r.prevCount ? '+' : '−' }}{{ Math.abs(r.s.count - r.prevCount) }} sorties par rapport à {{ year() - 1 }}</p>
+              }
             }
             @case (1) {
               <p class="kicker">Distance parcourue</p>
@@ -137,6 +141,22 @@ const SLIDE_MS = 6000;
               </div>
             }
             @case (8) {
+              <p class="kicker">Ton rythme</p>
+              @if (r.rhythm.favDay; as d) {
+                <p class="big display accent">{{ d.name }}</p>
+                <p class="lead">ton jour de course favori ({{ d.count }} sorties){{ r.rhythm.slot ? ', surtout ' + r.rhythm.slot.label : '' }}.</p>
+              }
+              <div class="trio">
+                <div><b class="display">{{ r.rhythm.dayStreak }}</b><span>jour{{ r.rhythm.dayStreak > 1 ? 's' : '' }} d'affilée max</span></div>
+                @if (r.rhythm.bestWeek; as w) {
+                  <div><b class="display">{{ num(w.km) }}</b><span>km la semaine du {{ fmt(w.start) }}</span></div>
+                }
+                @if (r.rhythm.bestDay; as d) {
+                  <div><b class="display">{{ num(d.km) }}</b><span>km le {{ fmt(d.date) }}</span></div>
+                }
+              </div>
+            }
+            @case (9) {
               <p class="kicker">Badges gagnés en {{ year() }}</p>
               @if (r.badges.length) {
                 <div class="badges">
@@ -206,6 +226,8 @@ export class RecapPage {
       weeks: weekStreaks(acts, new Date(y, 11, 31)).longest,
       trip: tripFor(s.km, this.store.data()?.athlete?.homeCity),
       prevKm,
+      prevCount: all.filter((a) => a.date.startsWith(String(y - 1))).length,
+      rhythm: rhythm(acts),
       months,
       maxMonth,
       bestMonth: months.indexOf(Math.max(...months)),
