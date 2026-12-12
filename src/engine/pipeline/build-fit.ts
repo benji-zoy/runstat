@@ -1,11 +1,13 @@
 // Analyse les fichiers FIT (fit/*.fit) et les tracés sans FIT (tracks/*.{gpx,tcx,json}[.gz] : archive et API Strava)
-// et met en cache un résumé par sortie dans fit-derived/<clé>.json (fit/analyse.ts). Un fichier dont le cache est à
-// la version courante n'est pas relu, sauf avec `force`.
+// et met en cache un résumé par sortie dans fit-derived/<clé>.json (fit/analyse.ts), et sa chronologie tous les 10 m
+// à part dans fit-derived/<clé>.timeline.json.gz (fit/timeline.ts ; le résumé n'en garde que l'empreinte `timeline`).
+// Un fichier dont le cache est à la version courante n'est pas relu, sauf avec `force`.
 import { analyse, FIT_VERSION } from '../fit/analyse.ts';
+import { gzip } from '../archive/zip.ts';
 import { gunzip, parseFit } from '../fit/parse-fit.ts';
 import { parseTrack } from '../fit/track.ts';
 import type { FitAthlete } from '../fit/types.ts';
-import { decodeText, readJson, type FileStore } from '../storage/types.ts';
+import { decodeText, encodeText, readJson, type FileStore } from '../storage/types.ts';
 
 export interface FitSource {
   /** Clé de fichier = identifiant de la sortie (« strava-123 » pour « strava:123 », voir sources.ts) */
@@ -35,6 +37,9 @@ export async function analyseSource(bytes: Uint8Array, source: Pick<FitSource, '
   return analyse(data, athlete);
 }
 
+/** Chronologie en cache d'une sortie (gzip du JSON de fit/timeline.ts) */
+export const timelinePath = (key: string): string => `fit-derived/${key}.timeline.json.gz`;
+
 export interface BuildFitResult {
   done: number;
   skipped: number;
@@ -61,7 +66,15 @@ export async function buildFit(raw: FileStore, { force = false }: { force?: bool
     }
     try {
       const res = await analyseSource((await raw.read(source.path))!, source, athlete);
-      await raw.write(out, JSON.stringify(res ?? { v: FIT_VERSION, empty: true }));
+      const tlPath = timelinePath(source.key);
+      if (res?.timeline) {
+        const gz = await gzip(encodeText(JSON.stringify(res.timeline)));
+        await raw.write(tlPath, gz);
+        await raw.write(out, JSON.stringify({ ...res, timeline: `${FIT_VERSION}-${res.timeline.length}-${gz.length}` }));
+      } else {
+        await raw.remove(tlPath);
+        await raw.write(out, JSON.stringify(res ? { ...res, timeline: null } : { v: FIT_VERSION, empty: true }));
+      }
       done++;
     } catch (e) {
       warnings.push(`Échec ${source.key} : ${e instanceof Error ? e.message : e}`);

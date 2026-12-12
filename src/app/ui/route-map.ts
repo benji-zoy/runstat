@@ -1,9 +1,28 @@
-import { Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, effect, inject, input, signal, viewChild } from '@angular/core';
 import * as L from 'leaflet';
 import { C, resolveColor } from './palette';
 import { ThemeService } from '../core/theme.service';
 
-/** Carte Leaflet d'un ou plusieurs tracés (fond OpenStreetMap assombri). */
+/** Tracé coloré (jeton de couleur de palette.ts) : comparaison de tracés, tronçons gagnés ou perdus */
+export interface MapLine {
+  points: [number, number][];
+  color: string;
+  weight?: number;
+  opacity?: number;
+}
+
+/** Point déplacé sans recadrer la carte (fantôme : un coureur) */
+export interface MapDot {
+  lat: number;
+  lon: number;
+  color: string;
+  label?: string;
+}
+
+/**
+ * Carte Leaflet d'un ou plusieurs tracés (fond OpenStreetMap assombri). `lines` remplace `tracks` par des tracés colorés ;
+ * `dots` sont des points déplacés à chaque changement sans redessiner ni recadrer la carte.
+ */
 @Component({
   selector: 'app-route-map',
   template: '<div #map class="map"></div>',
@@ -18,12 +37,19 @@ import { ThemeService } from '../core/theme.service';
 })
 export class RouteMapComponent {
   /** Un ou plusieurs tracés [lat, lon][] */
-  readonly tracks = input.required<[number, number][][]>();
+  readonly tracks = input<[number, number][][]>([]);
+  readonly lines = input<MapLine[] | null>(null);
+  readonly dots = input<MapDot[]>([]);
   /** Opacité des tracés (plus faible pour une heatmap de nombreux tracés) */
   readonly opacity = input(0.95);
   private readonly el = viewChild.required<ElementRef<HTMLDivElement>>('map');
   private map?: L.Map;
   private layer?: L.LayerGroup;
+  private dotLayer?: L.LayerGroup;
+  private markers: L.CircleMarker[] = [];
+  private dotKey = '';
+  private bounds?: L.LatLngBounds;
+  private readonly ready = signal(false);
   private readonly theme = inject(ThemeService).theme;
 
   constructor() {
@@ -43,6 +69,15 @@ export class RouteMapComponent {
       }
       this.layer?.remove();
       this.layer = L.layerGroup().addTo(this.map);
+      const lines = this.lines()?.filter((l) => l.points.length > 1);
+      if (lines) {
+        for (const l of lines) L.polyline(l.points, { color: c(l.color), weight: l.weight ?? 4, opacity: l.opacity ?? 0.95 }).addTo(this.layer);
+        const all = lines.flatMap((l) => l.points);
+        this.bounds = all.length ? L.latLngBounds(all) : undefined;
+        if (this.bounds) this.map.fitBounds(this.bounds, { padding: [20, 20] });
+        this.ready.set(true);
+        return;
+      }
       for (const t of tracks) {
         L.polyline(t, { color: c(C.accent), weight: tracks.length > 20 ? 2 : 3.5, opacity: this.opacity() }).addTo(this.layer);
       }
@@ -53,7 +88,36 @@ export class RouteMapComponent {
       const all = tracks.flat();
       if (all.length) this.map.fitBounds(L.latLngBounds(all), { padding: [20, 20] });
       else this.map.setView([46.6, 2.4], 5);
+      this.ready.set(true);
     });
-    inject(DestroyRef).onDestroy(() => this.map?.remove());
+    // Points mobiles : créés une fois par jeu de couleurs, puis seulement déplacés
+    effect(() => {
+      const dots = this.dots();
+      const theme = this.theme();
+      if (!this.ready() || !this.map) return;
+      const key = theme + dots.map((d) => d.color + (d.label ?? '')).join('|');
+      if (key !== this.dotKey) {
+        this.dotLayer?.remove();
+        this.dotLayer = L.layerGroup().addTo(this.map);
+        this.markers = dots.map((d) => {
+          const m = L.circleMarker([d.lat, d.lon], { radius: 7, color: resolveColor(C.surface), weight: 2, fillColor: resolveColor(d.color), fillOpacity: 1 });
+          if (d.label) m.bindTooltip(d.label);
+          return m.addTo(this.dotLayer!);
+        });
+        this.dotKey = key;
+      } else dots.forEach((d, i) => this.markers[i].setLatLng([d.lat, d.lon]));
+      this.markers.forEach((m) => m.bringToFront());
+    });
+    // Carte créée avant d'avoir sa taille (bloc qui apparaît) : recadrée quand elle la prend
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (!this.map) return;
+      this.map.invalidateSize();
+      if (this.bounds) this.map.fitBounds(this.bounds, { padding: [20, 20] });
+    });
+    resize?.observe(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
+    inject(DestroyRef).onDestroy(() => {
+      resize?.disconnect();
+      this.map?.remove();
+    });
   }
 }

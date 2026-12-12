@@ -14,7 +14,14 @@ describe('analyse FIT', () => {
     expect(data.records?.length).toBe(2701);
     expect(data.records?.[10].timer_time).toBe(10);
     expect(data.laps?.length).toBe(3);
-    expect(analyse(data, athlete)).toEqual(expected.sortie);
+    const { timeline, ...summary } = analyse(data, athlete)!;
+    expect(summary).toEqual(expected.sortie);
+    // Chronologie tous les 10 m jusqu'à l'arrivée, avec position, altitude et FC
+    expect(timeline!.length).toBe(841);
+    expect(timeline![1][0]).toBe(10);
+    expect(timeline!.at(-1)![0]).toBe(8400);
+    expect(timeline!.at(-1)![1]).toBe(2700);
+    expect(timeline!.every((p) => p[2] != null && p[3] != null && p[4] != null)).toBe(true);
   });
 
   it('résumé cohérent : distance, côte, découplage, tours, caps', () => {

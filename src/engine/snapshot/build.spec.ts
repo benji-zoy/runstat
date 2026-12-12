@@ -3,6 +3,7 @@
 // octet hors generatedAt. Même chose avec le stockage IndexedDB (fake-indexeddb).
 import { IDBFactory } from 'fake-indexeddb';
 import { buildFit } from '../pipeline/build-fit.ts';
+import { gunzip } from '../fit/parse-fit.ts';
 import { indexedDbStorage } from '../storage/indexeddb.ts';
 import { memoryStorage } from '../storage/memory.ts';
 import type { FileData, Storage } from '../storage/types.ts';
@@ -64,6 +65,27 @@ describe('snapshot COROS + Google Health', () => {
   });
 });
 
+describe('chronologies (comparaison de tracés)', () => {
+  it('copiées dans la zone snapshot, seulement si elles changent, effacées avec leur sortie', async () => {
+    const storage = await load(memoryStorage(), corosRaw());
+    const { result } = await rebuild(storage);
+    expect(Object.keys(result.timelines)).toEqual(['100003']);
+    expect(result.timelines['100003']).toMatch(/^6-841-\d+$/);
+    const gz = await storage.snapshot.read('timelines/100003.json.gz');
+    const points = JSON.parse(new TextDecoder().decode(await gunzip(gz!)));
+    expect(points.length).toBe(841);
+    expect(JSON.parse((await storage.snapshot.readText('timelines/index.json'))!)).toEqual({ '100003': result.timelines['100003'] });
+    // Même empreinte : pas de nouvelle copie
+    await storage.snapshot.write('timelines/100003.json.gz', 'inchangé');
+    await writeSnapshot(storage, result);
+    expect(await storage.snapshot.readText('timelines/100003.json.gz')).toBe('inchangé');
+    // Sortie disparue : chronologie effacée
+    await writeSnapshot(storage, { ...result, timelines: {} });
+    expect(await storage.snapshot.read('timelines/100003.json.gz')).toBeNull();
+    expect(await storage.snapshot.readText('timelines/index.json')).toBe('{}');
+  });
+});
+
 describe('snapshot Strava + santé COROS', () => {
   it('identique à la sortie du pipeline Node', async () => {
     const { fit, result, coros, routes } = await rebuild(await load(memoryStorage(), stravaRaw()));
@@ -103,7 +125,7 @@ describe('stockage IndexedDB', () => {
       'date-2025-01-01-10.json',
       'date-2026-02-22-21.json',
     ]);
-    expect(await storage.raw.list('fit-derived')).toEqual(['100003.json']);
+    expect(await storage.raw.list('fit-derived')).toEqual(['100003.json', '100003.timeline.json.gz']);
     expect(await storage.raw.read('fit/100003.fit')).toEqual(corosRaw()['fit/100003.fit']);
     await storage.raw.remove('fit/100003.fit');
     expect(await storage.raw.read('fit/100003.fit')).toBeNull();

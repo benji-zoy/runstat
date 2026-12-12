@@ -4,9 +4,10 @@
 // moyenne et caps (coût des conditions). Fonction pure : le cache (data-raw/fit-derived/) est géré par
 // pipeline/build-fit.ts.
 import type { FitAthlete, FitData, FitDerived } from './types.ts';
+import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 5;
+export const FIT_VERSION = 6;
 
 export const EFFORT_DISTANCES = [400, 800, 1000, 1609, 3000, 5000, 10000, 15000, 21097, 30000, 42195];
 export const CURVE_DURATIONS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800];
@@ -371,6 +372,16 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
     if (c) altMean = Math.round(s / c);
   }
 
+  // Chronologie tous les 10 m (comparaison de tracés, compare/)
+  const timeline = buildTimeline({
+    dist,
+    time,
+    lat: recs.map((r) => r.position_lat ?? null),
+    lon: recs.map((r) => r.position_long ?? null),
+    alt: hasAlt ? alt : null,
+    hr,
+  });
+
   const temps = recs.map((r) => r.temperature).filter((t): t is number => t != null);
   const session = data.sessions?.[0] ?? {};
   return {
@@ -401,5 +412,6 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
     route: pts.length >= 2 ? encodePolyline(pts) : null,
     altMean,
     headings,
+    timeline,
   };
 }

@@ -48,6 +48,11 @@ export class LocalService {
     return text ? (JSON.parse(text) as CorosData) : null;
   }
 
+  /** Fichier de la zone snapshot (chronologies des sorties : timelines/<clé>.json.gz) */
+  async snapshotFile(path: string): Promise<Uint8Array | null> {
+    return (await this.store()).snapshot.read(path);
+  }
+
   async routes(): Promise<Record<string, string>> {
     const text = await (await this.store()).snapshot.readText('routes.json');
     return text ? JSON.parse(text) : {};

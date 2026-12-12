@@ -7,7 +7,8 @@
 //   fitness.txt      -> sortie brute de queryFitnessAssessmentOverview
 //   load.txt         -> sortie brute de queryTrainingLoadAssessment
 //   athlete.json     -> FC max / repos, sexe, poids (réglages)
-//   fit-derived/     -> analyses des fichiers FIT (pipeline/build-fit.ts)
+//   fit-derived/     -> analyses des fichiers FIT (pipeline/build-fit.ts), chronologies tous les 10 m recopiées dans la
+//                       zone snapshot (timelines/<clé>.json.gz, comparaison de tracés) par writeSnapshot
 //   splits/, laps/   -> splits et tours au km Coros des sorties sans FIT
 //   results/         -> classements officiels
 //   weather/         -> météo horaire Open-Meteo (scripts/fetch-weather.mjs), altitude, prévisions des objectifs
@@ -22,6 +23,7 @@
 // Tout passe par un FileStore : le même code tourne sur le NAS (Node) et dans le navigateur (IndexedDB).
 import type { FitDerived } from '../fit/types.ts';
 import { firstPoint } from '../fit/analyse.ts';
+import { timelinePath } from '../pipeline/build-fit.ts';
 import { combineHealth, type Health, type HealthFile } from '../parsers/google.ts';
 import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
@@ -40,7 +42,10 @@ export interface Athlete {
 }
 
 /** Analyse FIT dans le snapshot : sans la trace (routes.json), les splits ni les tours (portés par la sortie) */
-export type SnapshotFit = Omit<FitDerived, 'v' | 'route' | 'splits' | 'km'>;
+export type SnapshotFit = Omit<FitDerived, 'v' | 'route' | 'splits' | 'km' | 'timeline'>;
+
+/** Résumé en cache (fit-derived/<clé>.json) : la chronologie est à part, seule son empreinte reste */
+type CachedFit = Omit<FitDerived, 'timeline'> & { timeline?: string | null; empty?: boolean };
 
 export interface Weather {
   temp: number;
@@ -131,6 +136,8 @@ export interface SnapshotResult {
   snapshot: Snapshot;
   /** Traces GPS (polyline) par sortie, chargées à la demande */
   routes: Record<string, string>;
+  /** Chronologies tous les 10 m (fit-derived/<clé>.timeline.json.gz) : empreinte par sortie, copiées par writeSnapshot */
+  timelines: Record<string, string>;
   /** Activités COROS sans détail (`<labelId> <sportType> <date>`) ; null avec Strava */
   missing: string[] | null;
   stats: SnapshotStats;
@@ -235,13 +242,15 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
 
   // Analyses FIT : les traces GPS partent dans un fichier séparé, chargé à la demande
   const routes: Record<string, string> = {};
+  const timelines: Record<string, string> = {};
   let withFit = 0;
   for (const a of activities) {
-    const derived = await readJson<FitDerived & { empty?: boolean }>(raw, `fit-derived/${fileKey(a.id)}.json`);
+    const derived = await readJson<CachedFit>(raw, `fit-derived/${fileKey(a.id)}.json`);
     if (!derived) continue;
-    const { route, v, empty, splits, km, ...fit } = derived;
+    const { route, v, empty, splits, km, timeline, ...fit } = derived;
     if (empty) continue;
     if (route) routes[a.id] = route;
+    if (timeline) timelines[a.id] = timeline;
     if (splits?.length) a.splits = splits;
     if (km?.length) a.km = km;
     a.fit = fit;
@@ -397,14 +406,49 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   if (planned?.sessions) {
     snapshot.planned = { source: planned.source, fetchedAt: planned.fetchedAt, from: planned.from, to: planned.to, sessions: planned.sessions };
   }
-  return { snapshot, routes, missing: external ? null : missing, stats: { withFit, withLaps, withWeather, withResult }, warnings };
+  return { snapshot, routes, timelines, missing: external ? null : missing, stats: { withFit, withLaps, withWeather, withResult }, warnings };
 }
 
-/** Écrit coros.json et routes.json (zone snapshot) et missing-details.txt (données brutes, COROS seulement) */
-export async function writeSnapshot(storage: Storage, { snapshot, routes, missing }: SnapshotResult): Promise<void> {
+/**
+ * Écrit coros.json et routes.json (zone snapshot) et missing-details.txt (données brutes, COROS seulement), et met à jour
+ * les chronologies de la zone snapshot (timelines/<clé>.json.gz) : seules celles dont l'empreinte a changé sont recopiées
+ * depuis le cache, celles des sorties disparues sont effacées (timelines/index.json : empreinte par clé de fichier).
+ */
+export async function writeSnapshot(storage: Storage, { snapshot, routes, timelines = {}, missing }: SnapshotResult): Promise<void> {
   await storage.snapshot.write('coros.json', JSON.stringify(snapshot));
   await storage.snapshot.write('routes.json', JSON.stringify(routes));
+  await writeTimelines(storage, timelines);
   if (missing) await storage.raw.write('missing-details.txt', missing.join('\n') + (missing.length ? '\n' : ''));
+}
+
+export const TIMELINE_INDEX = 'timelines/index.json';
+/** Chronologie d'une sortie dans la zone snapshot */
+export const snapshotTimelinePath = (id: string): string => `timelines/${fileKey(id)}.json.gz`;
+
+async function writeTimelines(storage: Storage, timelines: Record<string, string>): Promise<void> {
+  const before = (await readJson<Record<string, string>>(storage.snapshot, TIMELINE_INDEX)) ?? {};
+  const after: Record<string, string> = {};
+  let changed = false;
+  for (const [id, sig] of Object.entries(timelines)) {
+    const key = fileKey(id);
+    if (before[key] === sig) {
+      after[key] = sig;
+      continue;
+    }
+    const bytes = await storage.raw.read(timelinePath(key));
+    if (!bytes) continue;
+    await storage.snapshot.write(snapshotTimelinePath(id), bytes);
+    after[key] = sig;
+    changed = true;
+  }
+  for (const key of Object.keys(before)) {
+    if (after[key]) continue;
+    await storage.snapshot.remove(`timelines/${key}.json.gz`);
+    changed = true;
+  }
+  if (changed) {
+    await storage.snapshot.write(TIMELINE_INDEX, JSON.stringify(after));
+  }
 }
 
 /** Résumé d'une construction, une ligne */
