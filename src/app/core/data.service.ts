@@ -13,6 +13,7 @@ export class DataService {
   readonly error = signal<string | null>(null);
   /** Compte sans données pour l'instant (nouveau compte hébergé : réglages et sources à renseigner, puis synchro) */
   readonly empty = signal(false);
+  private upgradeChecked = false;
 
   /** Toutes les sorties, triées de la plus ancienne à la plus récente */
   readonly activities = computed(() => this.data()?.activities ?? []);
@@ -65,6 +66,11 @@ export class DataService {
         this.empty.set(!d);
         this.error.set(null);
         if (d) this.setData(d);
+        // Une fois par ouverture : snapshot d'une version plus ancienne de l'analyse → recalcul, puis rechargement
+        if (d && !this.upgradeChecked) {
+          this.upgradeChecked = true;
+          void this.local.upgrade().then((done) => (done ? this.reload() : undefined), () => undefined);
+        }
       } catch (e) {
         this.error.set(`Stockage de l’appareil illisible (${(e as Error).message}).`);
       }

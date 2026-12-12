@@ -2,6 +2,7 @@
 // projeté dans l'ordre du parcours (geo.ts, projection monotone : aller-retour et boucles), d'où son temps de passage
 // à chaque point de la référence, t(d), et la courbe d'écart Δ(d). Aussi : positions à un instant donné (fantôme).
 import type { TimelinePoint } from '../fit/timeline.ts';
+import type { Portion } from './course.ts';
 import { frameAt, projectMonotone, toPath, type LatLon } from './geo.ts';
 
 /** Série d'un coureur sur la grille de la référence (même indice que ses points) */
@@ -34,6 +35,17 @@ export const latLonOf = (tl: TimelinePoint[]): LatLon[] => tl.filter(located).ma
 
 /** Série de la référence elle-même */
 export const selfSeries = (ref: TimelinePoint[]): Series => ({ t: ref.map((p) => p[1]), hr: ref.map((p) => p[5]) });
+
+/**
+ * Portion commune (course.ts, distances le long des tracés mesurés) ramenée aux distances des chronologies : la montre
+ * mesure autrement que la somme des segments du tracé (jusqu'à 2 % d'écart), sans quoi une portion de 75 km
+ * s'arrêterait 1 à 2 km avant sa fin.
+ */
+export function portionRange(p: Portion, ref: TimelinePoint[], other: TimelinePoint[]): AlignRange {
+  const kr = p.refLength > 0 ? ref[ref.length - 1][0] / p.refLength : 1;
+  const ko = p.otherLength > 0 ? other[other.length - 1][0] / p.otherLength : 1;
+  return { refFrom: p.refFrom * kr, refTo: p.refTo * kr, otherFrom: p.otherFrom * ko };
+}
 
 /** Indice du premier point dont la distance atteint `d` */
 export function indexAt(tl: TimelinePoint[], d: number): number {

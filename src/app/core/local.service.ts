@@ -7,6 +7,7 @@ import type { KeyedStore, Storage } from '../../engine/storage/types';
 import type { ArchiveImport } from '../../engine/archive/strava-archive';
 import type { ExportImport } from '../../engine/archive/export-import';
 import { EntryError } from './entry-error';
+import { needsUpgrade } from '../../engine/pipeline/local-state';
 import type { CorosData } from './models';
 
 interface Job {
@@ -25,6 +26,8 @@ export class LocalService {
   /** Calcul en cours (reconstruction ou import) */
   readonly busy = signal(false);
   readonly lastError = signal<string | null>(null);
+  /** Reconstruction de mise à niveau en cours (upgrade) */
+  readonly upgrading = signal(false);
   /** Appelé après chaque calcul réussi (sauvegarde automatique, core/account.service.ts) */
   onRebuilt?: () => void;
   private storage?: Promise<Storage>;
@@ -121,6 +124,23 @@ export class LocalService {
       throw e;
     }
     return { saved };
+  }
+
+  /**
+   * À l'ouverture : snapshot calculé par une version plus ancienne de l'analyse (FIT_VERSION, noté dans local-state.json)
+   * → une reconstruction, regroupée avec les autres. Vrai si elle a eu lieu (données à recharger). Sans cela, une
+   * nouveauté du moteur (chronologies de Comparer…) n'apparaîtrait qu'à la prochaine synchro ou saisie, et jamais pour
+   * qui n'a importé que l'archive Strava.
+   */
+  async upgrade(): Promise<boolean> {
+    if (!(await needsUpgrade(await this.store()))) return false;
+    this.upgrading.set(true);
+    try {
+      await this.rebuild();
+      return true;
+    } finally {
+      this.upgrading.set(false);
+    }
   }
 
   /** Reconstruction complète, regroupée : une demande qui attend encore son tour sert aussi aux saisies suivantes */

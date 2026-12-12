@@ -5,6 +5,7 @@ import { parseTrack } from '../../engine/fit/track';
 import type { TimelinePoint } from '../../engine/fit/timeline';
 import { gzip } from '../../engine/archive/zip';
 import { snapshotTimelinePath } from '../../engine/snapshot/build';
+import { DataService } from './data.service';
 import { LocalService } from './local.service';
 import { LOCAL_MODE } from './runtime';
 import type { Athlete } from './models';
@@ -30,7 +31,10 @@ const decode = async (gz: Uint8Array) => JSON.parse(new TextDecoder().decode(awa
 @Injectable({ providedIn: 'root' })
 export class CompareService {
   private readonly local = inject(LocalService);
+  private readonly store = inject(DataService);
   private readonly cache = new Map<string, Promise<TimelinePoint[] | null>>();
+  /** Snapshot des chronologies en cache (generatedAt) : nouveau snapshot (synchro, recalcul) = cache vidé */
+  private cachedFor: string | undefined;
   private seq = 0;
   /** Fichiers gardés sur l'appareil (local-first) */
   readonly kept = signal<ImportedTrack[]>([]);
@@ -38,17 +42,17 @@ export class CompareService {
   readonly canKeep = LOCAL_MODE;
 
   timeline(id: string): Promise<TimelinePoint[] | null> {
+    const generated = this.store.data()?.generatedAt;
+    if (generated !== this.cachedFor) {
+      this.cache.clear();
+      this.cachedFor = generated;
+    }
     let hit = this.cache.get(id);
     if (!hit) {
       hit = this.fetchTimeline(id).catch(() => null);
       this.cache.set(id, hit);
     }
     return hit;
-  }
-
-  /** Nouvelles données (synchro) : chronologies relues à la prochaine demande */
-  clear(): void {
-    this.cache.clear();
   }
 
   private async fetchTimeline(id: string): Promise<TimelinePoint[] | null> {
@@ -84,6 +88,10 @@ export class CompareService {
         ? parseTrack(ext, new TextDecoder().decode(bytes))
         : null;
     if (!data) throw new Error('format non reconnu : GPX, TCX ou FIT attendu');
+    // Tracé de parcours (GPX officiel d'une course, itinéraire) : des positions, mais aucune heure de passage
+    if (!data.records?.length && /<(trkpt|rtept|Trackpoint)\b/.test(new TextDecoder().decode(bytes.subarray(0, 200_000)))) {
+      throw new Error('ce fichier est un tracé de parcours, sans heures de passage : il faut l’enregistrement d’une sortie (export Strava, COROS, Garmin…)');
+    }
     const res = analyse(data, { hrMax: athlete.hrMax, hrRest: athlete.hrRest, lt1Hr: athlete.lt1Hr, lt2Hr: athlete.lt2Hr });
     if (!res?.timeline) throw new Error('aucun tracé GPS exploitable dans ce fichier');
     return {
