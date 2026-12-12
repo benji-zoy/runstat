@@ -179,7 +179,7 @@ export function validateGoals(list: unknown) {
 export function validateAthlete(obj: unknown) {
   const errors: string[] = [];
   const r = reader(obj, '', errors);
-  r.unknown(['hrMax', 'hrRest', 'lt1Hr', 'lt2Hr', 'sex', 'weightKg', 'heightCm', 'birthday', 'homeCity', 'raceWeights']);
+  r.unknown(['name', 'hrMax', 'hrRest', 'lt1Hr', 'lt2Hr', 'sex', 'weightKg', 'heightCm', 'birthday', 'homeCity', 'raceWeights']);
   const birthday = r.str('birthday', { required: true, pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
   if (birthday && !isRealDate(birthday)) errors.push('birthday : date inexistante');
   const athlete = clean({
@@ -194,6 +194,8 @@ export function validateAthlete(obj: unknown) {
     birthday,
     // Ville de départ des trajets des équivalences (liste de core/equivalences.ts, Paris si inconnue)
     homeCity: r.str('homeCity', { max: 40 }),
+    // Prénom affiché sans compte (mono-utilisateur, appli sans NAS) ; avec un compte, c'est celui de users.json
+    name: r.str('name', { max: 60, pattern: /^[^<>\u0000-\u001f\u007f]*\S[^<>\u0000-\u001f\u007f]*$/, msg: 'prénom sans < ni >' })?.replace(/\s+/g, ' ').trim(),
   });
   if (athlete.hrMax != null && athlete.hrRest != null && athlete.hrRest >= athlete.hrMax - 40)
     errors.push('hrRest : trop proche de la FC max');

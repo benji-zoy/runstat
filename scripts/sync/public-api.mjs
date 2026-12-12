@@ -30,7 +30,8 @@ import { allowedRequest, API_KEY_HEADER, BEARER_HEADER, GARMIN_API_URL, GARMIN_T
 import { AuthStore } from './auth-store.mjs';
 import { BackupError, BackupStore, MAX_OBJECT, OBJECT_ID } from './backup-store.mjs';
 import { ALGORITHMS, WebAuthnError, challengeOf, verifyAssertion, verifyRegistration } from './webauthn.mjs';
-import { userPaths } from './accounts.mjs';
+import { renameUser, userPaths } from './accounts.mjs';
+import { InvalidEntry } from './entries.mjs';
 import { parseUrl, pipeFile } from './http-safe.mjs';
 
 const MAX_JSON = 64 * 1024;
@@ -308,6 +309,18 @@ export function createPublicApi({
       };
     }
     if (m === 'DELETE' && path === '/auth/session') return auth.revokeSession(user.id, s.id), { status: 204 };
+    if (m === 'PUT' && path === '/auth/profile') {
+      // Nom affiché du compte de la session (users.json : vu aussi par le propriétaire et, plus tard, par les amis)
+      const body = await readJson(req);
+      const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
+      if (!keys || keys.some((k) => k !== 'name')) throw new HttpError(400, 'seul le champ name est accepté');
+      try {
+        return { status: 200, body: { user: publicUser(renameUser(usersDir, accounts(), user.id, body.name)) } };
+      } catch (e) {
+        if (e instanceof InvalidEntry) throw new HttpError(400, e.errors.join(' ; '));
+        throw e;
+      }
+    }
     const sid = path.match(/^\/auth\/sessions\/([\w-]{1,20})$/);
     if (m === 'DELETE' && sid) return { status: auth.revokeSession(user.id, sid[1]) ? 204 : 404 };
     if (m === 'POST' && path === '/auth/stepup/options')

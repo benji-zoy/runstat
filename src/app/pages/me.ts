@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
@@ -8,6 +8,8 @@ import { AccountService } from '../core/account.service';
 import { ThemeService } from '../core/theme.service';
 import { SyncService } from '../core/sync.service';
 import { ShellService } from '../core/shell.service';
+import { ProfileService } from '../core/profile.service';
+import { EntryError } from '../core/entry-error';
 import { LOCAL_MODE } from '../core/runtime';
 import { CAPABILITIES, sourcesOf } from '../core/sources';
 import { levelFor } from '../core/badges';
@@ -22,9 +24,26 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
   template: `
     <header class="profile">
       <span class="avatar" aria-hidden="true">{{ initial() }}</span>
-      <div>
-        <h1>{{ name() }}</h1>
-        <p class="lede">{{ lede() }}</p>
+      <div class="who">
+        @if (editing()) {
+          <form class="rename" (submit)="$event.preventDefault(); saveName(input.value)">
+            <input #input id="profile-name" aria-label="Ton prénom" class="name-input" [value]="profile.name()" maxlength="60" autocomplete="given-name"
+              placeholder="Ton prénom" (keydown.escape)="cancel()" [disabled]="saving()" />
+            <button type="submit" class="btn small primary" [disabled]="saving()">Enregistrer</button>
+            <button type="button" class="btn small" (click)="cancel()" [disabled]="saving()">Annuler</button>
+          </form>
+          <p class="lede">{{ renameHint() }}</p>
+          @if (nameError(); as e) { <p class="lede error" role="alert">{{ e }}</p> }
+        } @else {
+          <h1>
+            {{ name() }}
+            @if (profile.store()) {
+              <button type="button" class="edit" (click)="edit()" [attr.aria-label]="profile.name() ? 'Changer de prénom' : 'Indiquer ton prénom'"
+                [title]="profile.name() ? 'Changer de prénom' : 'Indiquer ton prénom'"><app-icon name="edit" /></button>
+            }
+          </h1>
+          <p class="lede">{{ lede() }}</p>
+        }
       </div>
     </header>
 
@@ -115,7 +134,22 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
       background: var(--accent-fill); color: var(--on-accent);
       font: 800 1.9rem var(--font-display); font-stretch: var(--display-stretch);
     }
-    .profile h1 { text-transform: none; }
+    .profile h1 { text-transform: none; display: flex; align-items: center; gap: 0.4rem; }
+    .who { min-width: 0; flex: 1; }
+    .edit {
+      display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: none; border-radius: 50%;
+      background: none; color: var(--text-muted); cursor: pointer; --icon: 1rem;
+    }
+    .edit:focus-visible { outline: 2px solid var(--accent); }
+    .edit:hover { color: var(--accent-text); }
+    .rename { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .name-input {
+      flex: 1 1 12rem; min-width: 0; padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-s);
+      background: var(--surface-2); color: var(--text-primary);
+      font: 800 1.5rem var(--font-display); font-stretch: var(--display-stretch);
+    }
+    .name-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .lede.error { color: var(--critical-text); }
     .lede { margin: 0.3rem 0 0; color: var(--text-muted); font-size: 0.9rem; }
     .stats { display: grid; gap: 0.75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.5rem; }
     .stat { display: grid; gap: 0.15rem; color: inherit; text-decoration: none; }
@@ -167,9 +201,43 @@ export class MePage {
   protected readonly km = km;
   protected readonly year = this.today.getFullYear();
 
-  private readonly known = computed(() => this.me.me()?.name?.trim() || this.sync.athleteName() || '');
-  protected readonly name = computed(() => this.known() || 'Moi');
-  protected readonly initial = computed(() => (this.known()[0] ?? 'M').toUpperCase());
+  protected readonly profile = inject(ProfileService);
+  protected readonly name = computed(() => this.profile.name() || 'Moi');
+  protected readonly initial = this.profile.initial;
+  protected readonly editing = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly nameError = signal<string | null>(null);
+  protected readonly renameHint = computed(() =>
+    this.profile.store() === 'nas' || this.profile.store() === 'account'
+      ? 'Affiché à la place de « Moi », et visible du propriétaire du NAS (et de tes amis, bientôt).'
+      : 'Affiché à la place de « Moi », sur cet appareil.',
+  );
+
+  protected edit(): void {
+    this.nameError.set(null);
+    this.editing.set(true);
+    setTimeout(() => {
+      const input = document.getElementById('profile-name') as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }
+  protected cancel(): void {
+    this.editing.set(false);
+    this.nameError.set(null);
+  }
+  protected async saveName(value: string): Promise<void> {
+    this.saving.set(true);
+    this.nameError.set(null);
+    try {
+      await this.profile.rename(value);
+      this.editing.set(false);
+    } catch (e) {
+      this.nameError.set(e instanceof EntryError ? e.errors.join(' ; ') : 'Enregistrement impossible');
+    } finally {
+      this.saving.set(false);
+    }
+  }
   protected readonly total = computed(() => this.store.activities().reduce((s, a) => s + a.distanceKm, 0));
   protected readonly yearKm = computed(() =>
     this.store.activities().filter((a) => a.date.startsWith(String(this.year))).reduce((s, a) => s + a.distanceKm, 0),

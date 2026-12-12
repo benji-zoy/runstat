@@ -252,7 +252,8 @@ logins: [login Tailscale] }]`, un seul propriétaire, logins uniques sans casse 
   `zone`, `MeService.lanLocked` désactive les boutons correspondants dans Réglages.
 Toutes les routes (`/api/sync`, `/api/fit`, saisie, `/api/strava/*`, `/api/data/<coros|routes>.json`) résolvent d'abord le compte puis
 ne touchent qu'à ses dossiers (`userPaths`) ; nginx renvoie `/data/` vers `/api/data/` (plus d'instantané dans la racine web).
-`GET /api/me` ; `GET|PUT /api/admin/users` (propriétaire par le tailnet seulement ; il garde son compte, son rôle et le login de sa
+`GET|PUT /api/me` (PUT `{ name }` seul : nom affiché de son propre compte, `renameUser`/`cleanName` d'`accounts.mjs`, 1 à 60 caractères
+sans `<>` ; local-first : `PUT /auth/profile`, session) ; `GET|PUT /api/admin/users` (propriétaire par le tailnet seulement ; il garde son compte, son rôle et le login de sa
 requête ; dossiers créés à l'ajout, données gardées au retrait) : bouton « Proches » de l'en-tête (`ui/forms/users-form.ts`). Ajouter un
 proche hébergé : son login Tailscale dans Proches, puis partager le nœud du NAS dans la console Tailscale (Machines › Partager). Nouveau
 compte : écran « Bienvenue » (404 sur `data/coros.json`), puis Réglages et sources. Le `state` OAuth de Strava est lié au compte.
@@ -590,6 +591,9 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
   Questions : prêt (→ Courses), potentiel, records, classements (barème FFA), récupération (avec santé), charge, progrès (efficacité, chaleur),
   endurance (durabilité), séances, habitudes (Quand / Comment), carte (`sections/places.ts` : carte thermique des parcours `core/heat.ts` +
   `ui/heat-map.ts`, rendu canvas, cadrée sur la zone la plus fréquentée ; lieux de départ), profil (Runner Matrix).
+- **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
+  local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
+  par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).
 - **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, amis (à venir), profil pour une IA, Souvenirs (`pages/memories.ts` : Récap, Badges, Jalons, Équivalences),
   réglages : athlète et sources, compte et sauvegarde, proches, apparence, confidentialité. Les fenêtres de saisie restent dans `app.html`
   et s'ouvrent par `ShellService.open('athlete' | 'users' | 'account')`.
