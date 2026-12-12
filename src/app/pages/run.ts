@@ -85,7 +85,12 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
       }
       <app-result-form #resultForm />
       <app-ai-export-dialog #aiDialog />
-      <button type="button" class="btn small ai" (click)="aiDialog.open({ run: a })"><app-icon name="chat" />Discuter de cette sortie avec une IA</button>
+      <div class="actions">
+        @if (comparable()) {
+          <a class="btn small" [routerLink]="['/comparer', a.id]"><app-icon name="compare" />Comparer avec mes autres passages</a>
+        }
+        <button type="button" class="btn small" (click)="aiDialog.open({ run: a })"><app-icon name="chat" />Discuter de cette sortie avec une IA</button>
+      </div>
 
       <div class="card detail">
         <app-activity-detail [activity]="a" />
@@ -113,7 +118,8 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     .figures.hero .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: 2.4rem; }
     @media (max-width: 600px) { .figures.hero { gap: 1rem 1.6rem; } .figures.hero .v { font-size: 2rem; } }
     .missing { display: grid; gap: 0.75rem; justify-items: start; }
-    .ai { justify-self: start; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .actions a { text-decoration: none; }
     .official { display: grid; gap: 0.6rem; }
     .o-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
     .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
@@ -154,6 +160,11 @@ export class RunPage {
   }
   protected distLabel = (km: number) =>
     Math.abs(km - 42.195) < 0.05 ? 'Marathon' : Math.abs(km - 21.0975) < 0.05 ? 'Semi' : `${num(km, km % 1 ? 1 : 0)} km`;
+  /** Tracé seconde par seconde (FIT ou tracé GPS), hors tapis : comparable à d'autres passages */
+  protected readonly comparable = computed(() => {
+    const a = this.activity();
+    return !!a?.fit && a.sportType !== 101;
+  });
   protected readonly isRace = computed(() => {
     const a = this.activity();
     return !!a && this.sci.types().get(a.id) === 'race';

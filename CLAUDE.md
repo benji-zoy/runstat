@@ -124,6 +124,24 @@ synchro, voir Synchronisation). Restent en Node : `server.mjs`, `import-health.m
 - Changement du moteur : `npm run data` avant / après sur la même copie de `data-raw/`, puis
   `node scripts/compare-snapshot.mjs <avant> <après>` (coros.json hors generatedAt, routes.json, fit-derived/, missing-details.txt) :
   zéro écart attendu, sauf changement voulu (alors incrémenter `FIT_VERSION` si l'analyse FIT change).
+- **Chronologies** (`fit/timeline.ts`, `FIT_VERSION` 6) : `analyse()` produit aussi `timeline`, un point tous les 10 m
+  `[dist m, t s, lat, lon, alt lissée, FC]` (positions et FC comblées par interpolation ; null sans GPS : tapis). `buildFit` la met à part
+  dans `fit-derived/<clé>.timeline.json.gz` (le résumé n'en garde que l'empreinte `timeline` = `version-points-octets`), `buildSnapshot` la
+  retire du snapshot (`timelines` du résultat : empreinte par sortie) et `writeSnapshot` recopie dans la zone snapshot
+  `timelines/<clé>.json.gz` seulement celles dont l'empreinte a changé (`timelines/index.json`), en effaçant celles des sorties
+  disparues. ≈ 12 Ko gz pour 6 km. Servies par `GET /api/data/timelines/<clé>.json.gz` (`app.mjs`, compte de la requête, gzip tel quel
+  sans Content-Encoding ; nginx renvoie 404 sur `/data/timelines/`, l'appli appelle donc `/api/` directement), lues dans IndexedDB en
+  local-first (`LocalService.snapshotFile`). `ng serve` les sert depuis `public/data/timelines/` décompressées au vol (JSON accepté).
+- **Comparaison de tracés** (`compare/`, pur) : `geo.ts` (repère local, `projectMonotone` : chaque point projeté près de la position
+  précédente, fenêtre de −20 à +250 m, détour rattrapé jusqu'à 3 km plus loin ; aller-retour et boucles suivis dans l'ordre ; index en grille),
+  `course.ts` (`sameCourse` : départs à moins de 300 m, distance ± 5 %, distance moyenne au tracé sous 100 m dans les deux sens, 90 %
+  du tracé suivi, donc le sens compte ; `findSameCourse` : toutes les sorties qui ont un tracé, toutes dates, triées par distance moyenne,
+  option `portions` : `commonPortion`, plus longue portion continue à moins de 40 m dans le même sens, 3 km au moins), `align.ts` (`align` :
+  temps de passage de l'autre sortie à chaque point de la référence, portion facultative ; `gapCurve` Δ(d) ; `atTime`, `refDistanceAt`
+  pour le fantôme), `segments.ts` (`segments` : montées et descentes ≥ 12 m et 3 % par hystérésis de 8 m, replats à part, plats découpés
+  vers 2 km au-delà de 3 km ; sans relief, points de passage, sinon km (5 km au-delà de 25 km) ; `compareSegments` : temps, allure
+  ajustée Minetti, FC moyenne, écart et `verdict` « à effort égal » ; `biggest` : trois plus gros gains et pertes). Tests : `compare.spec.ts`
+  (chronologies fictives : décalage, aller-retour, boucle en deux tours, portion, tronçons), `timeline.test.mjs` (route du NAS, cloisonnement).
 
 ## Appli publique et mode local-first (`core/runtime.ts`, `core/local.service.ts`, `core/engine.worker.ts`)
 
@@ -577,6 +595,15 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Aujourd'hui** (`pages/today.ts`) : en bref, séance du jour (calendrier COROS ou plan importé ; une fois faite, résumé de la sortie, et demain), prochaine course, forme du jour (santé + fraîcheur), année en cours, dernières sorties, 3 moments forts.
 - **Journal** (`pages/journal.ts`) : Sorties (`pages/activities.ts`, cartes sur téléphone), Volume (`sections/volume.ts` : période, cumul, hebdo,
   calendrier, régularité). Fiche d'une sortie à sa propre adresse : `/sortie/:id` (`pages/run.ts`).
+- **Comparer** (`/comparer/:id`, `pages/compare.ts`, `core/compare.service.ts`) : depuis la fiche d'une sortie avec FIT ou tracé (hors tapis)
+  et le bilan d'une course passée (`?objectif=` : points de passage du GPX pour les tronçons). « Tracés identiques » (`findSameCourse` sur
+  `routes.json`, préfiltre distance et départ à 30 km ; filtres « Courses seulement », « Portions communes »), avec température et temps en
+  conditions standard (`conditions.ts`) ; jusqu'à 3 passages cochés, plus « Importer un fichier » (GPX, TCX, FIT, .gz : `parseTrack` /
+  `parseFit` puis `analyse()` sur l'appareil, jamais envoyé ; « Garder » en local-first : zone raw `compare/<n>.json.gz`, sauvegardé).
+  Fantôme : tous les coureurs sur une seule carte (`ui/route-map.ts` : `lines` colorées, `dots` déplacés sans recadrer), couleurs
+  `C.s1` (cette sortie), `C.s2`… dans l'ordre de la sélection, mêmes points sur le profil d'altitude (SVG), temps commun, ×10 / ×60, écart
+  en direct ; `prefersReducedMotion()` : curseur seul. Courbe d'écart (`ui/chart.ts`), carte des tronçons gagnés / perdus face au premier
+  passage coché (`C.good` / `C.bad`), tableau des tronçons. Partie comparée = bout commun à tous (portion commune s'il y en a une).
 - **Courses** (`pages/goals.ts`) : petites cartes À venir et Passées, courbe des chronos estimés (`sections/prediction-history.ts` : 5 km →
   marathon, période 3 mois → tout) ; anciennes adresses `?section=<objectif>` → `/courses/<id>`, `?section=classements` → Comprendre.
   Fiche d'un objectif `/courses/:id` (`pages/goal.ts`) : l'essentiel en tête (indice et chrono probable), puis une petite carte par partie

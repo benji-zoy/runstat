@@ -2,6 +2,7 @@
 // compte, puis ne touche qu'aux dossiers de ce compte (userPaths). server.mjs monte une instance par port d'écoute.
 //   GET  /api/me    → { id, name, role, mode, multi, admin } (compte de la requête)
 //   GET  /api/data/coros.json | routes.json → instantané du compte (nginx y renvoie /data/)
+//   GET  /api/data/timelines/<clé>.json.gz → chronologie d'une sortie du compte (gzip, comparaison de tracés) : 200 | 404
 //   GET  /api/sync  → { running, queued, startedAt, nextAt, state (sync-state.json), log (fin du dernier run),
 //                       stravaClient, stravaConnected, stravaAthlete, corosConnected, googleConnected, googleClient,
 //                       garminConnected, garminExpiresOn (présence des applis, jetons et clés, jamais leur contenu),
@@ -47,6 +48,8 @@ const MAX_BODY = 64 * 1024;
 const MIN_GAP_MS = 20_000; // anti-rebond des clics
 const SIZE_TTL_MS = 60_000;
 const DATA_FILES = new Set(['coros.json', 'routes.json']);
+/** Chronologie d'une sortie (zone snapshot, src/engine/snapshot/build.ts) : clé de fichier de l'identifiant (fileKey) */
+const TIMELINE_FILE = /^timelines\/(\d{1,30}|(?:strava|garmin)-\d{1,30})\.json\.gz$/;
 const ENTRY = /^\/api\/(goals|cycles|athlete|sources|results\/[^/]+|plans\/[^/]+)$/;
 const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
@@ -274,12 +277,16 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
   /** Instantané du compte (coros.json, routes.json), avec ETag pour les requêtes conditionnelles du site */
   function data(req, res, name, paths) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'méthode non autorisée' });
-    if (!DATA_FILES.has(name)) return send(res, 404, { error: 'introuvable' });
+    const timeline = TIMELINE_FILE.test(name);
+    if (!DATA_FILES.has(name) && !timeline) return send(res, 404, { error: 'introuvable' });
     const file = join(paths.snapshot, name);
-    if (!existsSync(file)) return send(res, 404, { error: 'aucune donnée pour l’instant' });
+    if (!existsSync(file)) return send(res, 404, { error: timeline ? 'pas de chronologie pour cette sortie' : 'aucune donnée pour l’instant' });
     const st = statSync(file);
     const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-cache', ETag: etag };
+    // Chronologie : octets gzip tels quels (décompressés par l'appli), sans Content-Encoding que nginx ou le navigateur
+    // pourraient défaire en route
+    const type = timeline ? 'application/gzip' : 'application/json; charset=utf-8';
+    const headers = { 'Content-Type': type, 'Cache-Control': 'private, no-cache', ETag: etag };
     if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
     res.writeHead(200, { ...headers, 'Content-Length': st.size });
     if (req.method === 'HEAD') return res.end();

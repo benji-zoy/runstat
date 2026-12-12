@@ -102,6 +102,11 @@ const pct = (x: number) => `${x > 0 ? '+' : '−'}${fixed(Math.abs(x), 1)} %`;
         @switch (part()) {
           @case ('bilan') {
             @if (debrief(); as d) {
+              @if (d.activity.fit && d.activity.sportType !== 101) {
+                <a class="btn small compare" [routerLink]="['/comparer', d.activity.id]" [queryParams]="{ objectif: g.id }">
+                  <app-icon name="compare" />Comparer avec mes autres passages
+                </a>
+              }
               <app-race-debrief [ev]="e" [debrief]="d" [framed]="false" />
             } @else {
               <p>Pas de sortie trouvée pour {{ g.name }} le jour de la course (même jour ou lendemain, distance à ±15 %) : synchronise les données {{ sci.caps().label }}.</p>
@@ -125,6 +130,7 @@ const pct = (x: number) => `${x > 0 ? '+' : '−'}${fixed(Math.abs(x), 1)} %`;
   `,
   styles: `
     :host { display: grid; gap: 1.1rem; }
+    .compare { justify-self: start; margin-bottom: 0.9rem; text-decoration: none; }
     .back {
       justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem;
       color: var(--accent-text); font-weight: 600; text-decoration: none;

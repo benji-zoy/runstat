@@ -36,6 +36,8 @@ import { LOCAL_MODE } from '../core/runtime';
         <li>Sans compte, rien n'est envoyé à un NAS.</li>
         <li>Le GPX d'une course est lu sur l'appareil : seuls son profil d'altitude, ses points de passage nommés et son point de
           départ (arrondi à 0,01°, pour la météo) sont gardés avec l'objectif, pas le tracé.</li>
+        <li>Un fichier importé pour « Comparer » des tracés (GPX, TCX, FIT) est lu sur l'appareil, jamais envoyé ; il est oublié en
+          quittant la page, sauf si tu choisis « Garder » : il rejoint alors tes données (et leur sauvegarde chiffrée).</li>
       </ul>
       <h3>Tableau de bord hébergé sur le NAS (par Tailscale{{ local ? '' : ', celui que tu utilises' }})</h3>
       <ul>

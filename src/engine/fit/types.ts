@@ -1,5 +1,7 @@
 // Structure de sortie de fit-file-parser (mode « list ») réduite aux champs utilisés ; les tracés sans FIT
 // (fit/track.ts) produisent la même structure.
+import type { TimelinePoint } from './timeline.ts';
+
 
 export interface FitRecord {
   timer_time?: number;
@@ -69,6 +71,11 @@ export interface FitDerived {
   route: string | null;
   altMean: number | null;
   headings: number[][] | null;
+  /**
+   * Chronologie tous les 10 m (fit/timeline.ts), produite par analyse() ; hors du résumé en cache
+   * (fit-derived/<clé>.timeline.json.gz) et du snapshot (timelines/<clé>.json.gz)
+   */
+  timeline?: TimelinePoint[] | null;
 }
 
 /** Cache d'une sortie sans analyse possible */
