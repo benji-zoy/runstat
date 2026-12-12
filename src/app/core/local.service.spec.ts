@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { IDBFactory } from 'fake-indexeddb';
 import { EntryError } from './entry-error';
 import { LocalService } from './local.service';
+import { FIT_VERSION } from '../../engine/fit/analyse';
+import { LOCAL_STATE } from '../../engine/pipeline/local-state';
 
 // Saisie en mode local-first : mêmes règles de validation que le NAS (src/engine/entries.ts), écriture dans IndexedDB
 describe('saisie sur l’appareil', () => {
@@ -39,5 +41,22 @@ describe('saisie sur l’appareil', () => {
   it('snapshot absent : compte vide', async () => {
     expect(await local.snapshot()).toBeNull();
     expect(await local.routes()).toEqual({});
+  });
+
+  it('à l’ouverture : snapshot d’une version plus ancienne de l’analyse → une reconstruction, une seule', async () => {
+    let during = false;
+    const rebuild = vi.spyOn(local, 'rebuild').mockImplementation(async () => ((during = local.upgrading()), 'ok'));
+    expect(await local.upgrade()).toBe(false); // aucun snapshot
+    const snapshot = (await (local as unknown as { store(): Promise<{ snapshot: { write(p: string, d: string): Promise<void> } }> }).store()).snapshot;
+    await snapshot.write('coros.json', '{"activities":[]}');
+    const raw = await local.raw();
+    await raw.write(LOCAL_STATE, JSON.stringify({ fitVersion: FIT_VERSION }));
+    expect(await local.upgrade()).toBe(false);
+    expect(rebuild).not.toHaveBeenCalled();
+    await raw.write(LOCAL_STATE, JSON.stringify({ fitVersion: FIT_VERSION - 1 }));
+    expect(await local.upgrade()).toBe(true);
+    expect(during).toBe(true);
+    expect(local.upgrading()).toBe(false);
+    expect(rebuild).toHaveBeenCalledTimes(1);
   });
 });

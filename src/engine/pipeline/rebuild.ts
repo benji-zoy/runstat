@@ -2,11 +2,13 @@
 // sur le NAS : analyse des FIT et tracés (recalcul forcé si FC max, FC repos ou seuils ont changé), snapshot, météo, snapshot.
 // État dans local-state.json de la zone raw (empreinte des réglages FIT, dernière reconstruction, dernière erreur météo).
 import { buildFit, buildFitSummary } from './build-fit.ts';
+import { FIT_VERSION } from '../fit/analyse.ts';
+import { LOCAL_STATE, type LocalState } from './local-state.ts';
 import { buildSnapshot, snapshotSummary, writeSnapshot } from '../snapshot/build.ts';
 import { fetchWeather } from '../weather.ts';
 import { readJson, type Storage } from '../storage/types.ts';
 
-export const LOCAL_STATE = 'local-state.json';
+export { LOCAL_STATE, needsUpgrade, type LocalState } from './local-state.ts';
 
 interface FitAthlete {
   hrMax: number;
@@ -15,12 +17,6 @@ interface FitAthlete {
   lt2Hr?: number | null;
 }
 
-export interface LocalState {
-  athleteFit?: string;
-  lastBuild?: string;
-  lastBuildError?: string;
-  lastWeatherError?: string;
-}
 
 export interface RebuildOptions {
   /** Météo Open-Meteo (réseau) ; sans elle, le snapshot garde le cache déjà présent */
@@ -58,6 +54,7 @@ export async function rebuild(storage: Storage, { weather = true, fetch: get = g
       }
     }
     state.lastBuild = now.toISOString();
+    state.fitVersion = FIT_VERSION;
     delete state.lastBuildError;
     const summary = snapshotSummary(result);
     log(summary);
@@ -69,3 +66,4 @@ export async function rebuild(storage: Storage, { weather = true, fetch: get = g
     await raw.write(LOCAL_STATE, JSON.stringify(state));
   }
 }
+

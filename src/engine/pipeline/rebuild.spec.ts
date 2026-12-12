@@ -8,7 +8,8 @@ import { indexedDbStorage } from '../storage/indexeddb.ts';
 import { memoryStorage } from '../storage/memory.ts';
 import type { FileData, Storage } from '../storage/types.ts';
 import { expected, stravaRaw } from '../testing/fixtures.ts';
-import { LOCAL_STATE, rebuild } from './rebuild.ts';
+import { FIT_VERSION } from '../fit/analyse.ts';
+import { LOCAL_STATE, needsUpgrade, rebuild } from './rebuild.ts';
 
 const now = new Date('2026-03-11T06:00:00Z');
 const withoutDate = ({ generatedAt, ...rest }: { generatedAt: string }) => rest;
@@ -44,6 +45,22 @@ describe('reconstruction sur l’appareil', () => {
     expect(summary).toContain('activités');
     expect(state.athleteFit).toBe(JSON.stringify([190, 50, null, null]));
     expect(JSON.parse((await storage.raw.readText(LOCAL_STATE))!).lastBuild).toBe(now.toISOString());
+  });
+
+  it('version de l’analyse notée : un snapshot d’une version plus ancienne est à reconstruire', async () => {
+    const storage = await load(memoryStorage(), stravaRaw());
+    expect(await needsUpgrade(storage)).toBe(false); // aucun snapshot : écran de bienvenue, rien à recalculer
+    await rebuild(storage, { weather: false, now });
+    expect(JSON.parse((await storage.raw.readText(LOCAL_STATE))!).fitVersion).toBe(FIT_VERSION);
+    expect(await needsUpgrade(storage)).toBe(false);
+    // Snapshot calculé par une version précédente de l'appli (avant les chronologies : pas de fitVersion)
+    const { fitVersion, ...older } = JSON.parse((await storage.raw.readText(LOCAL_STATE))!);
+    await storage.raw.write(LOCAL_STATE, JSON.stringify(older));
+    expect(await needsUpgrade(storage)).toBe(true);
+    await storage.raw.write(LOCAL_STATE, JSON.stringify({ ...older, fitVersion: FIT_VERSION - 1 }));
+    expect(await needsUpgrade(storage)).toBe(true);
+    await rebuild(storage, { weather: false, now });
+    expect(await needsUpgrade(storage)).toBe(false);
   });
 
   it('FC max modifiée : analyses FIT recalculées', async () => {

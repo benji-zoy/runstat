@@ -2,8 +2,8 @@
 // aller-retour, boucle parcourue deux fois), courbe d'écart, tronçons du profil et verdicts, positions du fantôme.
 import type { TimelinePoint } from '../fit/timeline.ts';
 import { buildTimeline } from '../fit/timeline.ts';
-import { align, atTime, gapCurve, latLonOf, refDistanceAt, selfSeries } from './align.ts';
-import { commonPortion, findSameCourse, sameCourse, type CourseTrack } from './course.ts';
+import { align, atTime, gapCurve, latLonOf, portionRange, refDistanceAt, selfSeries } from './align.ts';
+import { commonPortion, findSameCourse, sameCourse, startRadius, type CourseTrack } from './course.ts';
 import { biggest, compareSegments, segments, verdict } from './segments.ts';
 
 const LAT0 = 45, LON0 = 5;
@@ -202,5 +202,49 @@ describe('chronologie', () => {
     const n = 50;
     const empty = Array.from({ length: n }, () => null);
     expect(buildTimeline({ dist: empty.map((_, i) => i * 3), time: empty.map((_, i) => i), lat: empty, lon: empty, alt: null, hr: empty })).toBeNull();
+  });
+});
+
+// Ultra de nuit, point à point (80 km) : départ déplacé d'une édition à l'autre, distance de la montre plus longue que le
+// tracé mesuré (2 % ici : GPS en forêt, lacets), portion commune ramenée aux distances des chronologies
+describe('long parcours (80 km)', () => {
+  const wind = (from = 0): Shape => (d) => [d + from, 100 * Math.sin((d + from) / 900)];
+  const hills = (from = 0) => (d: number) => 300 + 200 * Math.sin((d + from) / 4000);
+  /** Distance de la montre = 1,02 × tracé */
+  const watch = (tl: TimelinePoint[]): TimelinePoint[] => tl.map((p) => [Math.round(p[0] * 1.02), ...p.slice(1)] as TimelinePoint);
+  const ref = watch(timeline(wind(), 80_000, uniform(0.55), hills()));
+
+  it('autre édition : départ 600 m plus loin, 3 km de moins → même parcours', () => {
+    expect(startRadius(80)).toBe(800);
+    const other = watch(timeline(wind(600), 77_000, uniform(0.6), hills(600), undefined, [10, -10]));
+    expect(sameCourse(track('a', ref), track('b', other))).toBeLessThan(40);
+    // Sur un 5 km, un départ à 600 m n'est pas le même parcours
+    const short = timeline(wind(), 5000, uniform(0.55));
+    expect(sameCourse(track('a', short), track('b', timeline(wind(600), 4800, uniform(0.55))))).toBeNull();
+  });
+
+  it('portion commune de 76 km alignée jusqu’au bout, en peu de temps', () => {
+    const other = watch(timeline(wind(1500), 76_000, uniform(0.6), hills(1500)));
+    const t0 = performance.now();
+    const p = commonPortion(track('a', ref).route, track('b', other).route)!;
+    expect(p.refLength).toBeLessThan(ref[ref.length - 1][0] * 0.99); // tracé mesuré plus court que la distance de la montre
+    const range = portionRange(p, ref, other);
+    expect(range.refFrom).toBeGreaterThan(1300);
+    expect(range.refFrom).toBeLessThan(1800);
+    const al = align(ref, other, range);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(ref[al.i0][0]).toBeLessThan(1800);
+    expect(ref[al.i1][0]).toBeGreaterThan(78_500); // fin de l'autre sortie : (1,5 + 76 km) × 1,02 = 79 km
+    expect(al.meanDistance).toBeLessThan(10);
+    // Bornes du tracé prises telles quelles : la comparaison s'arrêtait plus d'un kilomètre avant la fin
+    const raw = align(ref, other, { refFrom: p.refFrom, refTo: p.refTo, otherFrom: p.otherFrom });
+    expect(ref[raw.i1][0]).toBeLessThan(ref[al.i1][0] - 1000);
+    // L'autre est plus lent de 0,05 s par mètre de tracé : 3 800 s perdues sur 76 km, à la minute près
+    const gap = gapCurve(ref, al, al.i0, al.i1);
+    expect(gap[gap.length - 1].gap).toBeGreaterThan(3700);
+    expect(gap[gap.length - 1].gap).toBeLessThan(3900);
+    const segs = segments(ref, { i0: al.i0, i1: al.i1 });
+    expect(segs.length).toBeGreaterThan(10);
+    expect(compareSegments(segs, [selfSeries(ref), al]).every((r) => r.runners[1].time != null)).toBe(true);
   });
 });

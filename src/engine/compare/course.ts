@@ -4,10 +4,18 @@
 // parcours. Option « portion commune » : deux sorties différentes qui partagent au moins 3 km continus.
 import { distanceM, frameAt, gridOf, near, pathLength, projectMonotone, toPath, type LatLon, type Path } from './geo.ts';
 
-/** Départs à moins de 300 m */
+/** Départs à moins de 300 m (davantage sur un long parcours, voir startRadius) */
 export const START_RADIUS = 300;
-/** Distances à ± 5 % */
+/** Distances à ± 5 % (8 % à partir de 40 km, voir distanceTolerance) */
 export const DISTANCE_TOLERANCE = 0.05;
+
+/**
+ * Rayon de départ (m) selon la distance (km) : 300 m, ou 10 m par km au-delà de 30 km (800 m sur 80 km). D'une édition
+ * à l'autre, le départ d'un trail ou d'un ultra bouge souvent de quelques centaines de mètres.
+ */
+export const startRadius = (km: number): number => Math.max(START_RADIUS, km * 10);
+/** Tolérance sur la distance selon la distance (km) : ± 5 %, ± 8 % à partir de 40 km (parcours retouchés, GPS en forêt) */
+export const distanceTolerance = (km: number): number => (km >= 40 ? 0.08 : DISTANCE_TOLERANCE);
 /** Distance moyenne au tracé de référence (m) */
 export const MEAN_DISTANCE = 100;
 /** Portion commune : 3 km continus au moins */
@@ -28,6 +36,12 @@ export interface Portion {
   /** Bornes correspondantes sur l'autre sortie (m, le long de son propre tracé) */
   otherFrom: number;
   otherTo: number;
+  /**
+   * Longueurs des deux tracés mesurés (m) : les bornes sont des distances le long du tracé (géométriques), qui diffèrent
+   * de la distance de la montre (jusqu'à 2 % : 1,6 km sur 80 km) ; portionRange (align.ts) les ramène à la chronologie.
+   */
+  refLength: number;
+  otherLength: number;
 }
 
 export interface CourseMatch {
@@ -42,18 +56,21 @@ export interface CourseMatch {
 }
 
 /** Moyenne des distances au tracé de `ref` des points de `other`, parcourus dans l'ordre, et part du tracé de `ref` couverte */
-function follow(ref: Path, other: Path): { mean: number; reach: number } {
-  const p = projectMonotone(ref, other.x, other.y, { startSpan: START_RADIUS + 200 });
+function follow(ref: Path, other: Path, radius: number): { mean: number; reach: number } {
+  const p = projectMonotone(ref, other.x, other.y, { startSpan: radius + 200 });
   const mean = p.d.reduce((a, b) => a + Math.min(b, 1000), 0) / Math.max(1, p.d.length);
   return { mean, reach: (p.s[p.s.length - 1] - ref.s[0]) / Math.max(1, pathLength(ref)) };
 }
 
-const startsNear = (a: CourseTrack, b: CourseTrack) => a.route.length > 1 && b.route.length > 1 && distanceM(a.route[0], b.route[0]) < START_RADIUS;
+const longest = (a: CourseTrack, b: CourseTrack) => Math.max(a.distanceKm, b.distanceKm);
+const startsNear = (a: CourseTrack, b: CourseTrack) =>
+  a.route.length > 1 && b.route.length > 1 && distanceM(a.route[0], b.route[0]) < startRadius(longest(a, b));
 const distanceClose = (a: CourseTrack, b: CourseTrack) =>
-  Math.abs(a.distanceKm - b.distanceKm) <= DISTANCE_TOLERANCE * Math.max(a.distanceKm, b.distanceKm);
+  Math.abs(a.distanceKm - b.distanceKm) <= distanceTolerance(longest(a, b)) * longest(a, b);
 
 /**
- * Même parcours dans le même sens : départs à moins de 300 m, distances à ± 5 %, et distance moyenne de chaque tracé à
+ * Même parcours dans le même sens : départs proches (300 m, plus sur un long parcours), distances à ± 5 % (8 % dès
+ * 40 km), et distance moyenne de chaque tracé à
  * l'autre (projection dans l'ordre du parcours) sous 100 m, l'autre tracé étant suivi jusqu'au bout (90 %). Renvoie la
  * distance moyenne, ou null.
  */
@@ -61,9 +78,10 @@ export function sameCourse(a: CourseTrack, b: CourseTrack): number | null {
   if (!startsNear(a, b) || !distanceClose(a, b)) return null;
   const frame = frameAt(a.route[0][0], a.route[0][1]);
   const pa = toPath(frame, a.route), pb = toPath(frame, b.route);
-  const ab = follow(pa, pb);
+  const radius = startRadius(longest(a, b));
+  const ab = follow(pa, pb, radius);
   if (ab.mean >= MEAN_DISTANCE || ab.reach < 0.9) return null;
-  const ba = follow(pb, pa);
+  const ba = follow(pb, pa, radius);
   if (ba.mean >= MEAN_DISTANCE || ba.reach < 0.9) return null;
   return Math.max(ab.mean, ba.mean);
 }
@@ -103,19 +121,21 @@ export function commonPortion(ref: LatLon[], other: LatLon[], min = MIN_PORTION)
     for (const c of cands) if (!pick || c.d < pick.d) pick = c;
     if (pick) {
       prevS = pick.s;
-      run = { refFrom: pick.s, refTo: pick.s, otherFrom: po.s[k], otherTo: po.s[k] };
+      run = { refFrom: pick.s, refTo: pick.s, otherFrom: po.s[k], otherTo: po.s[k], refLength: 0, otherLength: 0 };
     }
   }
   close();
   const found = best as Portion | null;
-  return found && found.refTo - found.refFrom >= min ? roundPortion(found) : null;
+  return found && found.refTo - found.refFrom >= min ? roundPortion(found, pathLength(pr), pathLength(po)) : null;
 }
 
-const roundPortion = (p: Portion): Portion => ({
+const roundPortion = (p: Portion, refLength: number, otherLength: number): Portion => ({
   refFrom: Math.round(p.refFrom),
   refTo: Math.round(p.refTo),
   otherFrom: Math.round(p.otherFrom),
   otherTo: Math.round(p.otherTo),
+  refLength: Math.round(refLength),
+  otherLength: Math.round(otherLength),
 });
 
 /** Boîte englobante [latMin, lonMin, latMax, lonMax] */

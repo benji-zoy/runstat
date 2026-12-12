@@ -4,12 +4,14 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import type { ChartConfiguration } from 'chart.js';
 import type { TimelinePoint } from '../../engine/fit/timeline';
-import { align, atTime, gapCurve, indexAt, latLonOf, refDistanceAt, selfSeries, type AlignRange, type Series } from '../../engine/compare/align';
-import { commonPortion, findSameCourse, sameCourse, type CourseMatch, type CourseTrack } from '../../engine/compare/course';
+import { align, atTime, gapCurve, indexAt, latLonOf, portionRange, refDistanceAt, selfSeries, type AlignRange, type Series } from '../../engine/compare/align';
+import { commonPortion, distanceTolerance, findSameCourse, sameCourse, type CourseMatch, type CourseTrack } from '../../engine/compare/course';
 import { biggest, compareSegments, segments, type Segment, type SegmentRow, type Verdict } from '../../engine/compare/segments';
 import { DataService } from '../core/data.service';
 import { ScienceService } from '../core/science.service';
 import { CompareService, type ImportedTrack } from '../core/compare.service';
+import { LocalService } from '../core/local.service';
+import { LOCAL_MODE } from '../core/runtime';
 import { courseWaypoints } from '../core/course';
 import { decodePolyline } from '../core/polyline';
 import { usePageTitle } from '../core/page-title';
@@ -94,8 +96,15 @@ interface Comparison {
 
       @if (refTimeline() === null) {
         <div class="card">
-          <p>Cette sortie n’a pas de tracé seconde par seconde : la comparaison a besoin de son fichier FIT ou de son tracé GPS.</p>
-          <a class="btn" [routerLink]="['/sortie', a.id]">Revenir à la sortie</a>
+          @if (computing()) {
+            <p class="computing" role="status"><app-icon name="sync" />Calcul des tracés sur cet appareil… La comparaison s’affichera dès qu’il sera fini.</p>
+          } @else if (a.fit) {
+            <p>Le tracé détaillé de cette sortie n’est pas encore calculé : il le sera à la prochaine synchronisation.</p>
+            <a class="btn" [routerLink]="['/sortie', a.id]">Revenir à la sortie</a>
+          } @else {
+            <p>Cette sortie n’a pas de tracé seconde par seconde : la comparaison a besoin de son fichier FIT ou de son tracé GPS.</p>
+            <a class="btn" [routerLink]="['/sortie', a.id]">Revenir à la sortie</a>
+          }
         </div>
       } @else {
         <section class="card pick">
@@ -111,6 +120,9 @@ interface Comparison {
           @if (!routesReady()) {
             <p class="muted">Recherche des tracés…</p>
           } @else {
+            @if (autoPortions() && shown().length) {
+              <p class="muted note">Aucune autre sortie sur tout ce parcours : voici celles qui en partagent une portion (3 km et plus).</p>
+            }
             <ul class="list">
               @for (c of shown(); track c.id) {
                 <li [class.on]="isSelected(c.id)">
@@ -139,7 +151,7 @@ interface Comparison {
                   }
                 </li>
               } @empty {
-                <li class="empty muted">Aucune autre sortie sur ce parcours pour l’instant{{ portions() ? '' : ' : essaie les portions communes, ou importe un fichier' }}.</li>
+                <li class="empty muted">C’est ta seule sortie sur ce parcours, même en partie. Pour la comparer, importe l’enregistrement d’une autre édition ou d’un autre passage (GPX, TCX ou FIT).</li>
               }
             </ul>
           }
@@ -291,6 +303,11 @@ interface Comparison {
     .import { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; font-size: 0.82rem; }
     .import label { cursor: pointer; }
     .error { margin: 0; color: var(--critical-text); font-size: 0.85rem; }
+    .note { margin: 0; font-size: 0.85rem; }
+    .computing { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+    .computing app-icon { animation: compare-spin 1.2s linear infinite; }
+    @keyframes compare-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .computing app-icon { animation: none; opacity: 0.6; } }
     .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.88rem; }
     .legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
     app-route-map { --map-h: 340px; }
@@ -323,6 +340,7 @@ export class ComparePage {
   private readonly sci = inject(ScienceService);
   private readonly location = inject(Location);
   protected readonly compare = inject(CompareService);
+  private readonly local = inject(LocalService);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.paramMap);
   private readonly query = toSignal(this.route.queryParamMap);
@@ -342,6 +360,9 @@ export class ComparePage {
   private readonly timelines = signal<Map<string, TimelinePoint[] | null>>(new Map());
   protected readonly refTimeline = signal<TimelinePoint[] | null | undefined>(undefined);
   protected readonly loading = signal(false);
+  private refId: string | null = null;
+  /** Calcul en cours sur l'appareil (local-first) : les chronologies manquantes vont peut-être arriver */
+  protected readonly computing = computed(() => LOCAL_MODE && (this.local.upgrading() || this.local.busy()));
 
   protected readonly activity = computed(() => {
     const id = this.params()?.get('id');
@@ -349,26 +370,41 @@ export class ComparePage {
   });
   protected readonly routesReady = computed(() => this.store.routes() != null);
 
-  /** Tracé de chaque sortie (routes.json), décodé seulement pour celles qui passent le préfiltre */
-  private readonly matches = computed<CourseMatch[]>(() => {
+  /**
+   * Passages proposés : mêmes parcours, plus les portions communes si le filtre est mis, ou d'office quand aucune
+   * autre sortie ne suit tout le parcours (édition unique d'une course, longue sortie).
+   */
+  private readonly found = computed<{ list: CourseMatch[]; auto: boolean }>(() => {
     const a = this.activity();
     const routes = this.store.routes();
-    if (!a || !routes?.[a.id]) return [];
+    if (!a || !routes?.[a.id]) return { list: [], auto: false };
     const ref: CourseTrack = { id: a.id, distanceKm: a.distanceKm, route: decodePolyline(routes[a.id]) };
+    const asked = this.portions();
+    const list = this.scan(a, ref, routes, asked);
+    if (asked || list.length) return { list, auto: false };
+    const parts = this.scan(a, ref, routes, true);
+    return { list: parts, auto: parts.length > 0 };
+  });
+  private readonly matches = computed(() => this.found().list);
+  protected readonly autoPortions = computed(() => this.found().auto);
+
+  /** Tracé de chaque sortie (routes.json), décodé seulement pour celles qui passent le préfiltre */
+  private scan(a: Activity, ref: CourseTrack, routes: Record<string, string>, portions: boolean): CourseMatch[] {
     const start = ref.route[0];
-    const portions = this.portions();
+    const cos = Math.cos((start[0] * Math.PI) / 180);
     const candidates: CourseTrack[] = [];
     for (const b of this.store.activities()) {
       const poly = routes[b.id];
       if (b.id === a.id || !poly) continue;
-      const closeDistance = Math.abs(b.distanceKm - a.distanceKm) <= 0.05 * Math.max(a.distanceKm, b.distanceKm);
-      // Départ connu à plus de 30 km : ni même parcours, ni (sauf très long tracé) portion commune
-      const far = b.lat != null && b.lon != null && Math.hypot(b.lat - start[0], (b.lon - start[1]) * Math.cos((start[0] * Math.PI) / 180)) > 0.27;
-      if (!(closeDistance || portions) || (far && !portions) || (far && b.distanceKm < 60)) continue;
+      const longest = Math.max(a.distanceKm, b.distanceKm);
+      const closeDistance = Math.abs(b.distanceKm - a.distanceKm) <= distanceTolerance(longest) * longest;
+      // Écart des départs (km) : plus de 30 km, pas le même parcours ; plus que les deux distances réunies, aucune portion possible
+      const apart = b.lat != null && b.lon != null ? Math.hypot(b.lat - start[0], (b.lon - start[1]) * cos) * 111 : 0;
+      if (portions ? apart > a.distanceKm + b.distanceKm : !closeDistance || apart > 30) continue;
       candidates.push({ id: b.id, distanceKm: b.distanceKm, route: decodePolyline(poly) });
     }
     return findSameCourse(ref, candidates, { portions });
-  });
+  }
 
   /** Fichiers importés ou gardés, rattachés au parcours de cette sortie */
   private readonly importMatches = computed(() => {
@@ -437,7 +473,7 @@ export class ComparePage {
       const tl = c?.imported?.timeline ?? tls.get(id);
       if (!c || !tl) continue;
       const p = c.match?.portion;
-      const range: AlignRange | undefined = p ? { refFrom: p.refFrom, refTo: p.refTo, otherFrom: p.otherFrom } : undefined;
+      const range: AlignRange | undefined = p ? portionRange(p, ref, tl) : undefined;
       const al = align(ref, tl, range);
       if (al.i1 - al.i0 < 30 || al.meanDistance > 150) skipped.push(c.label);
       else others.push({ c, tl, al });
@@ -577,12 +613,19 @@ export class ComparePage {
     this.store.loadRoutes();
     void this.compare.loadKept();
     // Chronologie de cette sortie
+    // (relue avec de nouvelles données : synchro, ou recalcul de l'appareil après une mise à jour de l'analyse)
     effect(() => {
       const a = this.activity();
+      this.store.data();
       if (!a) return;
       untracked(() => {
-        this.refTimeline.set(undefined);
-        this.selected.set([]);
+        if (a.id !== this.refId) {
+          this.refId = a.id;
+          this.refTimeline.set(undefined);
+          this.selected.set([]);
+        } else if (this.refTimeline()) return;
+        // Chronologies absentes : redemandées (calculées depuis, peut-être)
+        this.timelines.update((m) => new Map([...m].filter(([, tl]) => tl)));
         this.compare.timeline(a.id).then((tl) => this.activity()?.id === a.id && this.refTimeline.set(tl));
       });
     });
