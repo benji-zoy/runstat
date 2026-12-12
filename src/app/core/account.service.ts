@@ -129,6 +129,8 @@ export class AccountService {
     void kvGet<AccountState>('account').then((s) => {
       this.state.set(s ?? null);
       this.ready.set(true);
+      // Nom changé ailleurs (autre appareil, propriétaire dans Proches) : relu une fois à l'ouverture
+      if (s?.token) void this.refreshProfile().catch(() => undefined);
     });
     // Sauvegarde automatique après chaque calcul sur l'appareil (saisie, import), regroupée
     this.local.onRebuilt = () => this.schedule();
@@ -220,6 +222,24 @@ export class AccountService {
     const header: BackupHeader = { v: 1, wraps: [...remote.header.wraps.filter((w) => w.kind === 'passphrase'), await wrapKey(dataKey, code, 'recovery')] };
     await this.sync(header);
     return code;
+  }
+
+  /** Nom affiché du compte (users.json du NAS) : remplace « Moi », vu du propriétaire et des amis */
+  async rename(name: string): Promise<void> {
+    const s = this.state();
+    if (!s?.token) throw new EntryError(['Session expirée : reconnecte-toi']);
+    try {
+      const r = await this.client().json<{ user: { id: string; name: string } }>('PUT', '/auth/profile', { name });
+      await this.save({ ...this.state()!, user: { ...this.state()!.user, name: r.user.name } });
+    } catch (e) {
+      throw accountError(e);
+    }
+  }
+
+  private async refreshProfile(): Promise<void> {
+    const r = await this.client().json<{ user: { id: string; name: string } }>('GET', '/auth/session');
+    const s = this.state();
+    if (s && r.user.id === s.user.id && r.user.name !== s.user.name) await this.save({ ...s, user: { ...s.user, name: r.user.name } });
   }
 
   /** Sauvegarde et synchro maintenant ; reconstruit si un autre appareil a apporté du neuf */

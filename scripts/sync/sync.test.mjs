@@ -422,6 +422,10 @@ test('réglages : bornes et poids des courses', () => {
   assert.throws(() => en.validateAthlete({ ...a, hrMax: undefined }), /hrMax : obligatoire/);
   assert.deepEqual(en.validateAthlete({ ...a, homeCity: 'Lyon' }), { ...a, homeCity: 'Lyon' });
   assert.throws(() => en.validateAthlete({ ...a, homeCity: 'x'.repeat(41) }), /homeCity/);
+  // Prénom affiché sans compte : espaces réduits, balises refusées
+  assert.deepEqual(en.validateAthlete({ ...a, name: '  Jo   Coureur ' }), { ...a, name: 'Jo Coureur' });
+  assert.throws(() => en.validateAthlete({ ...a, name: '<i>Jo</i>' }), /name/);
+  assert.throws(() => en.validateAthlete({ ...a, name: 'x'.repeat(61) }), /name/);
 });
 
 test('classement : effectifs seulement, rangs cohérents, source http', () => {

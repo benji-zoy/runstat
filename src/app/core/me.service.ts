@@ -70,10 +70,15 @@ export class MeService {
     return this.post(`api/admin/users/${encodeURIComponent(id)}/reset`, {});
   }
 
-  private async post<T>(url: string, body: unknown): Promise<T> {
+  /** Nom affiché de son propre compte (users.json) */
+  async rename(name: string): Promise<void> {
+    this.me.set(await this.post<Me>('api/me', { name }, 'PUT'));
+  }
+
+  private async post<T>(url: string, body: unknown, method = 'POST'): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(url, { method: 'POST', headers: { 'X-RunStat': 'sync', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      res = await fetch(url, { method, headers: { 'X-RunStat': 'sync', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     } catch {
       throw new EntryError(['Service de synchro injoignable']);
     }

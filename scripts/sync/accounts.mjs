@@ -95,6 +95,25 @@ export function runEnv(paths, usersDir, env = process.env) {
   return { ...out, RUNSTAT_USERS: usersDir, RUNSTAT_RAW: paths.raw, RUNSTAT_SNAPSHOT: paths.snapshot, RUNSTAT_SECRETS: paths.secrets };
 }
 
+/** Nom affiché saisi par la personne : une ligne, 1 à 60 caractères, sans balise ni caractère de contrôle */
+export function cleanName(value) {
+  const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!name || name.length > 60 || /[<>\u0000-\u001f\u007f]/.test(name)) throw new InvalidEntry(['name : prénom de 1 à 60 caractères, sans < ni >']);
+  return name;
+}
+
+/** Change le nom d'un compte dans users.json (vu par le propriétaire dans Proches et par les amis) */
+export function renameUser(usersDir, accounts, id, value) {
+  const name = cleanName(value);
+  if (!accounts.multi) throw new InvalidEntry(['instance sans comptes']);
+  if (!accounts.users.some((u) => u.id === id)) throw new InvalidEntry(['compte inconnu']);
+  const users = saveUsers(
+    usersDir,
+    accounts.users.map(({ legacy: _legacy, ...u }) => (u.id === id ? { ...u, name } : u)),
+  );
+  return users.find((u) => u.id === id);
+}
+
 export function saveUsers(usersDir, list) {
   const users = validateUsers(list);
   writeJsonAtomic(join(usersDir, 'users.json'), users);

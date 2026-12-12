@@ -345,6 +345,23 @@ test('API : /api/me et administration réservée au propriétaire par le tailnet
   assert.equal((await api('tailnet', '/api/me', { login: 'dave@exemple.fr' })).status, 403);
 });
 
+test('API : chacun renomme son propre compte (PUT /api/me), rien d’autre', async () => {
+  const bob = { login: 'bob@exemple.fr', method: 'PUT' };
+  const ok = await json(await api('tailnet', '/api/me', { ...bob, body: { name: ' Bobby ' } }));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.name, 'Bobby');
+  assert.equal(ok.body.role, 'member');
+  const users = JSON.parse(readFileSync(join(usersDir, 'users.json'), 'utf8'));
+  assert.equal(users.find((u) => u.id === 'bob').name, 'Bobby');
+  assert.equal(users.find((u) => u.id === 'alice').name, 'Alice');
+  assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: 'Bob', role: 'owner' } })).status, 400);
+  assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: '' } })).status, 400);
+  assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: 'Bob' }, headers: { 'X-RunStat': '' } })).status, 403);
+  // Réseau local : le compte du propriétaire
+  assert.equal((await json(await api('lan', '/api/me', { method: 'PUT', body: { name: 'Alice' } }))).body.id, 'alice');
+  assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: 'Bob' } })).status, 200);
+});
+
 test('API : invitation d’un proche local-first et réinitialisation, propriétaire par le tailnet seulement', async () => {
   const owner = { login: 'alice@exemple.fr', method: 'POST' };
   // Sans accès public configuré

@@ -13,6 +13,7 @@ import { TABS, TAB_PARAMS } from './app.routes';
 import { IconComponent } from './ui/icon';
 import { AccountService } from './core/account.service';
 import { MeService } from './core/me.service';
+import { ProfileService } from './core/profile.service';
 import { EntriesService } from './core/entries.service';
 import { LocalService } from './core/local.service';
 import { LOCAL_MODE } from './core/runtime';
@@ -123,9 +124,10 @@ export class App {
     return form.then((f) => f.open());
   }
 
-  /** Prénom connu : compte du NAS, sinon athlète Strava connecté ; sans lui, « Moi » */
-  protected readonly firstName = computed(() => this.me.me()?.name?.trim() || this.sync.athleteName() || '');
-  protected readonly initial = computed(() => (this.firstName()[0] ?? 'M').toUpperCase());
+  /** Prénom connu (compte du NAS, prénom saisi, athlète Strava : `ProfileService`) ; sans lui, « Moi » */
+  private readonly profile = inject(ProfileService);
+  protected readonly firstName = this.profile.name;
+  protected readonly initial = this.profile.initial;
   /** Sous le nom (barre latérale) : niveau façon Nike Run Club et distance cumulée */
   protected readonly meLine = computed(() => {
     const total = this.store.activities().reduce((s, a) => s + a.distanceKm, 0);

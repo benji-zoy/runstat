@@ -127,6 +127,8 @@ export interface FitAnalysis {
 }
 
 export interface Athlete {
+  /** Prénom affiché sans compte (avec un compte : celui du compte, `ProfileService.name`) */
+  name?: string;
   /** Poids forcé d'une course dans les calculs (0 = ignorée), par identifiant de sortie */
   raceWeights?: Record<string, number>;
   hrMax: number;

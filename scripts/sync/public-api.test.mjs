@@ -330,6 +330,25 @@ test('session : déconnexion révoquée côté serveur ; lien de connexion sans 
   assert.equal((await call('GET', '/auth/session', { token: dave.token })).status, 401);
 });
 
+test('profil : nom du compte de la session changé dans users.json, rien d’autre', async () => {
+  const { token } = await join_('erin');
+  const ok = await call('PUT', '/auth/profile', { token, body: { name: '  Erin   la  rapide ' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.user, { id: 'erin', name: 'Erin la rapide' });
+  const users = JSON.parse(readFileSync(join(dir, 'users.json'), 'utf8'));
+  assert.equal(users.find((u) => u.id === 'erin').name, 'Erin la rapide');
+  assert.equal(users.find((u) => u.id === 'alice').name, 'Alice');
+  assert.equal((await call('GET', '/auth/session', { token })).body.user.name, 'Erin la rapide');
+  // Rôle, autre compte ou nom vide / balisé : refusés
+  assert.equal((await call('PUT', '/auth/profile', { token, body: { name: 'X', role: 'owner' } })).status, 400);
+  assert.equal((await call('PUT', '/auth/profile', { token, body: { name: 'X', id: 'alice' } })).status, 400);
+  assert.equal((await call('PUT', '/auth/profile', { token, body: { name: '   ' } })).status, 400);
+  assert.equal((await call('PUT', '/auth/profile', { token, body: { name: '<b>Erin</b>' } })).status, 400);
+  assert.equal((await call('PUT', '/auth/profile', { token, body: { name: 'x'.repeat(61) } })).status, 400);
+  assert.equal((await call('PUT', '/auth/profile', { body: { name: 'Pirate' } })).status, 401);
+  assert.equal((await call('PUT', '/auth/profile', { token, body: { name: 'Erin' } })).status, 200);
+});
+
 // ---------- sauvegarde ----------
 
 const objectId = (data) => createHash('sha256').update(data).digest('hex');

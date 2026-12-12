@@ -36,7 +36,7 @@ import { fileKey, readSources } from './sources.mjs';
 import { CALLBACK_PATH, preferredOrigin, stravaStatus } from './strava-connect.mjs';
 import { CONNECT_PATHS, connectStatus } from './oauth-connect.mjs';
 import { garminStatus, removeGarminKey, saveGarminKey } from './garmin.mjs';
-import { resolveUser, saveUsers, userPaths } from './accounts.mjs';
+import { renameUser, resolveUser, saveUsers, userPaths } from './accounts.mjs';
 import { AuthStore } from './auth-store.mjs';
 import { BackupStore } from './backup-store.mjs';
 import { jobs } from './queue.mjs';
@@ -439,8 +439,19 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       if (req.headers['x-runstat'] !== 'sync') return send(res, 403, { error: 'en-tête X-RunStat manquant' });
     }
     if (path === '/api/me') {
-      if (req.method !== 'GET') return send(res, 405, { error: 'méthode non autorisée' });
-      return send(res, 200, { id: user.id, name: user.name, role: user.role, mode: user.mode, multi: acc.multi, admin: who.admin, zone });
+      const me = (u) => ({ id: u.id, name: u.name, role: u.role, mode: u.mode, multi: acc.multi, admin: who.admin, zone });
+      if (req.method === 'GET') return send(res, 200, me(user));
+      if (req.method !== 'PUT') return send(res, 405, { error: 'méthode non autorisée' });
+      // Nom affiché (au lieu de « Moi ») : le compte de la requête seulement, aucun autre champ
+      try {
+        const body = await readBody(req);
+        const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
+        if (!keys || keys.some((k) => k !== 'name')) throw new InvalidEntry(['seul le champ name est accepté']);
+        return send(res, 200, me(renameUser(acc.dir, acc, user.id, body.name)));
+      } catch (e) {
+        if (e instanceof InvalidEntry) return send(res, 400, { error: e.message, errors: e.errors });
+        throw e;
+      }
     }
     if (path.startsWith('/api/data/')) return data(req, res, path.slice('/api/data/'.length), paths);
     if (path === '/api/export') {
