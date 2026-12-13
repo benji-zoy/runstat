@@ -31,7 +31,7 @@ const INTRO: Record<Part, Intro> = {
     points: [
       { icon: 'link', title: 'Code d’ami et QR code', text: 'Ton ami scanne ton QR code, ou saisit ton code ; tu acceptes sa demande.' },
       { icon: 'check', title: 'Tu choisis ce que tu partages', text: 'Records et chronos, volume et régularité, profil coureur : chacun coché à part.' },
-      { icon: 'compare', title: 'Vos tracés côte à côte', text: 'Une course partagée (300 m retirés au départ et à l’arrivée) se compare à tes passages sur le même parcours.' },
+      { icon: 'compare', title: 'Vos tracés côte à côte', text: 'Une course que tu partages (jamais un entraînement) se compare à tes passages sur le même parcours.' },
       { icon: 'shield', title: 'Jamais partagé', text: 'Ta santé, ton poids, tes lieux d’entraînement, tes horaires.' },
     ],
   },
