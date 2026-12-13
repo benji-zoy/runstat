@@ -89,6 +89,15 @@ import { LOCAL_MODE } from '../core/runtime';
         course. « Ne plus partager » (fiche de la course, ou Club › Amis) l'efface aussitôt ; retirer un ami lui en ferme la lecture ;
         supprimer ton compte les efface tous.
       </p>
+      <p>
+        <b>Défis et encouragements.</b> Un défi que tu lances (titre, mesure, dates, objectif, liste des participants) est gardé en clair sur le
+        NAS et vu de tes amis, qui peuvent le rejoindre ; les noms des participants sont visibles de ceux qui voient le défi. Aucun résultat n'y
+        est gardé : chacun calcule le classement sur son appareil, d'après les cartes qu'il a le droit de lire (le défi du mois aussi). Un
+        encouragement (une des quatre réactions) garde qui l'a envoyé, à qui, sur quel élément (une course, un record, une semaine, un tracé ou un
+        défi) et quand ; seul le destinataire le voit. Le classement « à âge égal » partage un pourcentage ramené à ton âge le jour de la course,
+        jamais ton âge ni ta date de naissance. Retirer un ami efface vos encouragements et ta participation à ses défis ; supprimer ton compte
+        efface tes défis, tes participations et tes réactions.
+      </p>
       <p>Sur la fiche d'un ami, la comparaison avec tes propres chiffres se calcule sur ton appareil : ce que tu ne partages pas
         n'en sort pas.</p>
 

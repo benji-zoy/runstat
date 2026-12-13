@@ -369,6 +369,20 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   partagent une portion, étiquetés du nom de l'ami ; filtres « Les miennes » / « Mes amis ». Fiche d'un ami : « Ses courses
   partagées », « Comparer avec moi » (`myRunsOnCourse` sur `routes.json`, puis `/comparer/<ma sortie>?ami=…&trace=…`, tracé déjà coché).
   Tests : `social.test.mjs`, `engine/social/trace.spec.ts`, `core/shared-trace.spec.ts`.
+- **Défis, âge égal, encouragements** (`src/engine/social/challenge.ts`, `core/challenges.ts`, `pages/challenges.ts`, `ui/reaction-bar.ts`) :
+  le serveur ne garde que des définitions, jamais un résultat. `challenges.json` : `{ id, owner, title, metric: km|dplus|hours|days|best:<m>,
+  start, end, target?, members, createdAt }` (`validateChallenge` : 90 jours au plus, 10 par créateur, objectif sans objet pour un chrono),
+  `GET|POST /challenges`, `DELETE /challenges/<id>` (créateur), `POST|DELETE /challenges/<id>/join` (amis du créateur seulement) ; visibles du
+  créateur et de ses amis ; fin d'amitié = participation retirée ; effacés 30 jours après la fin. La progression est calculée par chaque
+  client depuis les cartes qu'il lit (`progressOf` : volume par jour sur 90 jours, ou meilleure course de la distance dans la fenêtre ; `rank` ;
+  sans la partie partagée : pas de rang). Club › Défis : défi du mois automatique (km, D+, heures, jours courus), défis lancés, records à âge
+  égal ; vignette « Défi du mois » sur le Fil, défis réussis (objectif atteint) et tracés partagés dans le Fil.
+  `reactions.json` : `{ from, to, item, kind, at }`, quatre réactions (`REACTIONS` : heart, flame, bolt, trophy, icônes de `ui/icon.ts`), une par
+  personne et par élément (`PUT /reactions { to, item, kind|null }`, amis seulement, `ITEM` : `race:<m>:<date>`, `effort:…`, `trace:<id>`,
+  `week:<lundi>`, `challenge:<id>`), `GET /reactions` (données et reçues) ; pastille sur le sélecteur d'espace tant que des encouragements
+  reçus n'ont pas été vus (Fil ouvert, `runstat-encouragements-vus`). Âge égal : `CardRace.aged` = % du niveau mondial ÷ `ageFactor`
+  (`matrix.ts`, approximation lisse des facteurs WMA route, **pas leur table exacte**), calculé chez le propriétaire d'après sa date de naissance
+  (jamais envoyée). Tests : `social.test.mjs`, `engine/social/challenge.spec.ts`, `core/challenges.spec.ts`, `core/friend-card.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et

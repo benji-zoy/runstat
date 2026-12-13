@@ -3,12 +3,15 @@
 //   links.json   : [{ a, b, from, status: pending|friends, at }] (a < b ; `from` : qui a demandé)
 //   share.json   : { <compte>: { records, volume, matrix } } (ce que le compte a coché)
 //   cards/<compte>.json : carte d'ami (src/engine/social/card.ts), en clair, servie aux seuls amis acceptés
+//   challenges.json : défis [{ id, owner, title, metric, start, end, target?, members, createdAt }] (définition et participants, jamais un résultat)
+//   reactions.json  : [{ from, to, item, kind, at }] (une réaction par personne et par élément)
 //   traces/<compte>/<tracé>.json : tracés de courses déclarées (src/engine/social/trace.ts, sans FC), index.json = leur résumé
 // Un seul processus écrit (server.mjs) : écritures synchrones, atomiques à l'échelle de la boucle d'événements.
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CODE_ALPHABET, NO_SHARE } from '#engine/social/card.ts';
+import { MAX_CHALLENGES_OWNED, MAX_REACTIONS } from '#engine/social/challenge.ts';
 import { MAX_TRACES, TRACE_ID, traceInfo } from '#engine/social/trace.ts';
 
 export const MAX_FRIENDS = 100;
@@ -127,11 +130,23 @@ export class SocialStore {
 
   /** Demande refusée ou annulée, ami retiré : le lien disparaît pour les deux */
   unlink(userId, other) {
+    const otherId = other;
     const all = this.#read('links.json', []);
     const [a, b] = pair(userId, other);
     const next = all.filter((l) => !(l.a === a && l.b === b));
     if (next.length === all.length) return false;
     this.#write('links.json', next);
+    // Plus amis : plus de participation aux défis de l'autre, plus de réactions entre eux
+    const ch = this.#read('challenges.json', []);
+    let changed = false;
+    for (const c of ch) {
+      const other = c.owner === userId ? otherId : c.owner === otherId ? userId : null;
+      if (other && c.members.includes(other)) (c.members = c.members.filter((m) => m !== other), (changed = true));
+    }
+    if (changed) this.#write('challenges.json', ch);
+    const re = this.#read('reactions.json', []);
+    const keep = re.filter((r) => !((r.from === userId && r.to === otherId) || (r.from === otherId && r.to === userId)));
+    if (keep.length !== re.length) this.#write('reactions.json', keep);
     return true;
   }
 
@@ -180,6 +195,12 @@ export class SocialStore {
     if (userId in share) (delete share[userId], this.#write('share.json', share));
     this.removeCard(userId);
     this.removeTraces(userId);
+    const ch = this.#read('challenges.json', []);
+    const nextCh = ch.filter((c) => c.owner !== userId).map((c) => ({ ...c, members: c.members.filter((m) => m !== userId) }));
+    if (JSON.stringify(nextCh) !== JSON.stringify(ch)) this.#write('challenges.json', nextCh);
+    const re = this.#read('reactions.json', []);
+    const nextRe = re.filter((r) => r.from !== userId && r.to !== userId);
+    if (nextRe.length !== re.length) this.#write('reactions.json', nextRe);
   }
 
   /** Ménage : tout ce qui concerne un compte absent de `knownIds` */
@@ -188,6 +209,8 @@ export class SocialStore {
     const ids = new Set([
       ...Object.keys(this.#read('codes.json', {})),
       ...Object.keys(this.#read('share.json', {})),
+      ...this.#read('challenges.json', []).map((c) => c.owner),
+      ...this.#read('reactions.json', []).flatMap((r) => [r.from, r.to]),
       ...this.#read('links.json', []).flatMap((l) => [l.a, l.b]),
       ...(existsSync(join(this.dir, 'traces')) ? readdirSync(join(this.dir, 'traces')) : []),
       ...(existsSync(join(this.dir, 'cards')) ? readdirSync(join(this.dir, 'cards')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : []),
@@ -234,5 +257,58 @@ export class SocialStore {
 
   removeTraces(userId) {
     if (ID.test(userId)) rmSync(join(this.dir, 'traces', userId), { recursive: true, force: true });
+  }
+
+  // ---------- défis ----------
+
+  /** Défis, sans ceux finis depuis plus de 30 jours */
+  challenges() {
+    const limit = new Date(this.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    return this.#read('challenges.json', []).filter((c) => c.end >= limit);
+  }
+
+  addChallenge(owner, input) {
+    const all = this.challenges();
+    if (all.filter((c) => c.owner === owner).length >= MAX_CHALLENGES_OWNED) throw new SocialError(409, `${MAX_CHALLENGES_OWNED} défis au plus : supprime-en un d’abord`);
+    const challenge = { id: randomBytes(6).toString('hex'), owner, ...input, members: [owner], createdAt: new Date(this.now()).toISOString() };
+    this.#write('challenges.json', [...all, challenge]);
+    return challenge;
+  }
+
+  /** Supprime un défi du créateur ; false s'il n'existe pas ou n'est pas à lui */
+  removeChallenge(owner, id) {
+    const all = this.challenges();
+    const next = all.filter((c) => !(c.id === id && c.owner === owner));
+    if (next.length === all.length) return false;
+    this.#write('challenges.json', next);
+    this.#write('reactions.json', this.#read('reactions.json', []).filter((r) => r.item !== `challenge:${id}`));
+    return true;
+  }
+
+  /** Rejoint (join = true) ou quitte un défi d'un ami ; false s'il n'est pas visible de cette personne */
+  setMember(userId, id, join) {
+    const all = this.challenges();
+    const c = all.find((x) => x.id === id);
+    if (!c || (c.owner !== userId && !this.areFriends(userId, c.owner))) return false;
+    if (c.owner === userId) return true;
+    c.members = join ? [...new Set([...c.members, userId])] : c.members.filter((m) => m !== userId);
+    this.#write('challenges.json', all);
+    return true;
+  }
+
+  // ---------- encouragements ----------
+
+  reactions() {
+    return this.#read('reactions.json', []);
+  }
+
+  /** Réaction de `from` à un élément de `to` (remplace la précédente) ; `kind` null la retire */
+  react(from, to, item, kind) {
+    const all = this.reactions().filter((r) => !(r.from === from && r.to === to && r.item === item));
+    if (kind) {
+      if (all.filter((r) => r.from === from).length >= MAX_REACTIONS) throw new SocialError(429, 'trop de réactions');
+      all.push({ from, to, item, kind, at: new Date(this.now()).toISOString() });
+    }
+    this.#write('reactions.json', all);
   }
 }

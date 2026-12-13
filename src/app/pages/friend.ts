@@ -14,6 +14,7 @@ import { ProfileService } from '../core/profile.service';
 import { parseDay } from '../core/stats';
 import { ChartComponent } from '../ui/chart';
 import { IconComponent } from '../ui/icon';
+import { ReactionBarComponent } from '../ui/reaction-bar';
 import { C, alpha } from '../ui/palette';
 
 interface Row {
@@ -29,7 +30,7 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
 /** Club › un ami : sa carte face à la mienne (records, volume, profil), seulement ce qu'il ou elle partage */
 @Component({
   selector: 'app-friend',
-  imports: [RouterLink, ChartComponent, IconComponent],
+  imports: [RouterLink, ChartComponent, IconComponent, ReactionBarComponent],
   template: `
     <header class="page-head">
       <a class="back" routerLink="/club/amis"><app-icon name="back" />Amis</a>
@@ -97,6 +98,7 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
             @for (t of traces(); track t.id) {
               <li>
                 <span class="what"><b>{{ t.event }}</b><small class="muted">{{ dateOf(t.date) }} · {{ km(t.distanceKm) }}{{ t.officialSec ? ' · ' + clock(t.officialSec) : '' }}</small></span>
+                <app-reaction-bar [to]="friendId" [item]="'trace:' + t.id" [name]="friend()?.name ?? 'cet ami'" />
                 <button type="button" class="btn small" (click)="compareWithMe(t)" [disabled]="comparing() === t.id"><app-icon name="compare" />Comparer avec moi</button>
               </li>
             }
@@ -135,7 +137,7 @@ export class FriendPage {
   private readonly profile = inject(ProfileService);
   private readonly store = inject(DataService);
   private readonly router = inject(Router);
-  private friendId = '';
+  protected friendId = '';
   protected readonly friend = signal<FriendWithCard | null>(null);
   protected readonly missing = signal(false);
   protected readonly traces = signal<TraceInfo[]>([]);
