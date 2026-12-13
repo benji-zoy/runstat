@@ -22,6 +22,11 @@
   --accent-fill: #c6f432;
   --on-accent: #0b0c0e;
 
+  // Couleur de chaque espace (pastilles du sélecteur), quel que soit l'espace ouvert
+  --space-training: #c6f432;
+  --space-club: #b47cff;
+  --on-space-club: #0b0c0e;
+
   // Séries de données : écartées de l'accent et des statuts
   --series-1: #5b9cf5;
   --series-1-hover: #7aaef7;
@@ -100,6 +105,9 @@
   --accent-text: #3f5f00;
   --accent-fill: #c6f432;
   --on-accent: #121417;
+  --space-training: #8fbf00;
+  --space-club: #8a52f0;
+  --on-space-club: #ffffff;
 
   --series-1: #2f6fd0;
   --series-1-hover: #2459a8;
@@ -135,6 +143,53 @@
   --shadow: 0 1px 2px rgb(18 20 23 / 0.05), 0 4px 14px -8px rgb(18 20 23 / 0.1);
   --shadow-lift: 0 12px 28px -14px rgb(18 20 23 / 0.28);
   --lane: rgb(18 20 23 / 0.08);
+}
+
+// Espace Club (social) : même charte, seul l'accent change. Violet électrique, complémentaire du volt (jamais l'orange
+// de Strava) ; contrastes AA : #b47cff sur graphite 6,8:1, #6a2ee0 sur fond clair 6,2:1, texte sombre sur l'aplat 6,4:1.
+:root[data-space='club'] {
+  --accent: #b47cff;
+  --accent-soft: rgba(180, 124, 255, 0.14);
+  --accent-text: #c9a6ff;
+  --accent-fill: #b47cff;
+  --on-accent: #0b0c0e;
+  // La série 2 était violette : elle prend le volt, pour ne pas se confondre avec l'accent
+  --series-2: #c6f432;
+}
+
+:root[data-theme='light'][data-space='club'] {
+  --accent: #6a2ee0;
+  --accent-soft: rgba(106, 46, 224, 0.1);
+  --accent-text: #5520c4;
+  --accent-fill: #b47cff;
+  --on-accent: #121417;
+  --series-2: #527a00;
+}
+
+// Changement d'espace : l'accent glisse d'une couleur à l'autre (propriétés typées, donc interpolées)
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c6f432;
+}
+@property --accent-fill {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #c6f432;
+}
+@property --accent-text {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #d6fa6a;
+}
+@property --accent-soft {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+:root {
+  transition: --accent var(--dur-long) var(--ease-arrivee), --accent-fill var(--dur-long) var(--ease-arrivee),
+    --accent-text var(--dur-long) var(--ease-arrivee), --accent-soft var(--dur-long) var(--ease-arrivee);
 }
 
 * {

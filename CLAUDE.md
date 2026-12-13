@@ -594,7 +594,13 @@ de l'athlète (son nom, jamais écrit dans le dépôt), écrire le fichier, puis
 
 Pas d'émoji dans l'interface : icônes au trait de `ui/icon.ts` (badges, jalons, moments forts, fiches). Exceptions voulues : `core/equivalences.ts` et le récap (les aliments, monuments et films y sont le contenu), textes copiés ou exportés (rapport de conditions, export IA).
 
-Quatre espaces (`TABS` dans `app.routes.ts`, icônes au trait `ui/icon.ts`) et l'avatar « Moi » ; barre latérale sur ordinateur (≥ 1024 px),
+Deux espaces, **Entraînement** et **Club** (`SPACES` dans `app.routes.ts`), changés par le menu du logo (`ui/space-switch.ts`, partout ;
+pastille « Nouveau » jusqu'à la première visite du Club, `runstat-club-vu`). L'espace se déduit de l'adresse (`spaceOfUrl` : `/club…` → Club,
+pages d'entraînement → Entraînement ; Moi, Souvenirs, Confidentialité gardent le courant), le dernier est retenu pour `/` (`runstat-espace`) ;
+`SpaceService` pose `data-space` sur `<html>`. Charte commune, **seul l'accent change** : violet électrique dans le Club (`styles.scss`,
+`:root[data-space='club']`, sombre et clair, contrastes AA ; jamais d'orange, trop Strava), qui glisse d'une couleur à l'autre (`@property`) ;
+la série 2, violette, y prend le volt. Club (`pages/club.ts`) : Fil `/club`, Amis `/club/amis`, Défis `/club/defis` (`CLUB_TABS`).
+Entraînement : quatre onglets (`TABS`, icônes au trait `ui/icon.ts`) et l'avatar « Moi », commun aux deux ; barre latérale sur ordinateur (≥ 1024 px),
 barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `app.scss`) :
 - **Aujourd'hui** (`pages/today.ts`) : en bref, séance du jour (calendrier COROS ou plan importé ; une fois faite, résumé de la sortie, et demain), prochaine course, forme du jour (santé + fraîcheur), année en cours, dernières sorties, 3 moments forts.
 - **Journal** (`pages/journal.ts`) : Sorties (`pages/activities.ts`, cartes sur téléphone), Volume (`sections/volume.ts` : période, cumul, hebdo,
@@ -625,7 +631,7 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
   par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).
-- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, amis (à venir), profil pour une IA, Souvenirs (`pages/memories.ts` : Récap, Badges, Jalons, Équivalences),
+- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Souvenirs (`pages/memories.ts` : Récap, Badges, Jalons, Équivalences),
   réglages : athlète et sources, compte et sauvegarde, proches, apparence, confidentialité. Les fenêtres de saisie restent dans `app.html`
   et s'ouvrent par `ShellService.open('athlete' | 'users' | 'account')`.
 
