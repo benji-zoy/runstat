@@ -36,7 +36,8 @@ export const SERIES = [C.s1, C.s2, C.s3, C.s4];
 export const alpha = (color: string, a: number) => `alpha(${color},${a})`;
 
 const VAR = /var\((--[\w-]+)\)/g;
-const ALPHA = /alpha\(([^,]+),\s*([\d.]+)\)/g;
+// La couleur peut contenir des virgules : getComputedStyle rend `rgb(198, 244, 50)` pour une variable résolue
+const ALPHA = /alpha\(((?:[^()]|\([^()]*\))+),\s*([\d.]+)\)/g;
 
 /** Valeur d'une variable CSS du thème courant */
 export function cssVar(name: string): string {
