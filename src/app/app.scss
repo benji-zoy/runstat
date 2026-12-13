@@ -25,20 +25,6 @@
   transform: translateZ(0);
 }
 
-.logo {
-  flex: none;
-  font-family: var(--font-display); font-stretch: var(--display-stretch);
-  font-size: 1.55rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--text-primary);
-  text-decoration: none;
-
-  b {
-    color: var(--accent);
-  }
-}
-
 .tabs {
   display: flex;
   gap: 1.25rem;
@@ -258,10 +244,6 @@ footer {
     backdrop-filter: none;
   }
 
-  .logo {
-    padding: 0 0.7rem 1.4rem;
-    font-size: 1.7rem;
-  }
 
   .tabs {
     flex: none;
@@ -338,9 +320,6 @@ footer {
     min-height: 3.2rem;
   }
 
-  .logo {
-    font-size: 1.35rem;
-  }
 
   :host {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
@@ -353,7 +332,7 @@ footer {
     right: 0;
     bottom: 0;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(var(--n, 4), 1fr);
     padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--surface-1) 94%, transparent);
     backdrop-filter: blur(12px);

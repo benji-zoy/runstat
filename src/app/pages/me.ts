@@ -121,10 +121,11 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
         <p class="muted small">Données {{ sourceLabel() }} du {{ updatedAt() }}@if (sync.available()) { · {{ sync.title() }}}</p>
       }
     </section>
-    <p class="soon-note muted">
+    <a class="soon-note muted" routerLink="/club/amis">
       <app-icon name="users" />
-      <span><b>Amis, bientôt</b> : compare-toi à tes amis (chronos à âge égal, volumes, profils). Tu choisiras ce que chacun voit ; ta santé, tes tracés et tes horaires ne seront jamais partagés.</span>
-    </p>
+      <span><b>Amis : dans le Club</b> (menu du logo RunStat). Compare-toi à tes amis sur ce que chacun choisit de partager ; ta santé, tes lieux d'entraînement et tes horaires ne le sont jamais.</span>
+      <app-icon name="arrow" />
+    </a>
   `,
   styles: `
     :host { display: block; }
@@ -158,7 +159,8 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
     .stat .level { display: flex; align-items: center; gap: 0.5rem; font: 800 1.6rem var(--font-display); font-stretch: var(--display-stretch); }
     .stat .level i { width: 0.8rem; height: 0.8rem; border-radius: 50%; box-shadow: 0 0 0 2px var(--border); }
     .stat .muted { font-size: 0.8rem; }
-    .soon-note { display: flex; gap: 0.6rem; align-items: flex-start; margin: 2rem 0 0; font-size: 0.82rem; line-height: 1.45; --icon: 1.1rem; }
+    .soon-note { display: flex; gap: 0.6rem; align-items: flex-start; margin: 2rem 0 0; font-size: 0.82rem; line-height: 1.45; text-decoration: none; --icon: 1.1rem; }
+    .soon-note:hover b { color: var(--accent-text); }
     .soon-note app-icon { margin-top: 0.1rem; }
     .soon-note b { font-weight: 600; color: var(--text-secondary); }
     .row-link, .row {

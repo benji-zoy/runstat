@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ViewContainerRef, Type, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { IsActiveMatchOptions, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { DataService } from './core/data.service';
 import { ThemeService } from './core/theme.service';
@@ -9,7 +9,9 @@ import { PwaService } from './core/pwa.service';
 import { day } from './core/format';
 import { CAPABILITIES, sourcesOf } from './core/sources';
 import { levelFor } from './core/badges';
-import { TABS, TAB_PARAMS } from './app.routes';
+import { TAB_PARAMS, Tab } from './app.routes';
+import { SpaceService } from './core/space.service';
+import { SpaceSwitchComponent } from './ui/space-switch';
 import { IconComponent } from './ui/icon';
 import { AccountService } from './core/account.service';
 import { MeService } from './core/me.service';
@@ -29,7 +31,7 @@ const FORM_LOADERS: Record<ShellForm, () => Promise<Type<{ open(): unknown }>>> 
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, SpaceSwitchComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -57,7 +59,9 @@ export class App {
   protected readonly empty = this.store.empty;
   protected readonly data = this.store.data;
   protected readonly error = this.store.error;
-  protected readonly tabs = TABS;
+  /** Espace courant (Entraînement ou Club) : ses onglets, son accent */
+  protected readonly space = inject(SpaceService);
+  protected readonly tabs = computed(() => this.space.space().tabs);
   protected readonly tabParams = TAB_PARAMS;
 
   protected readonly sourceLabel = computed(() => CAPABILITIES[sourcesOf(this.data()).activities].label);
@@ -104,6 +108,13 @@ export class App {
         this.sync.connectionReturned(source, q.get(source)!, q.get('raison'));
         void router.navigate([], { queryParams: { [source]: null, raison: null }, queryParamsHandling: 'merge', replaceUrl: true });
       });
+  }
+
+  /** « Fil » (/club) ne doit pas rester actif sous /club/amis */
+  private static readonly EXACT: IsActiveMatchOptions = { paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' };
+  private static readonly PREFIX: IsActiveMatchOptions = { paths: 'subset', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' };
+  protected activeOptions(t: Tab): IsActiveMatchOptions {
+    return t.path === 'club' ? App.EXACT : App.PREFIX;
   }
 
   private readonly formHost = viewChild.required('formHost', { read: ViewContainerRef });

@@ -1,0 +1,194 @@
+:host {
+  position: relative;
+  flex: none;
+}
+
+/* Logo = bouton du sélecteur d'espace : RUNSTAT, puis le nom de l'espace */
+.logo {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0.2rem 0.35rem;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+
+  &:hover {
+    background: var(--surface-1);
+  }
+
+  .wordmark {
+    font-family: var(--font-display); font-stretch: var(--display-stretch);
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1;
+  }
+
+  b {
+    color: var(--accent);
+    transition: color var(--dur-long) var(--ease-arrivee);
+  }
+
+  .space-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    --icon: 0.85rem;
+  }
+
+  .caret {
+    transform: rotate(-90deg);
+    transition: transform var(--dur-moyen) var(--ease-arrivee);
+  }
+
+  &[aria-expanded='true'] .caret {
+    transform: rotate(90deg);
+  }
+
+  .new-dot {
+    position: absolute;
+    top: 0.1rem;
+    right: 0.05rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--space-club);
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+}
+
+.space-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 40;
+  display: grid;
+  gap: 0.15rem;
+  width: max-content;
+  min-width: 16rem;
+  max-width: min(88vw, 20rem);
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-lift);
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.55rem 0.6rem;
+    border-radius: var(--radius-s);
+    color: var(--text-primary);
+    text-decoration: none;
+    outline-offset: -2px;
+    --icon: 1rem;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--surface-2);
+    }
+
+    > app-icon {
+      margin-left: auto;
+      color: var(--accent-text);
+    }
+  }
+
+  .swatch {
+    flex: none;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 50%;
+
+    &[data-for='training'] {
+      background: var(--space-training);
+    }
+    &[data-for='club'] {
+      background: var(--space-club);
+    }
+  }
+
+  .txt {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+
+    b {
+      font-size: 0.92rem;
+    }
+
+    em {
+      margin-left: 0.4rem;
+      padding: 0.05rem 0.35rem;
+      border-radius: 999px;
+      background: var(--space-club);
+      color: var(--on-space-club);
+      font-size: 0.68rem;
+      font-style: normal;
+      font-weight: 700;
+      vertical-align: 0.1em;
+    }
+
+    small {
+      color: var(--text-muted);
+      font-size: 0.76rem;
+    }
+  }
+}
+
+/* Ordinateur : bloc en tête de la barre latérale */
+@media (min-width: 1024px) {
+  :host {
+    padding: 0 0.35rem 1.1rem;
+  }
+
+  .logo {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+
+    .wordmark {
+      font-size: 1.7rem;
+    }
+  }
+}
+
+@media (max-width: 860px) {
+  .logo .wordmark {
+    font-size: 1.35rem;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-6px * var(--move))) scale(calc(1 - 0.04 * var(--move)));
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-4px * var(--move)));
+  }
+}
+
+.pop-in {
+  animation: pop-in var(--dur-long) var(--ease-arrivee) backwards;
+}
+
+.pop-out {
+  animation: pop-out var(--dur-moyen) var(--ease-depart) forwards;
+}

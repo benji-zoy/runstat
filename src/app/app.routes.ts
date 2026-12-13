@@ -17,6 +17,48 @@ export const TABS: Tab[] = [
   { path: 'comprendre', label: 'Comprendre', icon: 'chart' },
 ];
 
+/** Club (social) : fil des amis, amis, défis */
+export const CLUB_TABS: Tab[] = [
+  { path: 'club', label: 'Fil', icon: 'chat' },
+  { path: 'club/amis', label: 'Amis', icon: 'users' },
+  { path: 'club/defis', label: 'Défis', icon: 'trophy' },
+];
+
+export type SpaceId = 'training' | 'club';
+export interface Space {
+  id: SpaceId;
+  label: string;
+  /** Une ligne sous le nom, dans le menu du logo */
+  hint: string;
+  home: string;
+  tabs: Tab[];
+}
+
+/** Deux espaces, changés par le menu du logo : seul l'accent change de l'un à l'autre (`data-space`, styles.scss) */
+export const SPACES: Space[] = [
+  { id: 'training', label: 'Entraînement', hint: 'Tes sorties, tes courses, tes analyses', home: 'aujourdhui', tabs: TABS },
+  { id: 'club', label: 'Club', hint: 'Tes amis, vos défis, vos tracés', home: 'club', tabs: CLUB_TABS },
+];
+
+/** Pages propres à l'Entraînement ; les autres (Moi, Souvenirs, Confidentialité…) gardent l'espace courant */
+const TRAINING_PATHS = /^\/(aujourdhui|journal|courses|cycles|comprendre|sortie|comparer)(\/|$|\?|#)/;
+
+/** Espace d'une adresse, ou null pour une page commune aux deux */
+export function spaceOfUrl(url: string): SpaceId | null {
+  if (/^\/club(\/|$|\?|#)/.test(url)) return 'club';
+  return TRAINING_PATHS.test(url) ? 'training' : null;
+}
+
+/** Dernier espace ouvert sur cet appareil (adresse `/` et pages communes), gardé par `SpaceService` */
+export const SPACE_KEY = 'runstat-espace';
+export function lastSpace(): SpaceId {
+  try {
+    return localStorage.getItem(SPACE_KEY) === 'club' ? 'club' : 'training';
+  } catch {
+    return 'training';
+  }
+}
+
 /** Paramètres d'URL propres à un onglet, retirés quand on change d'onglet principal */
 export const TAB_PARAMS = { section: null, onglet: null, course: null, partie: null };
 
@@ -81,7 +123,8 @@ const OLD_TABS = [
 ];
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'aujourdhui' },
+  // Adresse nue : le dernier espace ouvert sur cet appareil
+  { path: '', pathMatch: 'full', redirectTo: () => (lastSpace() === 'club' ? 'club' : 'aujourdhui') },
   { path: 'aujourdhui', title: "Aujourd'hui · RunStat", loadComponent: () => import('./pages/today').then((m) => m.TodayPage) },
   { path: 'journal', title: 'Journal · RunStat', loadComponent: () => import('./pages/journal').then((m) => m.JournalPage) },
   { path: 'courses', title: 'Courses · RunStat', loadComponent: () => import('./pages/goals').then((m) => m.GoalsPage) },
@@ -95,6 +138,9 @@ export const routes: Routes = [
   },
   { path: 'sortie/:id', title: 'Sortie · RunStat', loadComponent: () => import('./pages/run').then((m) => m.RunPage) },
   { path: 'comparer/:id', title: 'Comparer · RunStat', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
+  { path: 'club', title: 'Club · RunStat', data: { part: 'fil' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
+  { path: 'club/amis', title: 'Amis · RunStat', data: { part: 'amis' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
+  { path: 'club/defis', title: 'Défis · RunStat', data: { part: 'defis' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
   { path: 'moi', title: 'Moi · RunStat', loadComponent: () => import('./pages/me').then((m) => m.MePage) },
   { path: 'souvenirs', title: 'Souvenirs · RunStat', loadComponent: () => import('./pages/memories').then((m) => m.MemoriesPage) },
   // Appli publique (local-first) : invitation et connexion d'un autre appareil, hors des espaces

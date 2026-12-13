@@ -1,9 +1,10 @@
 <header class="topbar">
-  <a class="logo" routerLink="/aujourdhui">RUN<b>STAT</b></a>
+  <!-- Logo = sélecteur d'espace (Entraînement, Club), partout -->
+  <app-space-switch />
 
-  <nav class="tabs" aria-label="Espaces">
-    @for (t of tabs; track t.path) {
-      <a [routerLink]="'/' + t.path" routerLinkActive="active" [queryParams]="tabParams" queryParamsHandling="merge">
+  <nav class="tabs" [attr.aria-label]="space.space().label">
+    @for (t of tabs(); track t.path) {
+      <a [routerLink]="'/' + t.path" routerLinkActive="active" [routerLinkActiveOptions]="activeOptions(t)" [queryParams]="tabParams" queryParamsHandling="merge">
         <app-icon [name]="t.icon" />{{ t.label }}
       </a>
     }
@@ -96,9 +97,9 @@
 
 <ng-container #formHost />
 
-<nav class="bottom" aria-label="Espaces">
-  @for (t of tabs; track t.path) {
-    <a [routerLink]="'/' + t.path" routerLinkActive="active" [queryParams]="tabParams" queryParamsHandling="merge">
+<nav class="bottom" [attr.aria-label]="space.space().label" [style.--n]="tabs().length">
+  @for (t of tabs(); track t.path) {
+    <a [routerLink]="'/' + t.path" routerLinkActive="active" [routerLinkActiveOptions]="activeOptions(t)" [queryParams]="tabParams" queryParamsHandling="merge">
       <app-icon [name]="t.icon" />
       <span>{{ t.label }}</span>
     </a>
