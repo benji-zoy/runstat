@@ -195,7 +195,7 @@ export class ActivityDetailComponent {
           {
             label: 'Allure',
             data: speed,
-            backgroundColor: s.map((x, i) => (w?.wall && i + 1 >= w.preWallKm + 1 ? C.bad : x < avg * 0.97 ? C.accent : alpha(C.accent, 0.6))),
+            backgroundColor: s.map((x, i) => (w?.wall && i + 1 >= w.preWallKm + 1 ? C.bad : x < avg * 0.97 ? C.accent : alpha(C.accent, 0.78))),
             borderRadius: 3,
             barPercentage: 0.9,
             categoryPercentage: 0.95,
