@@ -57,6 +57,10 @@
   --bad: #ff6b6b;
   --critical-text: #ff8a8a;
 
+  // QR code : toujours sombre sur clair (les lecteurs l'attendent), dans les deux thèmes
+  --qr-dark: #0b0c0e;
+  --qr-light: #ffffff;
+
   // Cartes
   --map-land: #141518;
   --map-line: #878c94;

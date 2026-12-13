@@ -291,7 +291,7 @@ compte : écran « Bienvenue » (404 sur `data/coros.json`), puis Réglages et s
 
 ### Accès public des proches local-first (Tailscale Funnel, `public-api.mjs`)
 Troisième zone : nginx `:82` (`127.0.0.1:8091`, cible de `tailscale funnel --bg --https=8443`) → port 8789, routeur `public-api.mjs`
-seul : `/auth/`, `/backup/`, `/relay/` (tailles refusées par nginx avant toute authentification, IP du client = valeur la plus à droite
+seul : `/auth/`, `/backup/`, `/relay/`, `/social/` (tailles refusées par nginx avant toute authentification, IP du client = valeur la plus à droite
 de `X-Forwarded-For`, posée en `X-Real-IP` par un `map`, pas par `realip` qui passerait avant `allow/deny`). Variables :
 `RUNSTAT_APP_URL` (appli publique, liens d'invitation `…/rejoindre#nas=<RUNSTAT_PUBLIC_URL>&code=…`), `RUNSTAT_PUBLIC_URL` (adresse
 Funnel ; les deux lues par `envUrl` : espaces retirés, « / » final pour l'appli), `RUNSTAT_APP_ORIGINS` (CORS et origines WebAuthn ; défaut : origine de l'appli), `RUNSTAT_GOOGLE_REDIRECTS`
@@ -330,7 +330,27 @@ l'invitation, de la passkey et du jeton de session (Bearer, sans cookie).
   statut, compte ; jamais de corps, jeton, code ni URL relayée.
 - Mise en service (avec l'accord du propriétaire) : variables ci-dessus et port `127.0.0.1:8091:82` dans le YAML de Container Manager,
   Nettoyer › Construire ; attribut `funnel` dans la politique du tailnet ; `sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8091` ;
-  vérifier depuis l'extérieur (4G) que seuls `/auth`, `/backup`, `/relay` répondent (le reste : 404).
+  vérifier depuis l’extérieur (4G) que seuls `/auth`, `/backup`, `/relay`, `/social` répondent (le reste : 404).
+
+### Amis (Club, `scripts/sync/social.mjs`, `social-store.mjs`, `src/engine/social/card.ts`, `core/friends.service.ts`)
+Entre comptes du même NAS, hébergés comme local-first : mêmes routes par le site (`/api/social/…`, compte de la zone ; zone `lan` =
+propriétaire ; instance sans comptes : 404) et par l'API publique (`/social/…`, session ; `location /social/` de nginx `:82`, 5/s, rafale
+60, 300 Kio). Magasin `users/social/` (700/600, `social` réservé dans les identifiants, sauté par `gcAllBackups`) : `codes.json` (code
+d'ami de 8 caractères Crockford par compte, `normalizeFriendCode` tolère tirets, casse, I/L/O ; « Nouveau code » révoque l'ancien),
+`links.json` (demande → `pending` → acceptée ; demande croisée = amis tout de suite ; retrait d'un côté = fin pour les deux ; 100 amis,
+30 demandes en attente, 20 demandes par heure), `share.json` (parties cochées), `cards/<id>.json`. Un non-ami ne lit rien (404).
+Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Proches) : `forget` ; ménage des 6 h : `prune`.
+- Carte d'ami (`buildFriendCard`, `core/friend-card.ts`) : parties `records` (meilleure course par distance FFA, niveau acquis, % du
+  niveau mondial, meilleurs efforts FIT non ajustés, chronos probables `predictionPoint`), `volume` (jours sur 90 jours, 52 semaines,
+  série), `matrix` (scores des branches). Jamais : santé, poids, lieux, noms ou identifiants de sortie, heures. `validateCard` (serveur)
+  en refait une copie champ par champ (256 Kio au plus) et le serveur ne garde que les parties cochées (une partie décochée est
+  retirée aussitôt). Publiée par `FriendsService` quand son empreinte change (`runstat-carte-<compte>`, calcul 1,5 s après le chargement).
+  **En clair sur le NAS** (dit dans Confidentialité) ; pas dans l'export (à faire).
+- Pages : Club › Amis (`pages/friends.ts` : code, QR code `ui/qr.ts` maison, versions 1 à 10, correction M, sombre sur clair `--qr-dark`
+  / `--qr-light` ; lien `<appli ou adresse ts.net>club/ajouter#ami=<code>`, `pages/club-add.ts`, fragment effacé, demande au bouton),
+  fiche d'un ami `/club/amis/:id` (`pages/friend.ts` : sa carte face à toutes mes données, calculées sur l'appareil, `fullCard`),
+  Fil (`feedOf` de `pages/club.ts` : courses et efforts de moins de 120 jours, semaine écoulée, nouvelles amitiés). Sans compte :
+  `ClubUnavailableComponent`. Tests : `social.test.mjs`, `core/friend-card.spec.ts`, `ui/qr.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et
@@ -599,7 +619,7 @@ pastille « Nouveau » jusqu'à la première visite du Club, `runstat-club-vu`).
 pages d'entraînement → Entraînement ; Moi, Souvenirs, Confidentialité gardent le courant), le dernier est retenu pour `/` (`runstat-espace`) ;
 `SpaceService` pose `data-space` sur `<html>`. Charte commune, **seul l'accent change** : violet électrique dans le Club (`styles.scss`,
 `:root[data-space='club']`, sombre et clair, contrastes AA ; jamais d'orange, trop Strava), qui glisse d'une couleur à l'autre (`@property`) ;
-la série 2, violette, y prend le volt. Club (`pages/club.ts`) : Fil `/club`, Amis `/club/amis`, Défis `/club/defis` (`CLUB_TABS`).
+la série 2, violette, y prend le volt. Club : Fil `/club`, Amis `/club/amis`, Défis `/club/defis` (`CLUB_TABS`, voir Amis).
 Entraînement : quatre onglets (`TABS`, icônes au trait `ui/icon.ts`) et l'avatar « Moi », commun aux deux ; barre latérale sur ordinateur (≥ 1024 px),
 barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `app.scss`) :
 - **Aujourd'hui** (`pages/today.ts`) : en bref, séance du jour (calendrier COROS ou plan importé ; une fois faite, résumé de la sortie, et demain), prochaine course, forme du jour (santé + fraîcheur), année en cours, dernières sorties, 3 moments forts.

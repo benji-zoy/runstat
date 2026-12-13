@@ -1,0 +1,122 @@
+// Routes des amis, communes au site du NAS (/api/social/…, compte de la zone) et à l'API publique (/social/…, session) :
+//   GET    ''                       → mon code, ce que je partage, mes amis, demandes reçues et envoyées
+//   POST   /code                    → nouveau code d'ami (l'ancien ne marche plus)
+//   POST   /requests { code }       → demande d'ami (amitié tout de suite si l'autre avait déjà demandé)
+//   POST   /requests/<id>/accept    → demande reçue acceptée
+//   DELETE /requests/<id>           → demande refusée (reçue) ou annulée (envoyée)
+//   DELETE /friends/<id>            → ami retiré, pour les deux
+//   PUT    /share { records, volume, matrix } → ce que je partage (tout décoché : carte effacée)
+//   PUT    /card  (carte d'ami)     → ma carte, gardée sans les parties décochées ; DELETE /card
+//   GET    /cards                   → cartes de mes amis ; GET /friends/<id>/card → celle d'un ami
+// Un compte qui n'est pas ami ne lit rien : 404 comme pour un compte inconnu.
+import { InvalidCard, MAX_CARD_BYTES, normalizeFriendCode, validateCard, validateShare } from '#engine/social/card.ts';
+import { SocialError, SocialStore } from './social-store.mjs';
+
+/** Demandes d'ami par compte et par heure (un code se devine mal, mais on ne laisse pas essayer en boucle) */
+const REQUESTS_PER_HOUR = 20;
+const ID = '([a-z0-9][a-z0-9_-]{0,39})';
+
+export { SocialError };
+export const SOCIAL_BODY_LIMIT = MAX_CARD_BYTES + 4096;
+
+export function createSocial({ usersDir, accounts, now = Date.now }) {
+  const store = new SocialStore(usersDir, now);
+  const attempts = new Map();
+
+  const userOf = (id) => accounts().users.find((u) => u.id === id) ?? null;
+  const person = (id, extra = {}) => ({ id, name: userOf(id)?.name ?? id, ...extra });
+
+  function limited(userId) {
+    const t = now();
+    const recent = (attempts.get(userId) ?? []).filter((x) => t - x < 3_600_000);
+    if (attempts.size > 5000) attempts.clear();
+    if (recent.length >= REQUESTS_PER_HOUR) return true;
+    attempts.set(userId, [...recent, t]);
+    return false;
+  }
+
+  function state(user) {
+    const links = store.links(user.id).filter((l) => userOf(l.a === user.id ? l.b : l.a));
+    const other = (l) => (l.a === user.id ? l.b : l.a);
+    const card = store.card(user.id);
+    return {
+      me: { id: user.id, name: user.name, code: store.code(user.id) },
+      share: store.share(user.id),
+      card: card ? { updatedAt: card.updatedAt } : null,
+      friends: links
+        .filter((l) => l.status === 'friends')
+        .map((l) => person(other(l), { since: new Date(l.at).toISOString(), updatedAt: store.card(other(l))?.updatedAt ?? null })),
+      incoming: links.filter((l) => l.status === 'pending' && l.from !== user.id).map((l) => person(other(l), { at: new Date(l.at).toISOString() })),
+      outgoing: links.filter((l) => l.status === 'pending' && l.from === user.id).map((l) => person(other(l), { at: new Date(l.at).toISOString() })),
+    };
+  }
+
+  /**
+   * `sub` : chemin après le préfixe (/api/social ou /social) ; `readJson` : corps JSON de la requête (lève sur un corps invalide).
+   * Renvoie { status, body } ; lève SocialError.
+   */
+  async function handle({ method, sub, user, readJson }) {
+    const m = method;
+    if (m === 'GET' && (sub === '' || sub === '/')) return { status: 200, body: state(user) };
+    if (m === 'POST' && sub === '/code') return (store.newCode(user.id), { status: 200, body: state(user) });
+    if (m === 'POST' && sub === '/requests') {
+      if (limited(user.id)) throw new SocialError(429, 'trop de demandes : réessaie dans une heure');
+      const body = await readJson();
+      const code = normalizeFriendCode(body?.code);
+      const target = code && store.userOfCode(code);
+      if (!target || !userOf(target)) throw new SocialError(404, 'code inconnu sur ce serveur : vérifie-le avec ton ami');
+      const status = store.request(user.id, target);
+      return { status: 200, body: { status, friend: person(target), state: state(user) } };
+    }
+    let p;
+    if (m === 'POST' && (p = new RegExp(`^/requests/${ID}/accept$`).exec(sub))) {
+      if (!userOf(p[1])) throw new SocialError(404, 'demande introuvable');
+      store.accept(user.id, p[1]);
+      return { status: 200, body: state(user) };
+    }
+    if (m === 'DELETE' && ((p = new RegExp(`^/requests/${ID}$`).exec(sub)) || (p = new RegExp(`^/friends/${ID}$`).exec(sub)))) {
+      if (!store.unlink(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: state(user) };
+    }
+    if (m === 'PUT' && sub === '/share') {
+      let share;
+      try {
+        share = validateShare(await readJson());
+      } catch (e) {
+        if (e instanceof InvalidCard) throw new SocialError(400, e.message);
+        throw e;
+      }
+      store.setShare(user.id, share);
+      return { status: 200, body: state(user) };
+    }
+    if (m === 'PUT' && sub === '/card') {
+      let card;
+      try {
+        card = validateCard(await readJson());
+      } catch (e) {
+        if (e instanceof InvalidCard) throw new SocialError(400, e.message);
+        throw e;
+      }
+      if (!Object.values(store.share(user.id)).some(Boolean)) throw new SocialError(409, 'rien n’est partagé : coche d’abord ce que tu montres');
+      const kept = store.putCard(user.id, card);
+      return { status: 200, body: { updatedAt: kept.updatedAt } };
+    }
+    if (m === 'DELETE' && sub === '/card') return (store.removeCard(user.id), { status: 204 });
+    if (m === 'GET' && sub === '/cards') {
+      return {
+        status: 200,
+        body: store
+          .friendIds(user.id)
+          .filter(userOf)
+          .map((id) => person(id, { card: store.card(id) })),
+      };
+    }
+    if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/card$`).exec(sub))) {
+      if (!userOf(p[1]) || !store.areFriends(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: person(p[1], { card: store.card(p[1]) }) };
+    }
+    throw new SocialError(404, 'introuvable');
+  }
+
+  return { handle, store };
+}

@@ -23,6 +23,7 @@ import { stravaConnectRoutes } from './strava-connect.mjs';
 import { oauthConnectRoutes } from './oauth-connect.mjs';
 import { createPublicApi, envUrl, parseOrigins } from './public-api.mjs';
 import { gcAllBackups } from './backup-store.mjs';
+import { SocialStore } from './social-store.mjs';
 
 const PORT = Number(process.env.SYNC_PORT ?? 8787);
 const INTERVAL_MS = Number(process.env.SYNC_INTERVAL_MIN ?? 180) * 60_000;
@@ -108,12 +109,18 @@ createServer(safeHandler(createPublicApi({ accounts, usersDir: dir, appOrigins: 
   .listen(PORT + 2, () => console.log(`API (public) sur le port ${PORT + 2}${APP_ORIGINS.length ? ` pour ${APP_ORIGINS.join(', ')}` : ', aucune origine autorisée'}`));
 
 // Ménage des sauvegardes local-first (manifestes de plus de 30 jours, objets orphelins, suppressions anciennes) et de celles des
-// comptes retirés (backup-store.mjs, gcAllBackups), toutes les 6 h
+// comptes retirés (backup-store.mjs, gcAllBackups), puis des amis des comptes retirés, toutes les 6 h
 const backupGc = () => {
   try {
     gcAllBackups(dir, accounts().users);
   } catch (e) {
     console.error(`Sauvegardes : ménage impossible (${e.message})`);
+  }
+  // Amis : codes, liens, choix et cartes des comptes retirés de users.json
+  try {
+    if (accounts().multi) new SocialStore(dir).prune(accounts().users.map((u) => u.id));
+  } catch (e) {
+    console.error(`Amis : ménage impossible (${e.message})`);
   }
 };
 if (schedule) setInterval(backupGc, 6 * 3_600_000).unref();
