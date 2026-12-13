@@ -16,6 +16,7 @@ import { oauthConnectRoutes } from './oauth-connect.mjs';
 import { AuthStore } from './auth-store.mjs';
 import { SocialStore } from './social-store.mjs';
 import { normalizeFriendCode, validateCard } from '#engine/social/card.ts';
+import { validateTrace } from '#engine/social/trace.ts';
 
 const USERS = [
   { id: 'alice', name: 'Alice', role: 'owner', mode: 'hosted', logins: ['alice@exemple.fr'] },
@@ -177,7 +178,7 @@ test('amis : réseau local = compte du propriétaire ; sans session publique, 40
   const huge = await fetch(`${base.tailnet}/api/social/card`, {
     method: 'PUT',
     headers: { 'Tailscale-User-Login': 'bob@exemple.fr', 'X-RunStat': 'sync', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...CARD, pad: 'x'.repeat(300_000) }),
+    body: JSON.stringify({ ...CARD, pad: 'x'.repeat(400_000) }),
   }).then((r) => r.status, () => 'coupé');
   assert.ok(huge === 'coupé' || huge >= 400);
   assert.equal(existsSync(join(usersDir, 'social', 'cards', 'bob.json')), false);
@@ -195,4 +196,95 @@ test('compte supprimé ou retiré : code, liens, choix et carte effacés', async
   assert.equal(store.links('bob').some((l) => l.a === 'dan' || l.b === 'dan'), false);
   assert.equal('dan' in JSON.parse(readFileSync(join(usersDir, 'social', 'codes.json'), 'utf8')), false);
   assert.equal('dan' in JSON.parse(readFileSync(join(usersDir, 'social', 'share.json'), 'utf8')), false);
+});
+
+// ---------- tracés de course partagés ----------
+
+/** Chronologie fictive d'une boucle de 3 km au format du moteur (avec FC en sixième valeur) */
+const timeline = (n = 300) => Array.from({ length: n }, (_, i) => [i * 10, i * 3, 45.1 + i * 0.00009, 5.7 + i * 0.00005, 200 + (i % 7), 150 + (i % 5)]);
+const TRACE = { v: 1, event: 'Boucle du Test', date: '2026-10-11', distanceKm: 3, officialSec: 900, race: true, timeline: timeline() };
+
+test('tracé : seule une course déclarée, FC retirée, champs inconnus écartés', () => {
+  const t = validateTrace({ ...TRACE, name: 'x', lat: 1 });
+  assert.equal(t.race, true);
+  assert.equal('name' in t, false);
+  assert.ok(t.timeline.every((p) => p.length === 5));
+  assert.throws(() => validateTrace({ ...TRACE, race: false }), /course déclarée/);
+  assert.throws(() => validateTrace({ ...TRACE, race: undefined }));
+  assert.throws(() => validateTrace({ ...TRACE, race: 'true' }));
+  assert.throws(() => validateTrace({ ...TRACE, timeline: [...timeline(30), [0, 0, null, null, null]] }));
+  assert.throws(() => validateTrace({ ...TRACE, timeline: timeline(30).reverse() }));
+});
+
+test('tracés : refus sans drapeau race, FC absente une fois stocké, non-ami → 404, retrait d’un ami', async () => {
+  // Une sortie d'entraînement n'est pas partageable
+  assert.equal((await as('alice', 'PUT', '/traces/aaa111', { ...TRACE, race: false })).status, 400);
+  const { race, ...noFlag } = TRACE;
+  assert.equal((await as('alice', 'PUT', '/traces/aaa111', noFlag)).status, 400);
+  assert.equal((await as('alice', 'PUT', '/traces/bad..id', TRACE)).status, 404);
+  assert.deepEqual((await as('alice', 'GET', '/traces')).body, []);
+
+  const put = await as('alice', 'PUT', '/traces/aaa111', TRACE);
+  assert.equal(put.status, 200);
+  assert.deepEqual(put.body.map((t) => [t.id, t.event, t.distanceKm, t.officialSec]), [['aaa111', 'Boucle du Test', 3, 900]]);
+  const file = join(usersDir, 'social', 'traces', 'alice', 'aaa111.json');
+  const stored = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(stored.timeline.length, 300);
+  assert.ok(stored.timeline.every((p) => p.length === 5), 'la FC n’est jamais gardée');
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(statSync(join(usersDir, 'social', 'traces', 'alice')).mode & 0o777, 0o700);
+
+  // Carol (amie d'Alice, local-first) lit l'index et le tracé ; Bob et Dan (pas amis) : 404 comme un compte inconnu
+  const idx = await as('carol', 'GET', '/friends/alice/traces');
+  assert.deepEqual(idx.body.traces.map((t) => t.id), ['aaa111']);
+  assert.deepEqual(idx.body.traces[0].start, [45.1, 5.7]);
+  const one = await as('carol', 'GET', '/friends/alice/traces/aaa111');
+  assert.equal(one.status, 200);
+  assert.equal(one.body.timeline.length, 300);
+  assert.equal(JSON.stringify(one.body).includes('hr'), false);
+  assert.equal((await as('bob', 'GET', '/friends/alice/traces')).status, 404);
+  assert.equal((await as('bob', 'GET', '/friends/alice/traces/aaa111')).status, 404);
+  assert.equal((await as('carol', 'GET', '/friends/alice/traces/inconnu')).status, 404);
+  assert.equal((await as('carol', 'GET', '/friends/alice/traces/index')).status, 404);
+
+  // Carol partage aussi, par l'API publique ; Alice lit
+  assert.equal((await as('carol', 'PUT', '/traces/ccc333', TRACE)).status, 200);
+  assert.equal((await as('alice', 'GET', '/friends/carol/traces/ccc333')).status, 200);
+
+  // Retrait de l'amitié : plus de lecture
+  assert.equal((await as('alice', 'DELETE', '/friends/carol')).status, 200);
+  assert.equal((await as('carol', 'GET', '/friends/alice/traces/aaa111')).status, 404);
+  assert.equal((await as('alice', 'GET', '/friends/carol/traces')).status, 404);
+  // Mes tracés restent à moi
+  assert.equal((await as('carol', 'GET', '/traces')).body.length, 1);
+
+  // Ne plus partager
+  assert.equal((await as('alice', 'DELETE', '/traces/aaa111')).status, 200);
+  assert.equal(existsSync(file), false);
+  assert.equal((await as('alice', 'DELETE', '/traces/aaa111')).status, 404);
+});
+
+test('tracés : 50 au plus par compte, 300 Kio au plus par tracé', async () => {
+  for (let i = 0; i < 50; i++) assert.equal((await as('bob', 'PUT', `/traces/t${i}`, TRACE)).status, 200, `tracé ${i}`);
+  assert.equal((await as('bob', 'PUT', '/traces/t50', TRACE)).status, 409);
+  // Remplacer un tracé existant reste possible
+  assert.equal((await as('bob', 'PUT', '/traces/t0', TRACE)).status, 200);
+  assert.equal((await as('bob', 'GET', '/traces')).body.length, 50);
+  assert.equal((await as('bob', 'DELETE', '/traces/t49')).status, 200);
+  assert.equal((await as('bob', 'PUT', '/traces/t50', TRACE)).status, 200);
+  // Trop gros : refusé par la validation (8 000 points ≈ 320 Ko) ou coupé en cours d'envoi (corps au-delà de la limite)
+  const gros = await as('dan', 'PUT', '/traces/gros', { ...TRACE, timeline: timeline(8000) }).then((r) => r.status, () => 'coupé');
+  assert.ok(gros === 'coupé' || gros === 400, String(gros));
+  assert.equal(existsSync(join(usersDir, 'social', 'traces', 'dan', 'gros.json')), false);
+});
+
+test('compte supprimé ou retiré : ses tracés aussi', async () => {
+  const store = new SocialStore(usersDir);
+  assert.equal(existsSync(join(usersDir, 'social', 'traces', 'bob')), true);
+  store.prune(USERS.filter((u) => u.id !== 'bob').map((u) => u.id));
+  assert.equal(existsSync(join(usersDir, 'social', 'traces', 'bob')), false);
+  assert.equal(store.traces('bob').length, 0);
+  assert.equal(existsSync(join(usersDir, 'social', 'traces', 'carol')), true);
+  store.forget('carol');
+  assert.equal(existsSync(join(usersDir, 'social', 'traces', 'carol')), false);
 });

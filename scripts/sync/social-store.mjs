@@ -3,11 +3,13 @@
 //   links.json   : [{ a, b, from, status: pending|friends, at }] (a < b ; `from` : qui a demandé)
 //   share.json   : { <compte>: { records, volume, matrix } } (ce que le compte a coché)
 //   cards/<compte>.json : carte d'ami (src/engine/social/card.ts), en clair, servie aux seuls amis acceptés
+//   traces/<compte>/<tracé>.json : tracés de courses déclarées (src/engine/social/trace.ts, sans FC), index.json = leur résumé
 // Un seul processus écrit (server.mjs) : écritures synchrones, atomiques à l'échelle de la boucle d'événements.
 import { randomInt } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CODE_ALPHABET, NO_SHARE } from '#engine/social/card.ts';
+import { MAX_TRACES, TRACE_ID, traceInfo } from '#engine/social/trace.ts';
 
 export const MAX_FRIENDS = 100;
 /** Demandes en attente envoyées par un compte */
@@ -177,6 +179,7 @@ export class SocialStore {
     const share = this.#read('share.json', {});
     if (userId in share) (delete share[userId], this.#write('share.json', share));
     this.removeCard(userId);
+    this.removeTraces(userId);
   }
 
   /** Ménage : tout ce qui concerne un compte absent de `knownIds` */
@@ -186,8 +189,50 @@ export class SocialStore {
       ...Object.keys(this.#read('codes.json', {})),
       ...Object.keys(this.#read('share.json', {})),
       ...this.#read('links.json', []).flatMap((l) => [l.a, l.b]),
+      ...(existsSync(join(this.dir, 'traces')) ? readdirSync(join(this.dir, 'traces')) : []),
       ...(existsSync(join(this.dir, 'cards')) ? readdirSync(join(this.dir, 'cards')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : []),
     ]);
     for (const id of ids) if (!known.has(id)) this.forget(id);
+  }
+
+  // ---------- tracés de courses ----------
+
+  /** Résumés des tracés d'un compte (index.json) */
+  traces(userId) {
+    if (!ID.test(userId)) return [];
+    return this.#read(`traces/${userId}/index.json`, []);
+  }
+
+  /** Un tracé (null s'il n'existe pas) */
+  trace(userId, traceId) {
+    if (!ID.test(userId) || !TRACE_ID.test(traceId) || traceId === 'index') return null;
+    return this.#read(`traces/${userId}/${traceId}.json`, null);
+  }
+
+  /** Tracé déjà validé ; remplace celui de même identifiant, 50 au plus par compte */
+  putTrace(userId, traceId, trace) {
+    if (!ID.test(userId)) throw new SocialError(400, 'compte invalide');
+    if (!TRACE_ID.test(traceId) || traceId === 'index') throw new SocialError(400, 'identifiant de tracé invalide');
+    const index = this.traces(userId);
+    if (!index.some((t) => t.id === traceId) && index.length >= MAX_TRACES) throw new SocialError(409, `${MAX_TRACES} tracés partagés au plus : retires-en un d’abord`);
+    this.#ensure(join(this.dir, 'traces'));
+    this.#ensure(join(this.dir, 'traces', userId));
+    this.#write(`traces/${userId}/${traceId}.json`, trace);
+    const info = traceInfo(traceId, trace);
+    this.#write(`traces/${userId}/index.json`, [...index.filter((t) => t.id !== traceId), info].sort((a, b) => b.date.localeCompare(a.date)));
+    return info;
+  }
+
+  removeTrace(userId, traceId) {
+    if (!ID.test(userId) || !TRACE_ID.test(traceId) || traceId === 'index') return false;
+    const index = this.traces(userId);
+    if (!index.some((t) => t.id === traceId)) return false;
+    rmSync(join(this.dir, 'traces', userId, `${traceId}.json`), { force: true });
+    this.#write(`traces/${userId}/index.json`, index.filter((t) => t.id !== traceId));
+    return true;
+  }
+
+  removeTraces(userId) {
+    if (ID.test(userId)) rmSync(join(this.dir, 'traces', userId), { recursive: true, force: true });
   }
 }

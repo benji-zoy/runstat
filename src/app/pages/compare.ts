@@ -5,6 +5,7 @@ import { Location } from '@angular/common';
 import type { ChartConfiguration } from 'chart.js';
 import type { TimelinePoint } from '../../engine/fit/timeline';
 import { align, atTime, gapCurve, indexAt, latLonOf, portionRange, refDistanceAt, selfSeries, type AlignRange, type Series } from '../../engine/compare/align';
+import { distanceM } from '../../engine/compare/geo';
 import { commonPortion, distanceTolerance, findSameCourse, sameCourse, type CourseMatch, type CourseTrack } from '../../engine/compare/course';
 import { biggest, compareSegments, segments, type Segment, type SegmentRow, type Verdict } from '../../engine/compare/segments';
 import { DataService } from '../core/data.service';
@@ -13,6 +14,7 @@ import { CompareService, type ImportedTrack } from '../core/compare.service';
 import { LocalService } from '../core/local.service';
 import { LOCAL_MODE } from '../core/runtime';
 import { courseWaypoints } from '../core/course';
+import { FriendsService, type FriendTraces } from '../core/friends.service';
 import { decodePolyline } from '../core/polyline';
 import { usePageTitle } from '../core/page-title';
 import { parseDay } from '../core/stats';
@@ -39,6 +41,13 @@ const VERDICTS: Record<Verdict, string> = {
   egal: 'à égalité',
 };
 
+/** Course partagée par un ami, au format d'un fichier importé (chronologie sans FC) */
+interface FriendTrack extends ImportedTrack {
+  friend: string;
+  event: string;
+  date: string;
+}
+
 /** Passage proposé : une de mes sorties (même parcours ou portion commune) ou un fichier importé */
 interface Candidate {
   id: string;
@@ -49,6 +58,8 @@ interface Candidate {
   distanceKm: number;
   activity: Activity | null;
   imported: ImportedTrack | null;
+  /** Nom de l'ami qui partage ce tracé de course (null : à moi) */
+  friend: string | null;
   match: CourseMatch | null;
   race: boolean;
   temp: number | null;
@@ -112,10 +123,14 @@ interface Comparison {
             <h2>Tracés identiques</h2>
             <span class="muted">{{ countLabel() }}</span>
           </div>
-          <p class="muted intro">Tes sorties sur ce parcours, toutes dates : courses et entraînements. Coche jusqu’à {{ max }} passages à comparer à celui-ci.</p>
+          <p class="muted intro">Tes sorties sur ce parcours, toutes dates : courses et entraînements{{ hasFriends() ? ', et les courses que tes amis ont partagées' : '' }}. Coche jusqu’à {{ max }} passages à comparer à celui-ci.</p>
           <div class="chips">
             <button type="button" class="chip" [class.active]="racesOnly()" (click)="racesOnly.set(!racesOnly())">Courses seulement</button>
             <button type="button" class="chip" [class.active]="portions()" (click)="portions.set(!portions())">Portions communes (3 km et plus)</button>
+            @if (hasFriends()) {
+              <button type="button" class="chip" [class.active]="source() === 'mine'" (click)="source.set(source() === 'mine' ? 'all' : 'mine')">Les miennes</button>
+              <button type="button" class="chip" [class.active]="source() === 'friends'" (click)="source.set(source() === 'friends' ? 'all' : 'friends')">Mes amis</button>
+            }
           </div>
           @if (!routesReady()) {
             <p class="muted">Recherche des tracés…</p>
@@ -142,7 +157,7 @@ interface Comparison {
                       @if (c.standardSec) { <span class="tag" title="Temps ramené à des conditions standard (plat, 12 °C, sans vent)">standard {{ clock(c.standardSec) }}</span> }
                     </span>
                   </label>
-                  @if (c.imported && compare.canKeep) {
+                  @if (c.imported && !c.friend && compare.canKeep) {
                     @if (c.id.startsWith('garde:')) {
                       <button type="button" class="btn small" (click)="forget(c.imported!)">Oublier</button>
                     } @else {
@@ -340,6 +355,7 @@ export class ComparePage {
   private readonly sci = inject(ScienceService);
   private readonly location = inject(Location);
   protected readonly compare = inject(CompareService);
+  private readonly friends = inject(FriendsService);
   private readonly local = inject(LocalService);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.paramMap);
@@ -352,10 +368,17 @@ export class ComparePage {
   protected readonly reduced = prefersReducedMotion();
 
   protected readonly racesOnly = signal(false);
+  /** Passages affichés : tous, les miens, ceux de mes amis */
+  protected readonly source = signal<'all' | 'mine' | 'friends'>('all');
   protected readonly portions = signal(false);
   protected readonly selected = signal<string[]>([]);
   protected readonly importError = signal<string | null>(null);
   private readonly imported = signal<ImportedTrack[]>([]);
+  /** Courses partagées par mes amis qui partent près de ce parcours (téléchargées au besoin) */
+  protected readonly friendTracks = signal<FriendTrack[]>([]);
+  private readonly friendCache = new Map<string, FriendTrack | null>();
+  private friendIndex: FriendTraces[] | null = null;
+  private friendsAsked = false;
   /** Chronologies chargées (null : la sortie n'en a pas) */
   private readonly timelines = signal<Map<string, TimelinePoint[] | null>>(new Map());
   protected readonly refTimeline = signal<TimelinePoint[] | null | undefined>(undefined);
@@ -413,7 +436,7 @@ export class ComparePage {
     const out = new Map<string, CourseMatch | null>();
     if (!ref || !a) return out;
     const refRoute = latLonOf(ref).filter((_, i) => i % 4 === 0);
-    for (const t of [...this.compare.kept(), ...this.imported()]) {
+    for (const t of [...this.compare.kept(), ...this.imported(), ...this.friendTracks()]) {
       const route = latLonOf(t.timeline).filter((_, i) => i % 4 === 0);
       const mean = sameCourse({ id: a.id, distanceKm: a.distanceKm, route: refRoute }, { id: t.id, distanceKm: t.distanceKm, route });
       if (mean != null) out.set(t.id, { id: t.id, kind: 'same', meanDistance: Math.round(mean), similarity: 1 - mean / 100 });
@@ -434,7 +457,7 @@ export class ComparePage {
       if (!b) continue;
       out.push({
         id: b.id, label: shortDate.format(parseDay(b.date)), name: b.name, date: b.date, durationSec: b.durationSec, distanceKm: b.distanceKm,
-        activity: b, imported: null, match: m, race: types.get(b.id) === 'race', temp: b.weather?.temp ?? null,
+        activity: b, imported: null, friend: null, match: m, race: types.get(b.id) === 'race', temp: b.weather?.temp ?? null,
         standardSec: this.sci.conditions(b)?.standardSec ?? null,
       });
     }
@@ -442,8 +465,18 @@ export class ComparePage {
     for (const t of [...this.compare.kept(), ...this.imported()]) {
       out.push({
         id: t.id, label: t.name, name: im.get(t.id) ? 'Fichier importé' : 'Fichier importé · parcours différent', date: null,
-        durationSec: t.durationSec, distanceKm: t.distanceKm, activity: null, imported: t, match: im.get(t.id) ?? null,
+        durationSec: t.durationSec, distanceKm: t.distanceKm, activity: null, imported: t, friend: null, match: im.get(t.id) ?? null,
         race: false, temp: null, standardSec: null,
+      });
+    }
+    // Courses partagées par mes amis : seulement celles qui suivent ce parcours (ou en partagent une portion)
+    for (const t of this.friendTracks()) {
+      const match = im.get(t.id);
+      if (!match) continue;
+      out.push({
+        id: t.id, label: t.friend, name: `${t.event} · ${shortDate.format(parseDay(t.date))}`, date: t.date,
+        durationSec: t.durationSec, distanceKm: t.distanceKm, activity: null, imported: t, friend: t.friend, match,
+        race: true, temp: null, standardSec: null,
       });
     }
     return out;
@@ -451,8 +484,12 @@ export class ComparePage {
 
   protected readonly shown = computed(() => {
     const sel = new Set(this.selected());
-    return this.candidates().filter((c) => !this.racesOnly() || c.race || c.imported || sel.has(c.id));
+    const source = this.source();
+    return this.candidates().filter(
+      (c) => (!this.racesOnly() || c.race || c.imported || sel.has(c.id)) && (source === 'all' || (source === 'friends') === !!c.friend || sel.has(c.id)),
+    );
   });
+  protected readonly hasFriends = computed(() => this.candidates().some((c) => c.friend));
   protected readonly countLabel = computed(() => {
     const n = this.matches().filter((m) => m.kind === 'same').length;
     return n ? `${n} passage${n > 1 ? 's' : ''} sur ce parcours` : '';
@@ -623,17 +660,26 @@ export class ComparePage {
           this.refId = a.id;
           this.refTimeline.set(undefined);
           this.selected.set([]);
+          this.friendTracks.set([]);
+          this.friendsAsked = false;
         } else if (this.refTimeline()) return;
         // Chronologies absentes : redemandées (calculées depuis, peut-être)
         this.timelines.update((m) => new Map([...m].filter(([, tl]) => tl)));
         this.compare.timeline(a.id).then((tl) => this.activity()?.id === a.id && this.refTimeline.set(tl));
       });
     });
+    // Courses partagées par mes amis, quand cette sortie a son tracé
+    effect(() => {
+      const ref = this.refTimeline();
+      const a = this.activity();
+      if (!ref || !a || !this.friends.available()) return;
+      untracked(() => void this.loadFriendTracks(a, ref));
+    });
     // Chronologies des passages cochés
     effect(() => {
       const sel = this.selected();
       untracked(() => {
-        const missing = sel.filter((id) => !id.startsWith('fichier:') && !id.startsWith('garde:') && !this.timelines().has(id));
+        const missing = sel.filter((id) => !id.startsWith('fichier:') && !id.startsWith('garde:') && !id.startsWith('ami:') && !this.timelines().has(id));
         if (!missing.length) return;
         this.loading.set(true);
         Promise.all(missing.map(async (id) => [id, await this.compare.timeline(id)] as const)).then((loaded) => {
@@ -651,6 +697,55 @@ export class ComparePage {
       });
     });
     inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.frame));
+  }
+
+  /** Tracés d'amis qui partent près de cette sortie, téléchargés un par un (au plus 24) et mis en cache */
+  private async loadFriendTracks(a: Activity, ref: TimelinePoint[]): Promise<void> {
+    if (this.friendsAsked) return;
+    this.friendsAsked = true;
+    if (!this.friends.state()) await this.friends.refresh();
+    this.friendIndex ??= await this.friends.allFriendTraces();
+    const first = ref.find((p) => p[2] != null && p[3] != null);
+    if (!first || this.activity()?.id !== a.id) return;
+    const start: [number, number] = [first[2]!, first[3]!];
+    const wanted: { friend: FriendTraces; id: string }[] = [];
+    for (const f of this.friendIndex) {
+      for (const t of f.traces) {
+        // Départ plus loin que les deux distances réunies : aucune portion commune possible
+        if (distanceM(start, t.start) / 1000 <= a.distanceKm + t.distanceKm) wanted.push({ friend: f, id: t.id });
+      }
+    }
+    const out: FriendTrack[] = [];
+    for (const { friend, id } of wanted.slice(0, 24)) {
+      const key = `ami:${friend.id}:${id}`;
+      if (!this.friendCache.has(key)) {
+        const t = await this.friends.friendTrace(friend.id, id);
+        this.friendCache.set(
+          key,
+          t && {
+            id: key,
+            name: t.event,
+            event: t.event,
+            date: t.date,
+            friend: friend.name,
+            distanceKm: t.distanceKm,
+            durationSec: t.timeline.at(-1)?.[1] ?? t.officialSec ?? 0,
+            timeline: t.timeline.map((p) => [p[0], p[1], p[2], p[3], p[4], null] as TimelinePoint),
+          },
+        );
+      }
+      const hit = this.friendCache.get(key);
+      if (hit) out.push(hit);
+    }
+    if (this.activity()?.id !== a.id) return;
+    this.friendTracks.set(out);
+    // Arrivé depuis la fiche d'un ami (« Comparer avec moi ») : son tracé est déjà coché
+    const q = this.query();
+    const wantedKey = q?.get('ami') && q.get('trace') ? `ami:${q.get('ami')}:${q.get('trace')}` : null;
+    if (wantedKey && out.some((t) => t.id === wantedKey)) {
+      if (this.importMatches().get(wantedKey) && !this.selected().includes(wantedKey)) this.toggle(wantedKey);
+      else if (!this.importMatches().get(wantedKey)) this.importError.set('Le tracé de cet ami ne suit pas le parcours de cette sortie (ni portion commune de 3 km).');
+    }
   }
 
   protected isSelected(id: string): boolean {

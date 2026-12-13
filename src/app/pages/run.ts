@@ -9,6 +9,7 @@ import { clock, num, pace } from '../core/format';
 import { ActivityDetailComponent } from '../ui/activity-detail';
 import { IconComponent } from '../ui/icon';
 import { ResultFormComponent } from '../ui/forms/result-form';
+import { ShareTraceComponent } from '../ui/share-trace';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { EntriesService } from '../core/entries.service';
 import { ScienceService } from '../core/science.service';
@@ -20,7 +21,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
 /** Fiche d'une sortie, avec sa propre adresse : liens depuis Aujourd'hui, le journal, les records */
 @Component({
   selector: 'app-run',
-  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, AiExportDialogComponent, CountUpDirective],
+  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     @if (activity(); as a) {
@@ -84,6 +85,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
         </div>
       }
       <app-result-form #resultForm />
+      <app-share-trace [activity]="a" />
       <app-ai-export-dialog #aiDialog />
       <div class="actions">
         @if (comparable()) {

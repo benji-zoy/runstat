@@ -7,9 +7,12 @@
 //   DELETE /friends/<id>            → ami retiré, pour les deux
 //   PUT    /share { records, volume, matrix } → ce que je partage (tout décoché : carte effacée)
 //   PUT    /card  (carte d'ami)     → ma carte, gardée sans les parties décochées ; DELETE /card
+//   PUT    /traces/<id> (tracé de course déclarée, sans FC) ; DELETE /traces/<id> ; GET /traces → mes tracés (index)
+//   GET    /friends/<id>/traces → index des siens ; GET /friends/<id>/traces/<tracé> → un tracé
 //   GET    /cards                   → cartes de mes amis ; GET /friends/<id>/card → celle d'un ami
 // Un compte qui n'est pas ami ne lit rien : 404 comme pour un compte inconnu.
 import { InvalidCard, MAX_CARD_BYTES, normalizeFriendCode, validateCard, validateShare } from '#engine/social/card.ts';
+import { InvalidTrace, MAX_TRACE_BYTES, validateTrace } from '#engine/social/trace.ts';
 import { SocialError, SocialStore } from './social-store.mjs';
 
 /** Demandes d'ami par compte et par heure (un code se devine mal, mais on ne laisse pas essayer en boucle) */
@@ -17,7 +20,7 @@ const REQUESTS_PER_HOUR = 20;
 const ID = '([a-z0-9][a-z0-9_-]{0,39})';
 
 export { SocialError };
-export const SOCIAL_BODY_LIMIT = MAX_CARD_BYTES + 4096;
+export const SOCIAL_BODY_LIMIT = Math.max(MAX_CARD_BYTES, MAX_TRACE_BYTES) + 4096;
 
 export function createSocial({ usersDir, accounts, now = Date.now }) {
   const store = new SocialStore(usersDir, now);
@@ -114,6 +117,31 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
     if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/card$`).exec(sub))) {
       if (!userOf(p[1]) || !store.areFriends(user.id, p[1])) throw new SocialError(404, 'introuvable');
       return { status: 200, body: person(p[1], { card: store.card(p[1]) }) };
+    }
+    if (m === 'GET' && sub === '/traces') return { status: 200, body: store.traces(user.id) };
+    if (m === 'PUT' && (p = new RegExp(`^/traces/${ID}$`).exec(sub))) {
+      let trace;
+      try {
+        trace = validateTrace(await readJson());
+      } catch (e) {
+        if (e instanceof InvalidTrace) throw new SocialError(400, e.message);
+        throw e;
+      }
+      store.putTrace(user.id, p[1], trace);
+      return { status: 200, body: store.traces(user.id) };
+    }
+    if (m === 'DELETE' && (p = new RegExp(`^/traces/${ID}$`).exec(sub))) {
+      if (!store.removeTrace(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: store.traces(user.id) };
+    }
+    if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/traces$`).exec(sub))) {
+      if (!userOf(p[1]) || !store.areFriends(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: person(p[1], { traces: store.traces(p[1]) }) };
+    }
+    if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/traces/${ID}$`).exec(sub))) {
+      const trace = userOf(p[1]) && store.areFriends(user.id, p[1]) ? store.trace(p[1], p[2]) : null;
+      if (!trace) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: trace };
     }
     throw new SocialError(404, 'introuvable');
   }

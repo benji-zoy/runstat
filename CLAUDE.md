@@ -338,7 +338,7 @@ propriétaire ; instance sans comptes : 404) et par l'API publique (`/social/…
 60, 300 Kio). Magasin `users/social/` (700/600, `social` réservé dans les identifiants, sauté par `gcAllBackups`) : `codes.json` (code
 d'ami de 8 caractères Crockford par compte, `normalizeFriendCode` tolère tirets, casse, I/L/O ; « Nouveau code » révoque l'ancien),
 `links.json` (demande → `pending` → acceptée ; demande croisée = amis tout de suite ; retrait d'un côté = fin pour les deux ; 100 amis,
-30 demandes en attente, 20 demandes par heure), `share.json` (parties cochées), `cards/<id>.json`. Un non-ami ne lit rien (404).
+30 demandes en attente, 20 demandes par heure), `share.json` (parties cochées), `cards/<id>.json`, `traces/<compte>/` (tracés de courses, voir plus bas). Un non-ami ne lit rien (404).
 Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Proches) : `forget` ; ménage des 6 h : `prune`.
 - Carte d'ami (`buildFriendCard`, `core/friend-card.ts`) : parties `records` (meilleure course par distance FFA, niveau acquis, % du
   niveau mondial, meilleurs efforts FIT non ajustés, chronos probables `predictionPoint`), `volume` (jours sur 90 jours, 52 semaines,
@@ -351,6 +351,24 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   fiche d'un ami `/club/amis/:id` (`pages/friend.ts` : sa carte face à toutes mes données, calculées sur l'appareil, `fullCard`),
   Fil (`feedOf` de `pages/club.ts` : courses et efforts de moins de 120 jours, semaine écoulée, nouvelles amitiés). Sans compte :
   `ClubUnavailableComponent`. Tests : `social.test.mjs`, `core/friend-card.spec.ts`, `ui/qr.spec.ts`.
+- **Tracés de course partagés** (`src/engine/social/trace.ts`, `core/shared-trace.ts`, `core/friend-traces.ts`, `ui/share-trace.ts`) :
+  seulement une **course déclarée** (`declaredRace` : classement saisi, même `pending`, ou sortie d'un objectif passé via `goalResult` ;
+  jamais une sortie classée course par son seul nom ni le `race` de Strava). `PUT|DELETE /traces/<id>`, `GET /traces` (mon index),
+  `GET /friends/<id>/traces` (index d'un ami : id, épreuve, date, distance, temps officiel, point de départ) et
+  `GET /friends/<id>/traces/<tracé>` (404 si pas amis). `<id>` = empreinte SHA-256 de l'identifiant de la sortie (`traceIdOf`), jamais
+  l'identifiant. Magasin `users/social/traces/<compte>/<tracé>.json` + `index.json` (700/600), 50 par compte (409 au-delà), 300 Kio
+  au plus par tracé (`MAX_TRACE_BYTES` ; `SOCIAL_BODY_LIMIT` et `client_max_body_size` de `location /social/` en tiennent compte).
+  `validateTrace` (moteur, aussi côté serveur) : `{ v, event, date, distanceKm, officialSec?, race: true, timeline }`, `race !== true` → 400,
+  chronologie `[dist, t, lat, lon, alt]` **sans FC** (la sixième valeur est écartée à la validation, jamais gardée), position à chaque
+  point. Le client (`shareableTimeline`) retire la FC et allège d'un point sur deux, trois… sous la limite (un ultra à 10 m dépasse 300 Kio).
+  Tracé entier, pas de rognage (le masquage façon Strava viendra plus tard, avant l'envoi, sur la chronologie). `forget` et `prune` effacent
+  le dossier ; retirer un ami lui ferme la lecture. Bouton « Partager avec mes amis » / « Ne plus partager » sur la fiche d'une course
+  déclarée avec tracé ; Club › Amis › « Mes courses partagées » les liste et les retire.
+  Comparer : `ComparePage.loadFriendTracks` télécharge (24 au plus, mis en cache) les tracés d'amis dont le départ est à moins de la somme
+  des deux distances, les traite comme des fichiers importés (`importMatches`) et ne propose que ceux qui suivent le parcours ou en
+  partagent une portion, étiquetés du nom de l'ami ; filtres « Les miennes » / « Mes amis ». Fiche d'un ami : « Ses courses
+  partagées », « Comparer avec moi » (`myRunsOnCourse` sur `routes.json`, puis `/comparer/<ma sortie>?ami=…&trace=…`, tracé déjà coché).
+  Tests : `social.test.mjs`, `engine/social/trace.spec.ts`, `core/shared-trace.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et

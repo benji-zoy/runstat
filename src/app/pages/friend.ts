@@ -1,8 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ChartConfiguration } from 'chart.js';
 import { CardVolume } from '../../engine/social/card';
+import type { TraceInfo } from '../../engine/social/trace';
+import { DataService } from '../core/data.service';
 import { FFA_DISTANCE_LABELS } from '../core/ffa';
+import { myRunsOnCourse, traceCourse } from '../core/friend-traces';
 import { FriendWithCard, FriendsService } from '../core/friends.service';
 import { clock, day, km, num } from '../core/format';
 import { REFERENCE_DISTANCES } from '../core/history';
@@ -86,6 +89,23 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
           </section>
         }
       }
+      @if (traces().length) {
+        <section class="card">
+          <h2>Ses courses partagées</h2>
+          <p class="muted small">Le tracé entier, sans fréquence cardiaque. « Comparer avec moi » cherche tes sorties sur ce parcours.</p>
+          <ul class="shared">
+            @for (t of traces(); track t.id) {
+              <li>
+                <span class="what"><b>{{ t.event }}</b><small class="muted">{{ dateOf(t.date) }} · {{ km(t.distanceKm) }}{{ t.officialSec ? ' · ' + clock(t.officialSec) : '' }}</small></span>
+                <button type="button" class="btn small" (click)="compareWithMe(t)" [disabled]="comparing() === t.id"><app-icon name="compare" />Comparer avec moi</button>
+              </li>
+            }
+          </ul>
+          @if (noMatch(); as m) {
+            <p class="muted small" role="status">{{ m }}</p>
+          }
+        </section>
+      }
     } @else {
       <p class="muted">Chargement…</p>
     }
@@ -103,14 +123,26 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 0.5rem 0 1rem; }
     .stats dt { color: var(--text-muted); font-size: 0.78rem; }
     .stats dd { margin: 0; font: 600 1rem var(--font-mono); }
+    .shared { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; }
+    .shared li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+    .shared li:first-child { border-top: 0; }
+    .shared .what { flex: 1 1 12rem; display: flex; flex-direction: column; }
     .stats small { font: 400 0.75rem var(--font-body); color: var(--text-muted); }
   `,
 })
 export class FriendPage {
   private readonly friends = inject(FriendsService);
   private readonly profile = inject(ProfileService);
+  private readonly store = inject(DataService);
+  private readonly router = inject(Router);
+  private friendId = '';
   protected readonly friend = signal<FriendWithCard | null>(null);
   protected readonly missing = signal(false);
+  protected readonly traces = signal<TraceInfo[]>([]);
+  protected readonly comparing = signal<string | null>(null);
+  protected readonly noMatch = signal<string | null>(null);
+  protected readonly clock = clock;
+  protected readonly km = (v: number) => `${num(v, v % 1 ? 1 : 0)} km`;
 
   /** Mes données complètes, calculées sur l'appareil pour la comparaison (rien n'est envoyé) */
   protected readonly mine = this.friends.fullCard;
@@ -198,11 +230,47 @@ export class FriendPage {
 
   constructor() {
     const id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+    this.friendId = id;
     void this.friends.friendCard(id).then((f) => (f ? this.friend.set(f) : this.missing.set(true)));
+    void this.friends.friendTraces(id).then((r) => r && this.traces.set(r.traces));
+    this.store.loadRoutes();
   }
 
   protected date(iso: string): string {
     return day(new Date(iso));
+  }
+
+  protected dateOf(d: string): string {
+    return day(parseDay(d));
+  }
+
+  /**
+   * Cherche mes sorties sur le parcours de cette course (toutes dates) et ouvre Comparer sur la meilleure, le tracé de l'ami déjà
+   * coché. Le tracé de l'ami est téléchargé pour l'occasion ; mes sorties restent sur l'appareil.
+   */
+  protected async compareWithMe(info: TraceInfo): Promise<void> {
+    this.noMatch.set(null);
+    this.comparing.set(info.id);
+    try {
+      const routes = this.store.routes();
+      const trace = await this.friends.friendTrace(this.friendId, info.id);
+      if (!trace || !routes) {
+        this.noMatch.set('Tes tracés ne sont pas encore chargés : réessaie dans un instant.');
+        return;
+      }
+      const ref = traceCourse(info.id, trace);
+      let found = myRunsOnCourse(ref, this.store.activities(), routes);
+      if (!found.length) found = myRunsOnCourse(ref, this.store.activities(), routes, true);
+      // La plus ressemblante ; à ressemblance égale, la plus récente
+      const best = found.sort((a, b) => a.match.meanDistance - b.match.meanDistance || b.activity.date.localeCompare(a.activity.date))[0];
+      if (!best) {
+        this.noMatch.set(`Aucune de tes sorties ne suit le parcours de ${info.event}, même en partie.`);
+        return;
+      }
+      await this.router.navigate(['/comparer', best.activity.id], { queryParams: { ami: this.friendId, trace: info.id } });
+    } finally {
+      this.comparing.set(null);
+    }
   }
 
   protected last4(v: CardVolume | null): string {
