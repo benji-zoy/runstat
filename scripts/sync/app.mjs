@@ -40,6 +40,7 @@ import { garminStatus, removeGarminKey, saveGarminKey } from './garmin.mjs';
 import { renameUser, resolveUser, saveUsers, userPaths } from './accounts.mjs';
 import { AuthStore } from './auth-store.mjs';
 import { BackupStore } from './backup-store.mjs';
+import { SOCIAL_BODY_LIMIT, SocialError, createSocial } from './social.mjs';
 import { jobs } from './queue.mjs';
 import { exported, README, zipStream } from '#engine/archive/zip-writer.ts';
 import { lanHostAllowed, parseUrl, pipeFile } from './http-safe.mjs';
@@ -71,13 +72,13 @@ const send = (res, status, body) => {
 };
 
 /** Corps JSON d'une requête, limité à MAX_BODY */
-function readBody(req) {
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > limit) {
         reject(new InvalidEntry(['requête trop volumineuse']));
         req.destroy();
       } else chunks.push(c);
@@ -330,6 +331,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
     queue.forget(user.id);
     saveUsers(acc.dir, acc.users.filter((u) => u.id !== user.id).map(({ legacy, ...u }) => u));
     authStore().revokeAll(user.id);
+    socialOf(acc).store.forget(user.id);
     rmSync(paths.base, { recursive: true, force: true });
     sizes.delete(user.id);
     log.log?.(`Compte supprimé par son titulaire : ${user.id}`);
@@ -337,6 +339,9 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
   }
 
   const authStore = () => new AuthStore(accounts().dir, now);
+  /** Amis (social.mjs) : un seul magasin pour l'instance, dans le dossier des comptes */
+  let social = null;
+  const socialOf = (acc) => (social ??= createSocial({ usersDir: acc.dir, accounts, now }));
   /** Lien d'invitation vers l'appli publique (le fragment n'est jamais envoyé au serveur de l'appli) */
   function invitation(userId) {
     const { code, expiresAt } = authStore().createCode(userId, 'invite');
@@ -383,6 +388,8 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       for (const old of acc.users) if (old.mode === 'local' && !users.some((u) => u.id === old.id && u.mode === 'local')) authStore().revokeAll(old.id);
       // Compte local-first retiré : sa sauvegarde chiffrée part en suppression douce (purgée après 30 jours par le ménage)
       for (const old of acc.users) if (old.mode === 'local' && !users.some((u) => u.id === old.id)) new BackupStore(userPaths(acc, old).base, now).softDelete();
+      // Compte retiré : plus d'amis, de code ni de carte
+      for (const old of acc.users) if (!users.some((u) => u.id === old.id)) socialOf(acc).store.forget(old.id);
       log.log?.(`Comptes mis à jour par ${user.id} : ${users.map((u) => u.id).join(', ')}`);
       return send(res, 200, users);
     } catch (e) {
@@ -457,6 +464,18 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
         return send(res, 200, me(renameUser(acc.dir, acc, user.id, body.name)));
       } catch (e) {
         if (e instanceof InvalidEntry) return send(res, 400, { error: e.message, errors: e.errors });
+        throw e;
+      }
+    }
+    if (path === '/api/social' || path.startsWith('/api/social/')) {
+      if (!acc.multi) return send(res, 404, { error: 'les amis demandent une instance à plusieurs comptes' });
+      try {
+        const out = await socialOf(acc).handle({ method: req.method, sub: path.slice('/api/social'.length), user, readJson: () => readBody(req, SOCIAL_BODY_LIMIT) });
+        if (out.status === 204) return res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+        return send(res, out.status, out.body);
+      } catch (e) {
+        if (e instanceof SocialError) return send(res, e.status, { error: e.message });
+        if (e instanceof InvalidEntry) return send(res, 400, { error: e.message });
         throw e;
       }
     }

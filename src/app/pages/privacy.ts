@@ -67,6 +67,21 @@ import { LOCAL_MODE } from '../core/runtime';
         avant de l'envoyer. Une fois transmis, le texte relève de la politique de confidentialité de l'assistant choisi.
       </p>
 
+      <h2>Amis (Club)</h2>
+      <p>
+        Avec un compte sur un NAS RunStat, tu peux ajouter des amis du même NAS par un code d'ami ou un QR code (le code est
+        dans le lien, après #, et n'est jamais envoyé au serveur de l'appli ; il est effacé de l'adresse dès sa lecture). Tu choisis
+        ce que tes amis voient, parmi trois parties : records et chronos (meilleure course par distance, niveau FFA, meilleurs efforts,
+        chronos probables), volume et régularité (km, heures et dénivelé par jour sur 90 jours et par semaine sur un an), profil coureur
+        (scores de la Runner Matrix). <b>Cette carte est gardée en clair sur le NAS</b>, contrairement à ta sauvegarde : le
+        propriétaire du NAS peut techniquement la lire. Elle ne contient jamais ta santé, ton poids, tes lieux, tes tracés
+        d'entraînement, tes heures de sortie, ni le nom ou l'identifiant de tes sorties. Rien n'est partagé tant que tu ne coches
+        rien ; décocher une partie l'efface aussitôt du NAS. Retirer un ami ou
+        supprimer ton compte efface aussi le lien entre vous, ton code et ta carte.
+      </p>
+      <p>Sur la fiche d'un ami, la comparaison avec tes propres chiffres se calcule sur ton appareil : ce que tu ne partages pas
+        n'en sort pas.</p>
+
       <h2>Combien de temps</h2>
       <ul>
         <li>Sur ton appareil, et dans ton dossier sur le NAS : jusqu'à ce que tu les effaces. Safari peut effacer les données d'un site non

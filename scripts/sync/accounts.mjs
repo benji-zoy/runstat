@@ -10,7 +10,7 @@ import { InvalidEntry, writeJsonAtomic } from './entries.mjs';
 
 export const USER_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 /** Noms pris par d'autres dossiers de RUNSTAT_USERS */
-const RESERVED = new Set(['auth', 'backup', 'users', 'tmp']);
+const RESERVED = new Set(['auth', 'backup', 'social', 'users', 'tmp']);
 /** Login Tailscale (adresse du compte, ou utilisateur@github) */
 const LOGIN = /^[^\s@,"'<>\\]{1,64}@[^\s@,"'<>\\]{1,253}$/;
 export const ZONES = ['lan', 'tailnet'];

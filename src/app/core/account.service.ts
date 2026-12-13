@@ -236,6 +236,16 @@ export class AccountService {
     }
   }
 
+  /** Amis (routes /social du NAS, scripts/sync/social.mjs) pour le compte de la session */
+  async social<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (!this.state()?.token) throw new EntryError(['Session expirée : reconnecte-toi']);
+    try {
+      return await this.client().json<T>(method, `/social${path || '/'}`, body);
+    } catch (e) {
+      throw accountError(e);
+    }
+  }
+
   private async refreshProfile(): Promise<void> {
     const r = await this.client().json<{ user: { id: string; name: string } }>('GET', '/auth/session');
     const s = this.state();

@@ -1,0 +1,215 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ChartConfiguration } from 'chart.js';
+import { CardVolume } from '../../engine/social/card';
+import { FFA_DISTANCE_LABELS } from '../core/ffa';
+import { FriendWithCard, FriendsService } from '../core/friends.service';
+import { clock, day, km, num } from '../core/format';
+import { REFERENCE_DISTANCES } from '../core/history';
+import { BRANCHES } from '../core/matrix';
+import { ProfileService } from '../core/profile.service';
+import { parseDay } from '../core/stats';
+import { ChartComponent } from '../ui/chart';
+import { IconComponent } from '../ui/icon';
+import { C, alpha } from '../ui/palette';
+
+interface Row {
+  label: string;
+  mine: string;
+  theirs: string;
+  /** Qui est devant : -1 moi, 1 l'ami, 0 personne */
+  lead: -1 | 0 | 1;
+}
+
+const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 10000: '10 km', 21097: 'Semi', 42195: 'Marathon' };
+
+/** Club › un ami : sa carte face à la mienne (records, volume, profil), seulement ce qu'il ou elle partage */
+@Component({
+  selector: 'app-friend',
+  imports: [RouterLink, ChartComponent, IconComponent],
+  template: `
+    <header class="page-head">
+      <a class="back" routerLink="/club/amis"><app-icon name="back" />Amis</a>
+      <h1>{{ friend()?.name ?? '…' }}</h1>
+      @if (friend()?.card?.updatedAt; as u) {
+        <p class="muted small">Carte du {{ date(u) }} · face à tes propres données (toutes, même celles que tu ne partages pas : elles restent sur ton écran)</p>
+      }
+    </header>
+    @if (missing()) {
+      <p class="card muted">Cette personne n’est pas (ou plus) dans tes amis.</p>
+    } @else if (friend(); as f) {
+      @if (!f.card) {
+        <p class="card muted">{{ f.name }} ne partage rien pour l’instant.</p>
+      } @else {
+        @if (f.card.records) {
+          <section class="card">
+            <h2>Records et chronos</h2>
+            @if (f.card.records.level) {
+              <p class="muted small">Niveau FFA acquis : {{ f.card.records.level }}{{ mine()?.records?.level ? ' · le tien : ' + mine()!.records!.level : '' }}</p>
+            }
+            @for (block of recordBlocks(); track block.title) {
+              @if (block.rows.length) {
+                <h3>{{ block.title }}</h3>
+                <table class="vs">
+                  <thead><tr><th></th><th>Toi</th><th>{{ f.name }}</th></tr></thead>
+                  <tbody>
+                    @for (r of block.rows; track r.label) {
+                      <tr>
+                        <th scope="row">{{ r.label }}</th>
+                        <td [class.lead]="r.lead === -1">{{ r.mine }}</td>
+                        <td [class.lead]="r.lead === 1">{{ r.theirs }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+            }
+          </section>
+        }
+        @if (f.card.volume; as v) {
+          <section class="card">
+            <h2>Volume</h2>
+            <dl class="stats">
+              <div><dt>4 dernières semaines</dt><dd>{{ last4(mineVolume()) }} <small>toi</small></dd><dd>{{ last4(v) }} <small>{{ f.name }}</small></dd></div>
+              <div><dt>Sur un an</dt><dd>{{ year(mineVolume()) }} <small>toi</small></dd><dd>{{ year(v) }} <small>{{ f.name }}</small></dd></div>
+              <div><dt>Série de semaines</dt><dd>{{ mineVolume()?.streakWeeks ?? '–' }} <small>toi</small></dd><dd>{{ v.streakWeeks }} <small>{{ f.name }}</small></dd></div>
+            </dl>
+            <app-chart [label]="'Kilomètres par semaine, toi et ' + f.name" [config]="weeksChart()" />
+          </section>
+        }
+        @if (f.card.matrix) {
+          <section class="card">
+            <h2>Profil coureur</h2>
+            <p class="muted small">Chaque branche est notée par rapport à l’historique de chacun (100 = meilleur niveau de la
+              personne) : elle compare des formes, pas des niveaux.</p>
+            <app-chart [label]="'Profil coureur, toi et ' + f.name" [config]="radar()" />
+          </section>
+        }
+      }
+    } @else {
+      <p class="muted">Chargement…</p>
+    }
+  `,
+  styles: `
+    :host { display: block; }
+    .back { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-secondary); text-decoration: none; font-size: 0.85rem; --icon: 0.95rem; }
+    h3 { margin: 1rem 0 0.4rem; font-size: 0.9rem; color: var(--text-secondary); }
+    .vs { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .vs th, .vs td { padding: 0.35rem 0.5rem; text-align: right; border-top: 1px solid var(--border); }
+    .vs thead th { border-top: 0; color: var(--text-muted); font-weight: 600; font-size: 0.8rem; }
+    .vs th[scope='row'] { text-align: left; font-weight: 600; }
+    .vs td { font-family: var(--font-mono); }
+    .vs td.lead { color: var(--accent-text); font-weight: 700; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 0.5rem 0 1rem; }
+    .stats dt { color: var(--text-muted); font-size: 0.78rem; }
+    .stats dd { margin: 0; font: 600 1rem var(--font-mono); }
+    .stats small { font: 400 0.75rem var(--font-body); color: var(--text-muted); }
+  `,
+})
+export class FriendPage {
+  private readonly friends = inject(FriendsService);
+  private readonly profile = inject(ProfileService);
+  protected readonly friend = signal<FriendWithCard | null>(null);
+  protected readonly missing = signal(false);
+
+  /** Mes données complètes, calculées sur l'appareil pour la comparaison (rien n'est envoyé) */
+  protected readonly mine = this.friends.fullCard;
+  protected readonly mineVolume = computed(() => this.mine()?.volume ?? null);
+
+  protected readonly recordBlocks = computed(() => {
+    const t = this.friend()?.card?.records;
+    const m = this.mine()?.records;
+    if (!t) return [];
+    const row = (label: string, a?: number, b?: number): Row => ({
+      label,
+      mine: a ? clock(a) : '–',
+      theirs: b ? clock(b) : '–',
+      lead: a && b ? (a < b ? -1 : a > b ? 1 : 0) : 0,
+    });
+    const dists = (xs: { distM: number }[][]) => [...new Set(xs.flat().map((x) => x.distM))].sort((a, b) => a - b);
+    return [
+      {
+        title: 'Meilleure course',
+        rows: dists([t.races, m?.races ?? []]).map((d) =>
+          row(FFA_DISTANCE_LABELS[d] ?? km(d / 1000), m?.races.find((x) => x.distM === d)?.sec, t.races.find((x) => x.distM === d)?.sec),
+        ),
+      },
+      {
+        title: 'Meilleurs efforts mesurés',
+        rows: dists([t.efforts, m?.efforts ?? []]).map((d) =>
+          row(EFFORT_LABELS[d] ?? km(d / 1000), m?.efforts.find((x) => x.distM === d)?.sec, t.efforts.find((x) => x.distM === d)?.sec),
+        ),
+      },
+      {
+        title: 'Chronos probables aujourd’hui',
+        rows: REFERENCE_DISTANCES.filter((d) => t.predicted.some((p) => p.key === d.key)).map((d) =>
+          row(d.label, m?.predicted.find((p) => p.key === d.key)?.sec, t.predicted.find((p) => p.key === d.key)?.sec),
+        ),
+      },
+    ];
+  });
+
+  protected readonly weeksChart = computed<ChartConfiguration>(() => {
+    const theirs = this.friend()?.card?.volume?.weeks.slice(-16) ?? [];
+    const mine = new Map((this.mineVolume()?.weeks ?? []).map((w) => [w.w, w.km]));
+    return {
+      type: 'bar',
+      data: {
+        labels: theirs.map((w) => day(parseDay(w.w)).replace(/ \d{4}$/, '')),
+        datasets: [
+          { label: this.profile.name() || 'Toi', data: theirs.map((w) => mine.get(w.w) ?? 0), backgroundColor: C.accent, borderRadius: 3 },
+          { label: this.friend()?.name ?? 'Ami', data: theirs.map((w) => w.km), backgroundColor: C.s1, borderRadius: 3 },
+        ],
+      },
+      options: {
+        plugins: { legend: { display: true, labels: { color: C.neutral } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label} : ${num(Number(c.raw), 1)} km` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: C.muted, maxRotation: 0, autoSkip: true } }, y: { grid: { color: C.border }, ticks: { color: C.muted } } },
+      },
+    };
+  });
+
+  protected readonly radar = computed<ChartConfiguration>(() => {
+    const t = new Map((this.friend()?.card?.matrix?.branches ?? []).map((b) => [b.id, b.score]));
+    const m = new Map((this.mine()?.matrix?.branches ?? []).map((b) => [b.id, b.score]));
+    return {
+      type: 'radar',
+      data: {
+        labels: BRANCHES.map((b) => b.label),
+        datasets: [
+          { label: this.profile.name() || 'Toi', data: BRANCHES.map((b) => m.get(b.id) ?? null), borderColor: C.accent, backgroundColor: alpha(C.accent, 0.15), borderWidth: 2, pointRadius: 3, pointBackgroundColor: C.accent, spanGaps: true },
+          { label: this.friend()?.name ?? 'Ami', data: BRANCHES.map((b) => t.get(b.id) ?? null), borderColor: C.s1, backgroundColor: alpha(C.s1, 0.12), borderWidth: 2, pointRadius: 3, pointBackgroundColor: C.s1, spanGaps: true },
+        ],
+      },
+      options: {
+        plugins: { legend: { display: true, labels: { color: C.neutral } } },
+        scales: {
+          r: {
+            min: 0,
+            max: 100,
+            ticks: { stepSize: 25, backdropColor: 'transparent', color: C.muted, font: { size: 10 } },
+            grid: { color: C.border },
+            angleLines: { color: C.border },
+            pointLabels: { color: C.neutral, font: { size: 12, weight: 600 } },
+          },
+        },
+      },
+    };
+  });
+
+  constructor() {
+    const id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+    void this.friends.friendCard(id).then((f) => (f ? this.friend.set(f) : this.missing.set(true)));
+  }
+
+  protected date(iso: string): string {
+    return day(new Date(iso));
+  }
+
+  protected last4(v: CardVolume | null): string {
+    return v ? km(v.weeks.slice(-4).reduce((s, w) => s + w.km, 0)) : '–';
+  }
+
+  protected year(v: CardVolume | null): string {
+    return v ? km(v.weeks.reduce((s, w) => s + w.km, 0)) : '–';
+  }
+}

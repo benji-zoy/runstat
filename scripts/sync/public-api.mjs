@@ -16,6 +16,7 @@
 //   DELETE /auth/account                (ré-auth.)      → suppression : sauvegarde (douce, 30 jours), passkeys, sessions et codes
 //   GET  /backup/manifest | /backup/manifests | /backup/manifests/<v> ; PUT /backup/manifest (If-Match: "v<n>" | If-None-Match: *)
 //   POST /backup/objects/missing { ids } ; PUT|GET /backup/objects/<id> ; DELETE /backup (ré-auth., suppression douce)
+//   GET|POST|PUT|DELETE /social/…                       → amis, codes, cartes partagées (social.mjs, mêmes routes que /api/social)
 //   POST /relay/google/token                            → échange ou renouvellement du jeton Google, secret du propriétaire ajouté ici
 //   GET  /relay/google/client                           → identifiant (public) du client Google, pour l'adresse de consentement
 //   POST /relay/garmin/token, GET /relay/garmin/api/<chemin> → Garmin Personal API (qui refuse le CORS) relayée telle quelle :
@@ -33,6 +34,7 @@ import { ALGORITHMS, WebAuthnError, challengeOf, verifyAssertion, verifyRegistra
 import { renameUser, userPaths } from './accounts.mjs';
 import { InvalidEntry } from './entries.mjs';
 import { parseUrl, pipeFile } from './http-safe.mjs';
+import { SOCIAL_BODY_LIMIT, SocialError, createSocial } from './social.mjs';
 
 const MAX_JSON = 64 * 1024;
 const MAX_MANIFEST = 12 * 2 ** 20;
@@ -164,6 +166,7 @@ export function createPublicApi({
   garminApi = GARMIN_API_URL,
 }) {
   const auth = new AuthStore(usersDir, now);
+  const social = createSocial({ usersDir, accounts, now });
   const challenges = new Map();
   const limits = {
     // /auth : 30 par minute et par adresse (/64 en IPv6), toutes routes confondues. Plafond global seulement sur les demandes
@@ -171,6 +174,7 @@ export function createPublicApi({
     authIp: new Limiter(30, 60_000, now),
     authOptions: new Limiter(300, 60_000, now),
     backup: new Limiter(1200, 10 * 60_000, now),
+    social: new Limiter(300, 10 * 60_000, now),
     relay: new Limiter(30, 3_600_000, now),
     // Une synchro Garmin : un jeton, une page d'activités par centaine, un FIT par sortie, la santé par fenêtres de 28 jours
     garmin: new Limiter(600, 3_600_000, now),
@@ -337,6 +341,7 @@ export function createPublicApi({
       requireStepUp(s);
       backupOf(user).softDelete();
       auth.revokeAll(user.id);
+      social.store.forget(user.id);
       log.log?.(`Compte local-first supprimé par son titulaire : ${user.id}`);
       return { status: 204 };
     }
@@ -443,6 +448,19 @@ export function createPublicApi({
     throw new HttpError(404, 'introuvable');
   }
 
+  /** Amis (social.mjs) : mêmes routes que /api/social du site, pour le compte de la session */
+  async function socialRoutes(req, res, path, ctx) {
+    const { user } = session(req);
+    ctx.userId = user.id;
+    if (!limits.social.take(user.id)) throw new HttpError(429, 'trop de requêtes : réessaie dans quelques minutes');
+    try {
+      return await social.handle({ method: req.method, sub: path.slice('/social'.length), user, readJson: () => readJson(req, SOCIAL_BODY_LIMIT) });
+    } catch (e) {
+      if (e instanceof SocialError) throw new HttpError(e.status, e.message);
+      throw e;
+    }
+  }
+
   /**
    * Garmin Personal API : clé (POST du jeton) ou jeton Bearer de la personne en X-Garmin-Authorization (Authorization porte
    * la session), seulement les lectures de la liste blanche du moteur, réponse bornée et jamais conservée.
@@ -545,7 +563,7 @@ export function createPublicApi({
     if (!url) return res.writeHead(400, { 'Cache-Control': 'no-store' }).end();
     const path = url.pathname;
     const origin = req.headers.origin;
-    const area = /^\/(auth|backup|relay)(\/|$)/.exec(path)?.[1];
+    const area = /^\/(auth|backup|relay|social)(\/|$)/.exec(path)?.[1];
     const ctx = { userId: null };
     // Chemin relayé à Garmin jamais journalisé (identifiants de sortie, dates)
     const template = path.startsWith('/relay/garmin/api/') ? '/relay/garmin/api/:route' : path.replace(/\/[A-Za-z0-9_-]{20,}$/, '/:id').replace(/\/\d+$/, '/:n');
@@ -575,7 +593,7 @@ export function createPublicApi({
     if (area === 'auth' && (!limits.authIp.take(ipKey(ip)) || (path.endsWith('/options') && !limits.authOptions.take('*'))))
       return finish(429, { error: 'trop de tentatives : réessaie dans une minute' });
     try {
-      const out = await (area === 'auth' ? authRoutes : area === 'backup' ? backupRoutes : relayRoutes)(req, res, path, ctx, url);
+      const out = await (area === 'auth' ? authRoutes : area === 'backup' ? backupRoutes : area === 'social' ? socialRoutes : relayRoutes)(req, res, path, ctx, url);
       return finish(out.status, out.body, out.headers, out.stream);
     } catch (e) {
       if (e instanceof HttpError) return finish(e.status, { error: e.message, ...e.extra });

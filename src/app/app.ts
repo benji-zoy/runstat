@@ -12,6 +12,7 @@ import { levelFor } from './core/badges';
 import { TAB_PARAMS, Tab } from './app.routes';
 import { SpaceService } from './core/space.service';
 import { SpaceSwitchComponent } from './ui/space-switch';
+import { FriendsService } from './core/friends.service';
 import { IconComponent } from './ui/icon';
 import { AccountService } from './core/account.service';
 import { MeService } from './core/me.service';
@@ -75,6 +76,8 @@ export class App {
 
   constructor() {
     installSlidingIndicators(inject(DestroyRef));
+    // Amis : état chargé et carte publiée dès l'ouverture (seulement avec un compte et quelque chose de partagé)
+    inject(FriendsService);
     let wasRunning = false;
     let syncedTimer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {

@@ -187,7 +187,7 @@ export function gcAllBackups(usersDir, users, now = Date.now) {
   if (!existsSync(usersDir)) return;
   const known = new Map(users.map((u) => [u.id, u]));
   for (const e of readdirSync(usersDir, { withFileTypes: true })) {
-    if (!e.isDirectory() || e.name === 'auth' || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(e.name)) continue;
+    if (!e.isDirectory() || e.name === 'auth' || e.name === 'social' || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(e.name)) continue;
     const user = known.get(e.name);
     if (user && user.mode !== 'local') continue;
     const store = new BackupStore(join(usersDir, e.name), now);

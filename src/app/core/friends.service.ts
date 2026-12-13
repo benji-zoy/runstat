@@ -1,0 +1,216 @@
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FriendCard, NO_SHARE, Share } from '../../engine/social/card';
+import { AccountService } from './account.service';
+import { DataService } from './data.service';
+import { EntryError } from './entry-error';
+import { buildFriendCard } from './friend-card';
+import { goalResult } from './goals';
+import { predictionPoint } from './history';
+import { MeService } from './me.service';
+import { PeriodService } from './period.service';
+import { LOCAL_MODE } from './runtime';
+import { ScienceService } from './science.service';
+
+export interface Person {
+  id: string;
+  name: string;
+}
+export interface SocialState {
+  me: Person & { code: string };
+  share: Share;
+  card: { updatedAt: string } | null;
+  friends: (Person & { since: string; updatedAt: string | null })[];
+  incoming: (Person & { at: string })[];
+  outgoing: (Person & { at: string })[];
+}
+export interface FriendWithCard extends Person {
+  card: FriendCard | null;
+}
+
+const HASH_KEY = 'runstat-carte';
+
+/**
+ * Amis entre comptes du même NAS (scripts/sync/social.mjs) : site du NAS par /api/social (compte de la zone), appli publique
+ * par /social avec la session du compte. Publie la carte d'ami (core/friend-card.ts) quand elle change, seulement les
+ * parties cochées. Sans compte (appli sans NAS, instance mono-utilisateur) : indisponible.
+ */
+@Injectable({ providedIn: 'root' })
+export class FriendsService {
+  private readonly meService = inject(MeService);
+  private readonly account = inject(AccountService);
+  private readonly store = inject(DataService);
+  private readonly sci = inject(ScienceService);
+  private readonly today = inject(PeriodService).today;
+
+  readonly mode = computed<'nas' | 'account' | null>(() =>
+    LOCAL_MODE ? (this.account.state()?.token ? 'account' : null) : this.meService.me()?.multi ? 'nas' : null,
+  );
+  readonly available = computed(() => this.mode() !== null);
+  readonly state = signal<SocialState | null>(null);
+  readonly cards = signal<FriendWithCard[] | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly loading = signal(false);
+  readonly share = computed(() => this.state()?.share ?? NO_SHARE);
+
+  /** Ma carte telle que mes amis la verront (sans date : posée à l'envoi) */
+  readonly myCard = computed<FriendCard | null>(() => {
+    const share = this.share();
+    return Object.values(share).some(Boolean) ? this.cardOf(share) : null;
+  });
+
+  /** Toutes mes données, pour la comparaison avec un ami : calculées et affichées sur l'appareil, jamais envoyées */
+  readonly fullCard = computed(() => this.cardOf({ records: true, volume: true, matrix: true }));
+
+  private cardOf(share: Share): FriendCard | null {
+    if (!this.store.data()) return null;
+    const acts = this.store.activities();
+    const types = this.sci.types();
+    const athlete = this.sci.athlete();
+    const chip = new Map<string, number>();
+    for (const g of this.store.data()?.goals ?? []) {
+      const r = goalResult(g, acts);
+      if (r && g.debrief?.chipSec) chip.set(r.id, g.debrief.chipSec);
+    }
+    return buildFriendCard(
+      {
+        acts,
+        types,
+        sex: athlete.sex === 'F' ? 'F' : 'M',
+        chip,
+        matrix: share.matrix ? this.sci.matrix() : null,
+        predicted: share.records && acts.length ? predictionPoint(acts, types, athlete, this.today) : null,
+        today: this.today,
+        share,
+      },
+      '',
+    );
+  }
+
+  constructor() {
+    // Compte connu : état des amis chargé une fois
+    effect(() => {
+      if (this.available()) untracked(() => void this.refresh());
+      else this.state.set(null);
+    });
+    // Carte publiée quand elle change (empreinte gardée sur l'appareil), un peu après le chargement des données
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    effect(() => {
+      // Déclenché par l'état des amis et par les données ; la carte n'est calculée qu'au moment de l'envoi
+      const state = this.state();
+      this.store.data();
+      if (!state || !Object.values(state.share).some(Boolean)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => untracked(() => void this.publish()), 1500);
+    });
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (this.mode() === 'account') return this.account.social<T>(method, path, body);
+    let res: Response;
+    try {
+      res = await fetch(`api/social${path}`, {
+        method,
+        headers: { Accept: 'application/json', ...(method === 'GET' ? {} : { 'X-RunStat': 'sync' }), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: 'no-store',
+      });
+    } catch {
+      throw new EntryError(['Serveur injoignable']);
+    }
+    if (res.status === 204) return null as T;
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new EntryError([json?.error ?? `Erreur ${res.status}`]);
+    return json as T;
+  }
+
+  /** Lance une action, garde l'erreur lisible ; renvoie null si elle a échoué */
+  private async run<T>(fn: () => Promise<T>): Promise<T | null> {
+    this.error.set(null);
+    this.loading.set(true);
+    try {
+      return await fn();
+    } catch (e) {
+      this.error.set(e instanceof EntryError ? e.message : (e as Error).message);
+      return null;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async refresh(): Promise<void> {
+    const s = await this.run(() => this.call<SocialState>('GET', ''));
+    if (s) this.state.set(s);
+  }
+
+  async loadCards(): Promise<void> {
+    const c = await this.run(() => this.call<FriendWithCard[]>('GET', '/cards'));
+    if (c) this.cards.set(c);
+  }
+
+  async friendCard(id: string): Promise<FriendWithCard | null> {
+    return this.run(() => this.call<FriendWithCard>('GET', `/friends/${encodeURIComponent(id)}/card`));
+  }
+
+  /** Demande d'ami par code ; renvoie le statut (pending | friends) */
+  async add(code: string): Promise<{ status: 'pending' | 'friends'; friend: Person } | null> {
+    const r = await this.run(() => this.call<{ status: 'pending' | 'friends'; friend: Person; state: SocialState }>('POST', '/requests', { code }));
+    if (r) this.state.set(r.state);
+    return r;
+  }
+
+  private async update(method: string, path: string, body?: unknown): Promise<boolean> {
+    const s = await this.run(() => this.call<SocialState>(method, path, body));
+    if (s) this.state.set(s);
+    return !!s;
+  }
+
+  accept = (id: string) => this.update('POST', `/requests/${encodeURIComponent(id)}/accept`);
+  decline = (id: string) => this.update('DELETE', `/requests/${encodeURIComponent(id)}`);
+  remove = (id: string) => this.update('DELETE', `/friends/${encodeURIComponent(id)}`);
+  newCode = () => this.update('POST', '/code');
+
+  async setShare(share: Share): Promise<boolean> {
+    const ok = await this.update('PUT', '/share', share);
+    if (ok) await this.publish(true);
+    return ok;
+  }
+
+  /** Envoie ma carte si elle a changé depuis le dernier envoi (ou `force`) */
+  private async publish(force = false): Promise<void> {
+    const state = this.state();
+    const card = this.myCard();
+    if (!state || !card) return;
+    const key = `${HASH_KEY}-${state.me.id}`;
+    const hash = await digest(JSON.stringify(card));
+    if (!force && state.card && stored(key) === hash) return;
+    const updatedAt = new Date().toISOString();
+    try {
+      await this.call('PUT', '/card', { ...card, updatedAt });
+    } catch (e) {
+      // Discret : nouvel essai au prochain changement ; l'erreur reste visible dans Amis
+      this.error.set(`Carte d’ami non envoyée : ${(e as Error).message}`);
+      return;
+    }
+    store(key, hash);
+    this.state.update((s) => (s ? { ...s, card: { updatedAt } } : s));
+  }
+}
+
+async function digest(text: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return [...bytes.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
