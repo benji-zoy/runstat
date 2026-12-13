@@ -1,21 +1,14 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { SHARE_PARTS, Share, SharePart, formatFriendCode } from '../../engine/social/card';
+import { formatFriendCode } from '../../engine/social/card';
 import { FriendsService } from '../core/friends.service';
-import { day, num } from '../core/format';
+import { day } from '../core/format';
 import { LOCAL_MODE } from '../core/runtime';
-import { parseDay } from '../core/stats';
 import { SyncService } from '../core/sync.service';
 import { IconComponent } from '../ui/icon';
 import { QrComponent } from '../ui/qr';
 import { ClubUnavailableComponent } from './club';
-
-const PARTS: Record<SharePart, { title: string; text: string }> = {
-  records: { title: 'Records et chronos', text: 'Meilleure course par distance (niveau FFA, % du niveau mondial), meilleurs efforts, chronos probables.' },
-  volume: { title: 'Volume et régularité', text: 'Kilomètres, heures et dénivelé par jour (90 jours) et par semaine (un an), série de semaines.' },
-  matrix: { title: 'Profil coureur', text: 'Les six branches de ta Runner Matrix, aujourd’hui et il y a six mois.' },
-};
 
 /** Club › Amis : mon code et mon QR code, ajouter un ami, demandes, liste, ce que je partage */
 @Component({
@@ -79,18 +72,25 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
           </section>
         }
 
-        <section class="card">
+        <section class="mates">
           <h2>Mes amis</h2>
           @if (s.friends.length) {
-            <ul class="people">
+            <ul class="friend-cards">
               @for (p of s.friends; track p.id) {
-                <li>
-                  <span class="avatar">{{ p.name[0] }}</span>
-                  <a class="who" [routerLink]="['/club/amis', p.id]">
-                    <b>{{ p.name }}</b>
-                    <small class="muted">Amis depuis le {{ date(p.since) }} · {{ p.updatedAt ? 'carte du ' + date(p.updatedAt) : 'ne partage rien pour l’instant' }}</small>
-                  </a>
-                  <button type="button" class="btn small" (click)="removeFriend(p.id, p.name)" [attr.aria-label]="'Retirer ' + p.name + ' de mes amis'">Retirer</button>
+                <li class="card friend">
+                  <div class="head">
+                    <span class="avatar">{{ p.name[0] }}</span>
+                    <span class="who">
+                      <b>{{ p.name }}</b>
+                      <small class="muted">Amis depuis le {{ date(p.since) }}</small>
+                      <small class="muted">{{ p.updatedAt ? 'Carte du ' + date(p.updatedAt) : 'Ne partage rien pour l’instant' }}</small>
+                    </span>
+                  </div>
+                  <div class="acts">
+                    <a class="btn small primary" [routerLink]="['/club/amis', p.id]"><app-icon name="users" />Sa fiche</a>
+                    <a class="btn small" [routerLink]="['/club/defis']" [queryParams]="{ nouveau: 1 }"><app-icon name="trophy" />Défier</a>
+                    <button type="button" class="btn small" (click)="removeFriend(p.id, p.name)" [attr.aria-label]="'Retirer ' + p.name + ' de mes amis'"><app-icon name="close" />Retirer</button>
+                  </div>
                 </li>
               }
             </ul>
@@ -111,55 +111,31 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
           }
         </section>
 
-        <section class="card">
-          <h2>Ce que je partage</h2>
-          <p class="muted small">Tes amis voient seulement ce que tu coches, tous de la même façon. C’est gardé en clair sur le
-            serveur RunStat qui vous héberge, et effacé dès que tu décoches.</p>
-          <div class="parts">
-            @for (k of parts; track k) {
-              <label class="part">
-                <input type="checkbox" [checked]="draft()[k]" (change)="toggle(k, $any($event.target).checked)" />
-                <span><b>{{ PARTS[k].title }}</b><small class="muted">{{ PARTS[k].text }}</small></span>
-              </label>
-            }
-          </div>
-          <p class="never small"><app-icon name="shield" />Jamais partagé : ta santé, ton poids, tes lieux et tes tracés
-            d’entraînement, tes horaires, le nom de tes sorties. Seuls les tracés des courses que tu choisis de partager le sont, un par un.</p>
-          <div class="actions">
-            <button type="button" class="btn primary" (click)="saveShare()" [disabled]="!dirty() || friends.loading()">Enregistrer</button>
-            @if (s.card) {
-              <span class="muted small">Carte envoyée le {{ date(s.card.updatedAt) }}{{ preview() ? ' : ' + preview() : '' }}</span>
-            }
-          </div>
-        </section>
-
-        <section class="card">
-          <h2>Mes courses partagées</h2>
-          <p class="muted small">Le tracé entier d’une course que tu as déclarée (la fiche de la course propose « Partager avec mes amis »), sans
-            fréquence cardiaque. Tes amis peuvent le comparer à leurs passages sur le même parcours.</p>
-          @if (friends.traces(); as list) {
-            @if (list.length) {
-              <ul class="people">
-                @for (t of list; track t.id) {
-                  <li>
-                    <span class="who"><b>{{ t.event }}</b><small class="muted">{{ dateOf(t.date) }} · {{ km(t.distanceKm) }} km</small></span>
-                    <button type="button" class="btn small" (click)="friends.unshareTrace(t.id)" [disabled]="friends.loading()" [attr.aria-label]="'Ne plus partager ' + t.event">Ne plus partager</button>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="muted small">Aucune course partagée pour l’instant.</p>
-            }
-          }
-        </section>
+        <a class="card row-link" routerLink="/moi/partage">
+          <app-icon name="shield" />
+          <span><b>Ce que je partage avec mes amis</b><small class="muted">Records, volume, profil, tracés de course : réglages dans Moi</small></span>
+          <app-icon name="arrow" />
+        </a>
       } @else if (friends.loading()) {
         <p class="muted">Chargement…</p>
       }
     }
   `,
   styles: `
-    :host { display: block; }
-    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); margin-top: 1rem; }
+    :host { display: grid; gap: 1.5rem; align-content: start; }
+    :host > .page-head { margin-bottom: -0.5rem; }
+    :host > .card, :host > section.card { margin: 0; }
+    .mates h2 { margin: 0 0 0.75rem; }
+    .friend-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+    .friend { margin: 0; display: grid; gap: 0.9rem; align-content: space-between; }
+    .friend .head { display: flex; gap: 0.75rem; align-items: center; }
+    .friend .who small { white-space: normal; }
+    .acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .acts a.btn { text-decoration: none; }
+    .row-link { display: flex; align-items: center; gap: 0.9rem; color: var(--text-primary); text-decoration: none; --icon: 1.2rem; }
+    .row-link > span { flex: 1; display: grid; gap: 0.1rem; }
+    .row-link:hover { border-color: var(--accent); }
+    .grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
     .grid > .card { margin: 0; }
     .mine { display: flex; gap: 1.25rem; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
     .mine > div { flex: 1 1 14rem; }
@@ -178,28 +154,15 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
     .who { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
     a.who:hover b { color: var(--accent-text); }
     .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .parts { display: grid; gap: 0.6rem; margin: 0.75rem 0; }
-    .part { display: flex; gap: 0.7rem; align-items: flex-start; cursor: pointer; }
-    .part input { margin-top: 0.25rem; accent-color: var(--accent-fill); width: 1.05rem; height: 1.05rem; }
-    .part span { display: flex; flex-direction: column; gap: 0.15rem; }
-    .never { display: flex; gap: 0.5rem; align-items: flex-start; color: var(--text-secondary); --icon: 1rem; }
-    .never app-icon { color: var(--accent-text); margin-top: 0.1rem; }
   `,
 })
 export class FriendsPage {
   protected readonly friends = inject(FriendsService);
   private readonly sync = inject(SyncService);
-  protected readonly PARTS = PARTS;
-  protected readonly parts = SHARE_PARTS;
   protected readonly canShare = typeof navigator !== 'undefined' && 'share' in navigator;
   protected codeInput = '';
   protected readonly added = signal<string | null>(null);
   protected readonly copied = signal(false);
-  protected readonly draft = signal<Share>({ records: false, volume: false, matrix: false });
-  protected readonly dirty = computed(() => {
-    const s = this.friends.share();
-    return this.parts.some((k) => s[k] !== this.draft()[k]);
-  });
 
   protected readonly code = computed(() => formatFriendCode(this.friends.state()?.me.code ?? ''));
   /** Lien d'ajout : appli publique, ou adresse Tailscale du site (pas l'adresse du réseau local, inutile à un ami) */
@@ -208,37 +171,13 @@ export class FriendsPage {
     const base = origin ? `${origin}/` : document.baseURI;
     return `${new URL('club/ajouter', base).href}#ami=${this.friends.state()?.me.code ?? ''}`;
   });
-  protected readonly preview = computed(() => {
-    const c = this.friends.myCard();
-    if (!c) return '';
-    const bits: string[] = [];
-    if (c.records) bits.push(`${c.records.races.length} course${c.records.races.length > 1 ? 's' : ''} de référence`);
-    if (c.volume) bits.push(`${c.volume.weeks.filter((w) => w.runs).length} semaines courues sur 52`);
-    if (c.matrix) bits.push('profil coureur');
-    return bits.join(', ');
-  });
 
   constructor() {
-    effect(() => this.draft.set({ ...this.friends.share() }));
     void this.friends.refresh();
-    void this.friends.loadTraces();
-  }
-
-  protected readonly km = (v: number) => num(v, v % 1 ? 1 : 0);
-  protected dateOf(d: string): string {
-    return day(parseDay(d));
   }
 
   protected date(iso: string): string {
     return day(new Date(iso));
-  }
-
-  protected toggle(k: SharePart, on: boolean): void {
-    this.draft.update((d) => ({ ...d, [k]: on }));
-  }
-
-  protected async saveShare(): Promise<void> {
-    await this.friends.setShare(this.draft());
   }
 
   protected async add(): Promise<void> {

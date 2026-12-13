@@ -50,4 +50,11 @@ describe('défis', () => {
     expect(ITEM.test('race:10000:2026-05-01')).toBe(true);
     for (const bad of ['../x', 'race:', 'foo:1', 'race:a b', 'race:' + 'x'.repeat(60)]) expect(ITEM.test(bad)).toBe(false);
   });
+
+  it('défi pour soi seul : booléen seulement, gardé seulement s\u2019il est vrai', () => {
+    const base = { title: 'Solo', metric: 'km', start: '2026-12-01', end: '2026-12-31' };
+    expect(validateChallenge({ ...base, solo: true }).solo).toBe(true);
+    expect('solo' in validateChallenge({ ...base, solo: false })).toBe(false);
+    expect(() => validateChallenge({ ...base, solo: 'oui' })).toThrow(InvalidChallenge);
+  });
 });

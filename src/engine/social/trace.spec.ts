@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimelinePoint } from '../fit/timeline';
-import { InvalidTrace, MAX_TRACE_BYTES, shareableTimeline, traceInfo, validateTrace } from './trace';
+import { InvalidTrace, MAX_TRACE_BYTES, maskTimeline, shareableTimeline, traceInfo, validateTrace } from './trace';
 
 const line = (n: number, hr: number | null = 150): TimelinePoint[] =>
   Array.from({ length: n }, (_, i) => [i * 10, i * 3, 45.1 + i * 0.00009, 5.7 + i * 0.00005, 200 + (i % 7), hr]);
@@ -43,5 +43,35 @@ describe('tracé partagé', () => {
   it('index : départ et distance', () => {
     const t = validateTrace(base(line(100)));
     expect(traceInfo('abc', t)).toMatchObject({ id: 'abc', event: 'Boucle du Test', officialSec: 900, start: [45.1, 5.7] });
+  });
+
+  it('maskTimeline : rogne le début et la fin, recale la distance et le temps', () => {
+    const tl = line(400);
+    expect(maskTimeline(tl, { kind: 'none' })).toBe(tl);
+    const m = maskTimeline(tl, { kind: 'ends', startM: 200, endM: 300 })!;
+    expect(m[0][0]).toBe(0);
+    expect(m[0][1]).toBe(0);
+    // Premier point gardé = le 21e (200 m), dernier = 300 m avant la fin (3 990 m)
+    expect(m.length).toBe(400 - 20 - 30);
+    expect(m[m.length - 1][0]).toBe(3990 - 300 - 200);
+    expect(m[0][2]).toBe(tl[20][2]);
+    // Plafonné à 2 000 m : sur 1 km de tracé, rien ne reste, donc rien n'est partagé
+    expect(maskTimeline(line(100), { kind: 'ends', startM: 9999, endM: 0 })).toBeNull();
+  });
+
+  it('maskTimeline : zone autour d’un point, au début et à la fin seulement', () => {
+    // Aller-retour : départ et arrivée au même endroit, un passage au milieu qui n'est pas retiré
+    const out = line(200);
+    const back = [...out, ...out.slice().reverse().map((p, i): TimelinePoint => [2000 + i * 10, 600 + i * 3, p[2], p[3], p[4], p[5]])];
+    const home = { kind: 'zone' as const, lat: 45.1, lon: 5.7, radiusM: 100 };
+    const m = maskTimeline(back, home)!;
+    expect(m.length).toBeLessThan(back.length - 15);
+    expect(m.length).toBeGreaterThan(back.length - 40);
+    // Plus aucun point à moins de 100 m du point caché au début ni à la fin
+    const near = (p: TimelinePoint) => Math.hypot((p[2]! - 45.1) * 111_000, (p[3]! - 5.7) * 78_500) <= 100;
+    expect(near(m[0])).toBe(false);
+    expect(near(m[m.length - 1])).toBe(false);
+    // Zone qui ne touche ni le début ni la fin : rien n'est retiré
+    expect(maskTimeline(back, { kind: 'zone', lat: 46, lon: 6, radiusM: 500 })!.length).toBe(back.length);
   });
 });

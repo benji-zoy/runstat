@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FriendCard, NO_SHARE, Share } from '../../engine/social/card';
 import type { Challenge, ChallengeInput, Reaction } from '../../engine/social/challenge';
-import { SharedTrace, TraceInfo, shareableTimeline } from '../../engine/social/trace';
+import { SharedTrace, TraceInfo, TraceMask, maskTimeline, shareableTimeline } from '../../engine/social/trace';
 import { AccountService } from './account.service';
 import { CompareService } from './compare.service';
 import { DataService } from './data.service';
@@ -89,7 +89,7 @@ export class FriendsService {
   });
 
   /** Toutes mes données, pour la comparaison avec un ami : calculées et affichées sur l'appareil, jamais envoyées */
-  readonly fullCard = computed(() => this.cardOf({ records: true, volume: true, matrix: true }));
+  readonly fullCard = computed(() => this.cardOf({ records: true, volume: true, matrix: true, career: true }));
 
   private cardOf(share: Share): FriendCard | null {
     if (!this.store.data()) return null;
@@ -252,11 +252,16 @@ export class FriendsService {
   }
 
   /** Partage le tracé entier d'une course déclarée, sans FC ; renvoie false (et l'erreur) si c'est impossible */
-  async shareTrace(a: Activity, race: DeclaredRace): Promise<boolean> {
+  async shareTrace(a: Activity, race: DeclaredRace, mask: TraceMask = { kind: 'none' }): Promise<boolean> {
     const timeline = await this.compare.timeline(a.id);
-    const points = timeline && shareableTimeline(timeline);
+    const masked = timeline && maskTimeline(timeline, mask);
+    const points = masked && shareableTimeline(masked);
     if (!points) {
-      this.error.set('Cette sortie n’a pas de tracé GPS exploitable.');
+      this.error.set(
+        timeline && mask.kind !== 'none'
+          ? 'Le masque cache tout ce tracé : réduis la distance ou le rayon.'
+          : 'Cette sortie n’a pas de tracé GPS exploitable.',
+      );
       return false;
     }
     const trace: SharedTrace = { v: 1, event: race.event.slice(0, 80), date: a.date, distanceKm: a.distanceKm, race: true, timeline: points };
@@ -264,6 +269,18 @@ export class FriendsService {
     const list = await this.run(async () => this.call<TraceInfo[]>('PUT', `/traces/${await traceIdOf(a.id)}`, trace));
     if (list) this.traces.set(list);
     return !!list;
+  }
+
+  /** Point de départ d'une sortie (pour définir une zone à cacher) ; la position reste sur l'appareil */
+  async startPoint(a: Activity): Promise<{ lat: number; lon: number } | null> {
+    const timeline = await this.compare.timeline(a.id);
+    const p = timeline?.find((q) => q[2] != null && q[3] != null);
+    return p ? { lat: p[2] as number, lon: p[3] as number } : null;
+  }
+
+  /** Tout ce que le serveur garde de moi pour le Club (JSON, pour l'export) ; null si le service est indisponible */
+  exportClub(): Promise<unknown | null> {
+    return this.run(() => this.call<unknown>('GET', '/export'));
   }
 
   async unshareTrace(traceId: string): Promise<boolean> {

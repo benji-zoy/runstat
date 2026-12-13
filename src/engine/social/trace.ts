@@ -105,6 +105,49 @@ export function traceInfo(id: string, t: SharedTrace): TraceInfo {
   };
 }
 
+/** Ce que la personne cache du début et de la fin avant de partager (jamais envoyé : seul le résultat l'est) */
+export type TraceMask =
+  | { kind: 'none' }
+  /** Les `startM` premiers et les `endM` derniers mètres (0 à 2 000) */
+  | { kind: 'ends'; startM: number; endM: number }
+  /** Tout ce qui est dans un rayon (50 à 2 000 m) d'un point, au début et à la fin du tracé seulement */
+  | { kind: 'zone'; lat: number; lon: number; radiusM: number };
+
+export const MAX_MASK_M = 2000;
+const MIN_MASKED_POINTS = 20;
+
+function metres(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const k = Math.PI / 180;
+  const dy = (lat2 - lat1) * k * 6_371_000;
+  const dx = (lon2 - lon1) * k * 6_371_000 * Math.cos(((lat1 + lat2) / 2) * k);
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * Retire le début et la fin d'une chronologie. Le reste est recalé : la distance et le temps repartent de zéro au premier point
+ * gardé. Les points sans position ne comptent pas dans une zone (ils sont gardés s'ils sont à l'intérieur du tracé). Null s'il ne
+ * reste pas de quoi faire un tracé (le masque mange tout) : on ne partage alors rien plutôt qu'un tracé tronqué.
+ */
+export function maskTimeline(timeline: TimelinePoint[], mask: TraceMask): TimelinePoint[] | null {
+  if (mask.kind === 'none') return timeline;
+  let from = 0, to = timeline.length;
+  if (mask.kind === 'ends') {
+    const startM = Math.min(Math.max(mask.startM, 0), MAX_MASK_M), endM = Math.min(Math.max(mask.endM, 0), MAX_MASK_M);
+    const total = timeline.length ? timeline[timeline.length - 1][0] : 0;
+    while (from < to && timeline[from][0] < startM) from++;
+    while (to > from && timeline[to - 1][0] > total - endM) to--;
+  } else {
+    const r = Math.min(Math.max(mask.radiusM, 50), MAX_MASK_M);
+    const inside = (p: TimelinePoint) => p[2] != null && p[3] != null && metres(mask.lat, mask.lon, p[2], p[3]) <= r;
+    while (from < to && inside(timeline[from])) from++;
+    while (to > from && inside(timeline[to - 1])) to--;
+  }
+  const kept = timeline.slice(from, to);
+  if (kept.length < MIN_MASKED_POINTS) return null;
+  const [d0, t0] = kept[0];
+  return kept.map(([d, t, lat, lon, alt, hr]) => [d - d0, t - t0, lat, lon, alt, hr]);
+}
+
 /**
  * Chronologie d'une sortie prête à partager : sans FC, positions arrondies, points sans position écartés ; allégée d'un point
  * sur deux (puis un sur trois…) tant que le tracé dépasse la taille permise (un ultra à 10 m par point : 600 Ko).

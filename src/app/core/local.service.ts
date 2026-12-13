@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { DATE_RESULT, InvalidEntry, validateAthlete, validateCycles, validateGoals, validateResult, validatePlan, validateSources } from '../../engine/entries';
 import { fileKey } from '../../engine/sources';
 import { IndexedDbStore, indexedDbStorage } from '../../engine/storage/indexeddb';
-import { exportEntries, zipStream } from '../../engine/archive/zip-writer';
+import { ZipInput, exportEntries, zipStream } from '../../engine/archive/zip-writer';
 import type { KeyedStore, Storage } from '../../engine/storage/types';
 import type { ArchiveImport } from '../../engine/archive/strava-archive';
 import type { ExportImport } from '../../engine/archive/export-import';
@@ -62,10 +62,14 @@ export class LocalService {
   }
 
   /** Export (RGPD) : zip de la zone raw sans les jetons, et du snapshot */
-  async exportZip(): Promise<Blob> {
+  async exportZip(extra: ZipInput[] = []): Promise<Blob> {
     const s = await this.store();
     const parts: Uint8Array<ArrayBuffer>[] = [];
-    for await (const p of zipStream(exportEntries(s.raw as KeyedStore, s.snapshot))) parts.push(p as Uint8Array<ArrayBuffer>);
+    async function* all() {
+      yield* exportEntries(s.raw as KeyedStore, s.snapshot);
+      yield* extra;
+    }
+    for await (const p of zipStream(all())) parts.push(p as Uint8Array<ArrayBuffer>);
     return new Blob(parts, { type: 'application/zip' });
   }
 

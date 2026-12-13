@@ -291,6 +291,7 @@ export class SocialStore {
     const c = all.find((x) => x.id === id);
     if (!c || (c.owner !== userId && !this.areFriends(userId, c.owner))) return false;
     if (c.owner === userId) return true;
+    if (c.solo) return false;
     c.members = join ? [...new Set([...c.members, userId])] : c.members.filter((m) => m !== userId);
     this.#write('challenges.json', all);
     return true;
