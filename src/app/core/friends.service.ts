@@ -1,15 +1,19 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FriendCard, NO_SHARE, Share } from '../../engine/social/card';
+import { SharedTrace, TraceInfo, shareableTimeline } from '../../engine/social/trace';
 import { AccountService } from './account.service';
+import { CompareService } from './compare.service';
 import { DataService } from './data.service';
 import { EntryError } from './entry-error';
 import { buildFriendCard } from './friend-card';
 import { goalResult } from './goals';
 import { predictionPoint } from './history';
 import { MeService } from './me.service';
+import type { Activity } from './models';
 import { PeriodService } from './period.service';
 import { LOCAL_MODE } from './runtime';
 import { ScienceService } from './science.service';
+import { DeclaredRace, traceIdOf } from './shared-trace';
 
 export interface Person {
   id: string;
@@ -22,6 +26,9 @@ export interface SocialState {
   friends: (Person & { since: string; updatedAt: string | null })[];
   incoming: (Person & { at: string })[];
   outgoing: (Person & { at: string })[];
+}
+export interface FriendTraces extends Person {
+  traces: TraceInfo[];
 }
 export interface FriendWithCard extends Person {
   card: FriendCard | null;
@@ -40,6 +47,7 @@ export class FriendsService {
   private readonly account = inject(AccountService);
   private readonly store = inject(DataService);
   private readonly sci = inject(ScienceService);
+  private readonly compare = inject(CompareService);
   private readonly today = inject(PeriodService).today;
 
   readonly mode = computed<'nas' | 'account' | null>(() =>
@@ -51,6 +59,8 @@ export class FriendsService {
   readonly error = signal<string | null>(null);
   readonly loading = signal(false);
   readonly share = computed(() => this.state()?.share ?? NO_SHARE);
+  /** Mes tracés de courses partagés (null : pas encore chargés) */
+  readonly traces = signal<TraceInfo[] | null>(null);
 
   /** Ma carte telle que mes amis la verront (sans date : posée à l'envoi) */
   readonly myCard = computed<FriendCard | null>(() => {
@@ -149,6 +159,48 @@ export class FriendsService {
 
   async friendCard(id: string): Promise<FriendWithCard | null> {
     return this.run(() => this.call<FriendWithCard>('GET', `/friends/${encodeURIComponent(id)}/card`));
+  }
+
+  async loadTraces(): Promise<void> {
+    const t = await this.run(() => this.call<TraceInfo[]>('GET', '/traces'));
+    if (t) this.traces.set(t);
+  }
+
+  /** Index des tracés partagés par un ami */
+  async friendTraces(id: string): Promise<FriendTraces | null> {
+    return this.run(() => this.call<FriendTraces>('GET', `/friends/${encodeURIComponent(id)}/traces`));
+  }
+
+  /** Tracés partagés par tous mes amis (sans bruit : un ami injoignable est ignoré) */
+  async allFriendTraces(): Promise<FriendTraces[]> {
+    const friends = this.state()?.friends ?? [];
+    const out = await Promise.all(friends.map((f) => this.call<FriendTraces>('GET', `/friends/${encodeURIComponent(f.id)}/traces`).catch(() => null)));
+    return out.filter((x): x is FriendTraces => !!x && x.traces.length > 0);
+  }
+
+  async friendTrace(friendId: string, traceId: string): Promise<SharedTrace | null> {
+    return this.run(() => this.call<SharedTrace>('GET', `/friends/${encodeURIComponent(friendId)}/traces/${encodeURIComponent(traceId)}`));
+  }
+
+  /** Partage le tracé entier d'une course déclarée, sans FC ; renvoie false (et l'erreur) si c'est impossible */
+  async shareTrace(a: Activity, race: DeclaredRace): Promise<boolean> {
+    const timeline = await this.compare.timeline(a.id);
+    const points = timeline && shareableTimeline(timeline);
+    if (!points) {
+      this.error.set('Cette sortie n’a pas de tracé GPS exploitable.');
+      return false;
+    }
+    const trace: SharedTrace = { v: 1, event: race.event.slice(0, 80), date: a.date, distanceKm: a.distanceKm, race: true, timeline: points };
+    if (race.officialSec) trace.officialSec = race.officialSec;
+    const list = await this.run(async () => this.call<TraceInfo[]>('PUT', `/traces/${await traceIdOf(a.id)}`, trace));
+    if (list) this.traces.set(list);
+    return !!list;
+  }
+
+  async unshareTrace(traceId: string): Promise<boolean> {
+    const list = await this.run(() => this.call<TraceInfo[]>('DELETE', `/traces/${encodeURIComponent(traceId)}`));
+    if (list) this.traces.set(list);
+    return !!list;
   }
 
   /** Demande d'ami par code ; renvoie le statut (pending | friends) */

@@ -75,9 +75,19 @@ import { LOCAL_MODE } from '../core/runtime';
         chronos probables), volume et régularité (km, heures et dénivelé par jour sur 90 jours et par semaine sur un an), profil coureur
         (scores de la Runner Matrix). <b>Cette carte est gardée en clair sur le NAS</b>, contrairement à ta sauvegarde : le
         propriétaire du NAS peut techniquement la lire. Elle ne contient jamais ta santé, ton poids, tes lieux, tes tracés
-        d'entraînement, tes heures de sortie, ni le nom ou l'identifiant de tes sorties. Rien n'est partagé tant que tu ne coches
+        d'entraînement (les tracés de courses se partagent à part, voir ci-dessous), tes heures de sortie, ni le nom ou l'identifiant de tes sorties. Rien n'est partagé tant que tu ne coches
         rien ; décocher une partie l'efface aussitôt du NAS. Retirer un ami ou
         supprimer ton compte efface aussi le lien entre vous, ton code et ta carte.
+      </p>
+      <p>
+        <b>Tracés de courses.</b> Sur la fiche d'une course que tu as déclarée (classement saisi, ou sortie d'un objectif), tu peux
+        choisir « Partager avec mes amis » : le tracé <b>entier</b> de la course (positions, temps de passage et altitude, un point
+        tous les 10 m ou presque), avec le nom de l'épreuve, la date, la distance et ton temps officiel, <b>sans fréquence cardiaque</b>.
+        Une course a lieu sur un parcours public : le début et la fin ne sont pas masqués. Il est gardé en clair sur le NAS, comme ta
+        carte (50 tracés au plus), et lu par tes seuls amis, qui peuvent le comparer à leurs passages ; ton nom n'est pas dans le
+        fichier mais ils savent de qui il vient. Jamais une sortie d'entraînement : le serveur refuse un tracé qui n'est pas marqué
+        course. « Ne plus partager » (fiche de la course, ou Club › Amis) l'efface aussitôt ; retirer un ami lui en ferme la lecture ;
+        supprimer ton compte les efface tous.
       </p>
       <p>Sur la fiche d'un ami, la comparaison avec tes propres chiffres se calcule sur ton appareil : ce que tu ne partages pas
         n'en sort pas.</p>

@@ -3,8 +3,9 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SHARE_PARTS, Share, SharePart, formatFriendCode } from '../../engine/social/card';
 import { FriendsService } from '../core/friends.service';
-import { day } from '../core/format';
+import { day, num } from '../core/format';
 import { LOCAL_MODE } from '../core/runtime';
+import { parseDay } from '../core/stats';
 import { SyncService } from '../core/sync.service';
 import { IconComponent } from '../ui/icon';
 import { QrComponent } from '../ui/qr';
@@ -123,13 +124,33 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
             }
           </div>
           <p class="never small"><app-icon name="shield" />Jamais partagé : ta santé, ton poids, tes lieux et tes tracés
-            d’entraînement, tes horaires, le nom de tes sorties.</p>
+            d’entraînement, tes horaires, le nom de tes sorties. Seuls les tracés des courses que tu choisis de partager le sont, un par un.</p>
           <div class="actions">
             <button type="button" class="btn primary" (click)="saveShare()" [disabled]="!dirty() || friends.loading()">Enregistrer</button>
             @if (s.card) {
               <span class="muted small">Carte envoyée le {{ date(s.card.updatedAt) }}{{ preview() ? ' : ' + preview() : '' }}</span>
             }
           </div>
+        </section>
+
+        <section class="card">
+          <h2>Mes courses partagées</h2>
+          <p class="muted small">Le tracé entier d’une course que tu as déclarée (la fiche de la course propose « Partager avec mes amis »), sans
+            fréquence cardiaque. Tes amis peuvent le comparer à leurs passages sur le même parcours.</p>
+          @if (friends.traces(); as list) {
+            @if (list.length) {
+              <ul class="people">
+                @for (t of list; track t.id) {
+                  <li>
+                    <span class="who"><b>{{ t.event }}</b><small class="muted">{{ dateOf(t.date) }} · {{ km(t.distanceKm) }} km</small></span>
+                    <button type="button" class="btn small" (click)="friends.unshareTrace(t.id)" [disabled]="friends.loading()" [attr.aria-label]="'Ne plus partager ' + t.event">Ne plus partager</button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted small">Aucune course partagée pour l’instant.</p>
+            }
+          }
         </section>
       } @else if (friends.loading()) {
         <p class="muted">Chargement…</p>
@@ -200,6 +221,12 @@ export class FriendsPage {
   constructor() {
     effect(() => this.draft.set({ ...this.friends.share() }));
     void this.friends.refresh();
+    void this.friends.loadTraces();
+  }
+
+  protected readonly km = (v: number) => num(v, v % 1 ? 1 : 0);
+  protected dateOf(d: string): string {
+    return day(parseDay(d));
   }
 
   protected date(iso: string): string {
