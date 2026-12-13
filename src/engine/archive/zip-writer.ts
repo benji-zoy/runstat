@@ -116,6 +116,7 @@ export const README = (now: Date) =>
     '',
     'data-raw/ : tes données brutes (sorties COROS ou Strava, fichiers FIT et tracés, santé, objectifs, réglages, classements).',
     'snapshot/ : les données calculées affichées par RunStat (coros.json, routes.json).',
+    'club/club.json : ce que le serveur garde de toi pour le Club (carte d\'ami, amis, défis, encouragements, tracés de course partagés), si tu y as un compte.',
     'Les jetons de connexion aux services (COROS, Strava, Google) ne sont pas exportés.',
     '',
   ].join('\n');

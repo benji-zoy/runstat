@@ -5,10 +5,10 @@
 
 export const CARD_VERSION = 1;
 export const MAX_CARD_BYTES = 256 * 1024;
-export const SHARE_PARTS = ['records', 'volume', 'matrix'] as const;
+export const SHARE_PARTS = ['records', 'volume', 'matrix', 'career'] as const;
 export type SharePart = (typeof SHARE_PARTS)[number];
 export type Share = Record<SharePart, boolean>;
-export const NO_SHARE: Share = { records: false, volume: false, matrix: false };
+export const NO_SHARE: Share = { records: false, volume: false, matrix: false, career: false };
 
 export interface CardRace {
   /** Distance du barème FFA (m) */
@@ -75,12 +75,30 @@ export interface CardBranch {
   abs: number | null;
 }
 
+/** Une année de pratique (de la première sortie à un an plus tard, puis ainsi de suite) : sert à se comparer à ancienneté égale */
+export interface CardCareerYear {
+  /** Rang de l'année : 1 = la première */
+  n: number;
+  /** Année en cours (pas encore terminée) */
+  partial?: boolean;
+  km: number;
+  min: number;
+  dplus: number;
+  runs: number;
+  /** Meilleurs efforts mesurés dans l'année (FIT, non ajustés à la pente) */
+  efforts: { distM: number; sec: number }[];
+  /** Meilleure course de l'année par distance du barème */
+  races: { distM: number; sec: number }[];
+}
+
 export interface FriendCard {
   v: number;
   updatedAt: string;
   records?: CardRecords;
   volume?: CardVolume;
   matrix?: { branches: CardBranch[] };
+  /** Années de pratique, sans date : seulement leur rang */
+  career?: { years: CardCareerYear[] };
 }
 
 export class InvalidCard extends Error {}
@@ -188,13 +206,37 @@ export function validateCard(input: unknown): FriendCard {
       }),
     };
   }
+  if (c['career'] !== undefined) {
+    const k = obj(c['career'], 'career');
+    const times = (v: unknown, path: string) =>
+      arr(v, path, 12).map((x, i) => {
+        const o = obj(x, `${path}[${i}]`);
+        return { distM: num(o['distM'], 'distM', 100, 200_000), sec: num(o['sec'], 'sec', 1, 400_000) };
+      });
+    out.career = {
+      years: arr(k['years'], 'career.years', 40).map((x, i) => {
+        const o = obj(x, `career.years[${i}]`);
+        const y: CardCareerYear = {
+          n: num(o['n'], 'n', 1, 100),
+          km: num(o['km'], 'km', 0, 50_000),
+          min: num(o['min'], 'min', 0, 400_000),
+          dplus: num(o['dplus'], 'dplus', 0, 2_000_000),
+          runs: num(o['runs'], 'runs', 0, 1000),
+          efforts: times(o['efforts'], 'efforts'),
+          races: times(o['races'], 'races'),
+        };
+        if (o['partial'] === true) y.partial = true;
+        return y;
+      }),
+    };
+  }
   return out;
 }
 
 export function validateShare(input: unknown): Share {
   const o = obj(input, 'partage');
   if (Object.keys(o).some((k) => !(SHARE_PARTS as readonly string[]).includes(k))) fail('partage');
-  return { records: o['records'] === true, volume: o['volume'] === true, matrix: o['matrix'] === true };
+  return { records: o['records'] === true, volume: o['volume'] === true, matrix: o['matrix'] === true, career: o['career'] === true };
 }
 
 // ---------- codes d'ami : 8 caractères Crockford base32 (sans I, L, O, U), affichés XXXX-XXXX ----------

@@ -11,6 +11,7 @@
 //   GET    /friends/<id>/traces → index des siens ; GET /friends/<id>/traces/<tracé> → un tracé
 //   GET|POST /challenges ; DELETE /challenges/<id> ; POST|DELETE /challenges/<id>/join → défis du compte et de ses amis
 //   GET|PUT /reactions { to, item, kind|null } → encouragements donnés et reçus
+//   GET    /export                  → tout ce que le serveur garde de moi pour le Club (portabilité)
 //   GET    /cards                   → cartes de mes amis ; GET /friends/<id>/card → celle d'un ami
 // Un compte qui n'est pas ami ne lit rien : 404 comme pour un compte inconnu.
 import { InvalidCard, MAX_CARD_BYTES, normalizeFriendCode, validateCard, validateShare } from '#engine/social/card.ts';
@@ -62,7 +63,7 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
     const friends = new Set(store.friendIds(user.id));
     return store
       .challenges()
-      .filter((c) => c.owner === user.id || friends.has(c.owner))
+      .filter((c) => c.owner === user.id || (friends.has(c.owner) && !c.solo))
       .map((c) => ({
         ...c,
         ownerName: userOf(c.owner)?.name ?? c.owner,
@@ -72,12 +73,38 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
   }
 
   /**
+   * Tout ce que le serveur garde du compte pour le Club : carte telle que ses amis la lisent, liens, parties cochées, défis
+   * (créés ou rejoints), encouragements donnés et reçus, tracés partagés en entier. Rien des autres comptes que leur nom.
+   */
+  function exportOf(user) {
+    const s = state(user);
+    const traces = store.traces(user.id).map((info) => ({ id: info.id, ...store.trace(user.id, info.id) }));
+    const mine = store.challenges().filter((c) => c.owner === user.id || c.members.includes(user.id));
+    const all = store.reactions();
+    return {
+      format: 'runstat-club-v1',
+      exportedAt: new Date(now()).toISOString(),
+      me: s.me,
+      share: s.share,
+      card: store.card(user.id),
+      friends: s.friends.map(({ id, name, since }) => ({ id, name, since })),
+      requestsReceived: s.incoming.map(({ id, name, at }) => ({ id, name, at })),
+      requestsSent: s.outgoing.map(({ id, name, at }) => ({ id, name, at })),
+      challenges: mine.map((c) => ({ ...c, ownerName: userOf(c.owner)?.name ?? c.owner, members: c.members.filter(userOf).map((id) => person(id)) })),
+      reactionsGiven: all.filter((r) => r.from === user.id).map(({ to, item, kind, at }) => ({ to, toName: userOf(to)?.name ?? to, item, kind, at })),
+      reactionsReceived: all.filter((r) => r.to === user.id && userOf(r.from)).map(({ from, item, kind, at }) => ({ from, fromName: userOf(from).name, item, kind, at })),
+      traces,
+    };
+  }
+
+  /**
    * `sub` : chemin après le préfixe (/api/social ou /social) ; `readJson` : corps JSON de la requête (lève sur un corps invalide).
    * Renvoie { status, body } ; lève SocialError.
    */
   async function handle({ method, sub, user, readJson }) {
     const m = method;
     if (m === 'GET' && (sub === '' || sub === '/')) return { status: 200, body: state(user) };
+    if (m === 'GET' && sub === '/export') return { status: 200, body: exportOf(user) };
     if (m === 'POST' && sub === '/code') return (store.newCode(user.id), { status: 200, body: state(user) });
     if (m === 'POST' && sub === '/requests') {
       if (limited(user.id)) throw new SocialError(429, 'trop de demandes : réessaie dans une heure');
@@ -201,5 +228,5 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
     throw new SocialError(404, 'introuvable');
   }
 
-  return { handle, store };
+  return { handle, store, exportOf };
 }

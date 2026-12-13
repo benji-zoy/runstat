@@ -17,6 +17,7 @@ import { Activity, Athlete, Health } from './models';
 import { SessionType, efficiency, isComparableEasy, theilSen, vdot, vo2maxFromHr } from './science';
 import { Durability, durability } from './durability';
 import { addDays, parseDay } from './stats';
+import { WMA_ROAD, WMA_ROAD_DISTANCES, WMA_ROAD_MIN_AGE } from './wma-road';
 
 export type BranchId = 'endurance' | 'montee' | 'descente' | 'vitesse' | 'resilience' | 'physio';
 
@@ -63,25 +64,26 @@ export const WORLD_RECORDS = {
 } as const;
 
 /**
- * Facteur d'âge : part de la performance d'un coureur de vingt-cinq ans qu'un coureur de cet âge tient au même niveau
- * (1 = pic ; 0,80 = 20 % moins vite). Approximation lisse (interpolation entre des repères) des facteurs de la WMA pour la
- * route, pas leur table exacte : elle sert à comparer des amis d'âges différents, pas à homologuer un classement.
+ * Facteur d'âge de la route (WMA 2020, `wma-road.ts`) : part de la performance du pic qu'un coureur de cet âge tient au même
+ * niveau (1 = pic ; 0,80 = 20 % moins vite). Interpolé entre les âges entiers, puis entre les distances du tableau (en log).
  */
-const AGE_FACTORS = {
-  M: [[14, 0.88], [18, 0.97], [25, 1], [32, 1], [40, 0.965], [50, 0.895], [60, 0.805], [70, 0.7], [80, 0.57], [90, 0.43]],
-  F: [[14, 0.86], [18, 0.96], [25, 1], [32, 1], [40, 0.955], [50, 0.88], [60, 0.79], [70, 0.69], [80, 0.56], [90, 0.42]],
-} as const;
-
-export function ageFactor(sex: 'M' | 'F', age: number): number {
-  const t = AGE_FACTORS[sex];
-  if (age <= t[0][0]) return t[0][1];
-  for (let i = 1; i < t.length; i++) {
-    if (age <= t[i][0]) {
-      const [a0, f0] = t[i - 1], [a1, f1] = t[i];
-      return f0 + ((f1 - f0) * (age - a0)) / (a1 - a0);
+export function ageFactor(sex: 'M' | 'F', age: number, distM = 21097.5): number {
+  const rows = WMA_ROAD[sex];
+  const at = (row: readonly number[]) => {
+    const x = Math.min(Math.max(age - WMA_ROAD_MIN_AGE, 0), row.length - 1);
+    const i = Math.floor(x), j = Math.min(i + 1, row.length - 1);
+    return (row[i] + (row[j] - row[i]) * (x - i)) / 10000;
+  };
+  const ds = WMA_ROAD_DISTANCES;
+  if (distM <= ds[0]) return at(rows[0]);
+  for (let k = 1; k < ds.length; k++) {
+    if (distM <= ds[k]) {
+      const t = Math.log(distM / ds[k - 1]) / Math.log(ds[k] / ds[k - 1]);
+      const f0 = at(rows[k - 1]);
+      return f0 + (at(rows[k]) - f0) * t;
     }
   }
-  return t[t.length - 1][1];
+  return at(rows[ds.length - 1]);
 }
 
 /** Vitesse (m/s) du niveau record du monde tenue pendant `durationSec` (valable de ~3 min à ~2 h) */

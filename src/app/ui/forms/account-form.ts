@@ -2,6 +2,7 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { RouterLink } from '@angular/router';
 import { AccountService, accountError } from '../../core/account.service';
 import { DataService } from '../../core/data.service';
+import { FriendsService } from '../../core/friends.service';
 import { LocalService } from '../../core/local.service';
 import { passphraseProblem, suggestPassphrase } from '../../core/passphrase';
 import { IconComponent } from '../icon';
@@ -156,6 +157,7 @@ export class AccountFormComponent {
   protected readonly importing = signal<number | null>(null);
   protected readonly confirmText = signal('');
   private readonly local = inject(LocalService);
+  private readonly friends = inject(FriendsService);
   private readonly data = inject(DataService);
   protected readonly suggest = suggestPassphrase;
   protected readonly problem = computed(() => passphraseProblem(this.next()));
@@ -242,7 +244,9 @@ export class AccountFormComponent {
   /** Export (RGPD, portabilité) : tout ce qui est sur l'appareil, sans les jetons */
   protected exportData(): Promise<void> {
     return this.run(async () => {
-      const blob = await this.local.exportZip();
+      // Données du Club (amis, défis, encouragements, tracés partagés) gardées sur le serveur de l'invitation : ajoutées au zip
+      const club = this.friends.available() ? await this.friends.exportClub() : null;
+      const blob = await this.local.exportZip(club ? [{ path: 'club/club.json', data: new TextEncoder().encode(JSON.stringify(club, null, 2)) }] : []);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `runstat-${new Date().toISOString().slice(0, 10)}.zip`;

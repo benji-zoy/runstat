@@ -8,6 +8,7 @@ import { AccountService } from '../core/account.service';
 import { ThemeService } from '../core/theme.service';
 import { SyncService } from '../core/sync.service';
 import { ShellService } from '../core/shell.service';
+import { FriendsService } from '../core/friends.service';
 import { ProfileService } from '../core/profile.service';
 import { EntryError } from '../core/entry-error';
 import { LOCAL_MODE } from '../core/runtime';
@@ -106,6 +107,13 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </button>
         }
+        @if (friends.available()) {
+          <a class="row" routerLink="/moi/partage">
+            <app-icon name="users" />
+            <span><b>Partage avec mes amis</b><small class="muted">Ce que ta carte montre, tes courses partagées, le masquage de tes tracés</small></span>
+            <app-icon name="arrow" />
+          </a>
+        }
         <button type="button" class="row" (click)="theme.toggle()" [attr.aria-pressed]="theme.theme() === 'light'">
           <app-icon [name]="theme.theme() === 'dark' ? 'moon' : 'sun'" />
           <span><b>Apparence</b><small class="muted">Thème {{ theme.theme() === 'dark' ? 'sombre' : 'clair' }} · touche pour passer au {{ theme.theme() === 'dark' ? 'clair' : 'sombre' }}</small></span>
@@ -193,6 +201,7 @@ export class MePage {
   private readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
   protected readonly me = inject(MeService);
+  protected readonly friends = inject(FriendsService);
   protected readonly entries = inject(EntriesService);
   protected readonly account = inject(AccountService);
   protected readonly theme = inject(ThemeService);

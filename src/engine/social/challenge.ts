@@ -21,6 +21,8 @@ export interface ChallengeInput {
   end: string;
   /** Objectif à atteindre pour « réussir » le défi (facultatif ; sans objet pour un meilleur chrono) */
   target?: number;
+  /** Défi pour soi seul : jamais montré aux amis, personne ne peut le rejoindre */
+  solo?: boolean;
 }
 export interface Challenge extends ChallengeInput {
   id: string;
@@ -62,6 +64,10 @@ export function validateChallenge(input: unknown): ChallengeInput {
   const span = (dayMs(end as string) - dayMs(start as string)) / 86_400_000;
   if (span < 0 || span + 1 > MAX_CHALLENGE_DAYS) throw new InvalidChallenge(`défi : ${MAX_CHALLENGE_DAYS} jours au plus`);
   const out: ChallengeInput = { title, metric: o['metric'] as Metric, start: start as string, end: end as string };
+  if (o['solo'] != null) {
+    if (typeof o['solo'] !== 'boolean') fail('solo');
+    if (o['solo']) out.solo = true;
+  }
   if (o['target'] != null) {
     const t = o['target'];
     if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0 || t > 100_000) fail('objectif');

@@ -295,7 +295,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
   }
 
   /** Export : data-raw (sans secrets ni fichiers techniques) et snapshot du compte, en flux */
-  async function exportAccount(res, user, paths) {
+  async function exportAccount(res, user, acc, paths) {
     const day = new Date(now()).toISOString().slice(0, 10);
     async function* files() {
       yield { path: 'LISEZMOI.txt', data: new TextEncoder().encode(README(new Date(now()))) };
@@ -306,6 +306,8 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
           yield { path: `${prefix}/${rel}`, data: readFileSync(file), date: statSync(file).mtime };
         }
       }
+      // Données du Club (amis, défis, encouragements, tracés partagés) : seulement sur une instance à comptes
+      if (acc.multi) yield { path: 'club/club.json', data: new TextEncoder().encode(JSON.stringify(socialOf(acc).exportOf(user), null, 2)) };
     }
     res.writeHead(200, {
       'Content-Type': 'application/zip',
@@ -482,7 +484,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
     if (path.startsWith('/api/data/')) return data(req, res, path.slice('/api/data/'.length), paths);
     if (path === '/api/export') {
       if (req.method !== 'GET') return send(res, 405, { error: 'méthode non autorisée' });
-      return await exportAccount(res, user, paths);
+      return await exportAccount(res, user, acc, paths);
     }
     if (path === '/api/account') {
       if (req.method !== 'DELETE') return send(res, 405, { error: 'méthode non autorisée' });

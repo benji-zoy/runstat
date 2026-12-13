@@ -1,4 +1,4 @@
-import { CARD_VERSION, CardBranch, CardDay, CardRecords, CardVolume, CardWeek, FriendCard, Share } from '../../engine/social/card';
+import { CARD_VERSION, CardBranch, CardCareerYear, CardDay, CardRecords, CardVolume, CardWeek, FriendCard, Share } from '../../engine/social/card';
 import { confirmedLevel, racePerformances } from './ffa';
 import { PredictionPoint } from './history';
 import { RunnerMatrix, ageFactor, worldSpeed } from './matrix';
@@ -26,12 +26,12 @@ const EFFORT_DISTANCES = [1000, 5000, 10000, 21097, 42195];
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
 /** Pourcentage du niveau mondial ramené à l'âge du jour de la course (null sans date de naissance plausible) */
-export function agedPct(world: number | null, sex: 'M' | 'F', birthday: string | null | undefined, date: string): number | null {
+export function agedPct(world: number | null, sex: 'M' | 'F', birthday: string | null | undefined, date: string, distM = 21097.5): number | null {
   if (world == null || !birthday) return null;
   const b = parseDay(birthday), d = parseDay(date);
   if (Number.isNaN(b.getTime())) return null;
   const age = (d.getTime() - b.getTime()) / (365.25 * 86_400_000);
-  return age < 10 || age > 100 ? null : round1(world / ageFactor(sex, age));
+  return age < 10 || age > 100 ? null : round1(world / ageFactor(sex, age, distM));
 }
 
 /** Pourcentage du niveau mondial à cette durée (la loi puissance des records vaut de ~3 min à ~2 h 30) */
@@ -49,6 +49,7 @@ export function buildFriendCard(input: CardInput, updatedAt: string): FriendCard
   if (input.share.records) card.records = records(input);
   if (input.share.volume) card.volume = volume(input.acts, input.today);
   if (input.share.matrix && input.matrix) card.matrix = { branches: branches(input.matrix) };
+  if (input.share.career) card.career = { years: career(input) };
   return card;
 }
 
@@ -65,7 +66,7 @@ function records({ acts, types, sex, chip, predicted, today, birthday }: CardInp
       .sort((a, b) => a.distM - b.distM)
       .map((p) => {
         const world = worldPct(sex, p.distM, p.sec);
-        return { distM: p.distM, sec: Math.round(p.sec), date: p.activity.date, level: p.grade.level, world, aged: agedPct(world, sex, birthday, p.activity.date) };
+        return { distM: p.distM, sec: Math.round(p.sec), date: p.activity.date, level: p.grade.level, world, aged: agedPct(world, sex, birthday, p.activity.date, p.distM) };
       }),
     efforts: EFFORT_DISTANCES.filter((d) => efforts.has(d)).map((d) => {
       const e = efforts.get(d)!;
@@ -116,4 +117,36 @@ function volume(acts: Activity[], today: Date): CardVolume {
 function branches(m: RunnerMatrix): CardBranch[] {
   const r = (x: number | null) => (x === null ? null : Math.round(x));
   return m.branches.map((b) => ({ id: b.id, score: r(b.score), scoreThen: r(b.scoreThen), abs: r(b.abs) }));
+}
+
+/** Années de pratique complètes ou en cours, d'après la première sortie connue (aucune date n'est partagée, seulement le rang) */
+export function career({ acts, types, sex, chip, today }: CardInput): CardCareerYear[] {
+  if (!acts.length) return [];
+  const first = acts.reduce((m, a) => (a.date < m ? a.date : m), acts[0].date);
+  const start = parseDay(first);
+  const yearStart = (n: number) => new Date(start.getFullYear() + n - 1, start.getMonth(), start.getDate());
+  const todayIso = isoDay(today);
+  const years: CardCareerYear[] = [];
+  for (let n = 1; n <= 40 && isoDay(yearStart(n)) <= todayIso; n++) {
+    const from = isoDay(yearStart(n)), to = isoDay(yearStart(n + 1));
+    const inYear = acts.filter((a) => a.date >= from && a.date < to && a.date <= todayIso);
+    const tot = inYear.reduce((t, a) => ({ km: t.km + a.distanceKm, min: t.min + a.durationSec / 60, dplus: t.dplus + (a.elevGain ?? 0) }), { km: 0, min: 0, dplus: 0 });
+    const efforts = bestEfforts(inYear, parseDay(to <= todayIso ? to : todayIso), null, false);
+    const best = new Map<number, number>();
+    for (const p of racePerformances(inYear.filter((a) => types.get(a.id) === 'race' || a.result), sex, chip)) {
+      if (!best.has(p.distM) || p.sec < best.get(p.distM)!) best.set(p.distM, p.sec);
+    }
+    const y: CardCareerYear = {
+      n,
+      km: round1(tot.km),
+      min: Math.round(tot.min),
+      dplus: Math.round(tot.dplus),
+      runs: inYear.length,
+      efforts: EFFORT_DISTANCES.filter((d) => efforts.has(d)).map((d) => ({ distM: d, sec: Math.round(efforts.get(d)!.time) })),
+      races: [...best.entries()].sort((a, b) => a[0] - b[0]).slice(0, 12).map(([distM, sec]) => ({ distM, sec: Math.round(sec) })),
+    };
+    if (to > todayIso) y.partial = true;
+    years.push(y);
+  }
+  return years;
 }

@@ -71,9 +71,10 @@ import { LOCAL_MODE } from '../core/runtime';
       <p>
         Avec un compte sur un NAS RunStat, tu peux ajouter des amis du même NAS par un code d'ami ou un QR code (le code est
         dans le lien, après #, et n'est jamais envoyé au serveur de l'appli ; il est effacé de l'adresse dès sa lecture). Tu choisis
-        ce que tes amis voient, parmi trois parties : records et chronos (meilleure course par distance, niveau FFA, meilleurs efforts,
+        ce que tes amis voient, parmi quatre parties : records et chronos (meilleure course par distance, niveau FFA, meilleurs efforts,
         chronos probables), volume et régularité (km, heures et dénivelé par jour sur 90 jours et par semaine sur un an), profil coureur
-        (scores de la Runner Matrix). <b>Cette carte est gardée en clair sur le NAS</b>, contrairement à ta sauvegarde : le
+        (scores de la Runner Matrix), ancienneté (kilomètres, sorties, dénivelé et meilleurs chronos de chaque année de pratique, comptée depuis ta
+        première sortie : seulement le rang des années, jamais leurs dates, pour se comparer à ancienneté égale). <b>Cette carte est gardée en clair sur le NAS</b>, contrairement à ta sauvegarde : le
         propriétaire du NAS peut techniquement la lire. Elle ne contient jamais ta santé, ton poids, tes lieux, tes tracés
         d'entraînement (les tracés de courses se partagent à part, voir ci-dessous), tes heures de sortie, ni le nom ou l'identifiant de tes sorties. Rien n'est partagé tant que tu ne coches
         rien ; décocher une partie l'efface aussitôt du NAS. Retirer un ami ou
@@ -83,7 +84,9 @@ import { LOCAL_MODE } from '../core/runtime';
         <b>Tracés de courses.</b> Sur la fiche d'une course que tu as déclarée (classement saisi, ou sortie d'un objectif), tu peux
         choisir « Partager avec mes amis » : le tracé <b>entier</b> de la course (positions, temps de passage et altitude, un point
         tous les 10 m ou presque), avec le nom de l'épreuve, la date, la distance et ton temps officiel, <b>sans fréquence cardiaque</b>.
-        Une course a lieu sur un parcours public : le début et la fin ne sont pas masqués. Il est gardé en clair sur le NAS, comme ta
+        Avant l'envoi, tu peux <b>cacher le début et la fin</b> : une distance au départ et à l'arrivée, ou tout ce qui est dans un rayon autour
+        d'un point (ton domicile, par exemple) ; ce qui est caché est retiré sur ton appareil, avant l'envoi, et le point reste sur l'appareil.
+        Sans ce choix, le début et la fin ne sont pas masqués : une course a lieu sur un parcours public. Il est gardé en clair sur le NAS, comme ta
         carte (50 tracés au plus), et lu par tes seuls amis, qui peuvent le comparer à leurs passages ; ton nom n'est pas dans le
         fichier mais ils savent de qui il vient. Jamais une sortie d'entraînement : le serveur refuse un tracé qui n'est pas marqué
         course. « Ne plus partager » (fiche de la course, ou Club › Amis) l'efface aussitôt ; retirer un ami lui en ferme la lecture ;
@@ -91,7 +94,7 @@ import { LOCAL_MODE } from '../core/runtime';
       </p>
       <p>
         <b>Défis et encouragements.</b> Un défi que tu lances (titre, mesure, dates, objectif, liste des participants) est gardé en clair sur le
-        NAS et vu de tes amis, qui peuvent le rejoindre ; les noms des participants sont visibles de ceux qui voient le défi. Aucun résultat n'y
+        NAS et vu de tes amis (sauf s'il est « pour toi seul » : il est gardé aussi, mais personne d'autre ne le voit), qui peuvent le rejoindre ; les noms des participants sont visibles de ceux qui voient le défi. Aucun résultat n'y
         est gardé : chacun calcule le classement sur son appareil, d'après les cartes qu'il a le droit de lire (le défi du mois aussi). Un
         encouragement (une des quatre réactions) garde qui l'a envoyé, à qui, sur quel élément (une course, un record, une semaine, un tracé ou un
         défi) et quand ; seul le destinataire le voit. Le classement « à âge égal » partage un pourcentage ramené à ton âge le jour de la course,
@@ -115,7 +118,8 @@ import { LOCAL_MODE } from '../core/runtime';
       <h2>Tes droits</h2>
       <ul>
         <li><b>Accès et portabilité</b> : « Exporter mes données » (zip lisible, sans les jetons) dans
-          {{ local ? 'Compte et sauvegarde (icône nuage)' : 'Réglages' }}. Dans l'appli, « Importer un export » reprend un tel zip (du NAS
+          {{ local ? 'Compte et sauvegarde (icône nuage)' : 'Réglages' }}. Le zip contient aussi <code>club/club.json</code> : ta carte telle que tes amis
+          la lisent, tes amis et demandes, tes défis, les encouragements donnés et reçus et tes tracés de course partagés. Dans l'appli, « Importer un export » reprend un tel zip (du NAS
           ou d'un autre appareil) : il est lu sur l'appareil, jamais envoyé.</li>
         <li><b>Effacement et retrait du consentement</b> : {{ local ? '« Tout effacer » dans Compte et sauvegarde (compte sur le NAS, puis données de l’appareil)' : '« Supprimer mon compte » dans Réglages' }}.</li>
         <li><b>Rectification</b> : Réglages, objectifs et classements se modifient dans l'appli.</li>

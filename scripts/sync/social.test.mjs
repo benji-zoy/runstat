@@ -98,7 +98,7 @@ test('amis : demande, acceptation, cartes visibles des seuls amis, entre héberg
   const a = await as('alice', 'GET', '');
   assert.equal(a.status, 200);
   assert.match(a.body.me.code, /^[0-9A-HJKMNP-TV-Z]{8}$/);
-  assert.deepEqual(a.body.share, { records: false, volume: false, matrix: false });
+  assert.deepEqual(a.body.share, { records: false, volume: false, matrix: false, career: false });
   const c = await as('carol', 'GET', '');
   assert.equal(c.status, 200);
 
@@ -357,4 +357,70 @@ test('compte retiré : ses défis et réactions aussi', async () => {
   store.forget('alice');
   assert.equal(store.challenges().some((c) => c.owner === 'alice'), false);
   assert.equal(store.reactions().some((r) => r.from === 'alice' || r.to === 'alice'), false);
+});
+
+test('export du Club : tout ce que le serveur garde du compte, rien des autres, aussi dans le zip du site', async () => {
+  await befriend('dan', 'alice');
+  assert.equal((await as('dan', 'PUT', '/traces/ddd444', TRACE)).status, 200);
+  const made = await as('dan', 'POST', '/challenges', { ...CH, title: 'Défi de Dan' });
+  await as('alice', 'POST', `/challenges/${made.body[0].id}/join`);
+  await as('dan', 'PUT', '/share', { records: true, volume: false, matrix: false });
+  await as('dan', 'PUT', '/card', { ...CARD, volume: undefined, matrix: undefined });
+  assert.equal((await as('dan', 'PUT', '/reactions', { to: 'alice', item: 'week:2026-11-23', kind: 'flame' })).status, 204);
+  assert.equal((await as('alice', 'PUT', '/reactions', { to: 'dan', item: 'trace:ddd444', kind: 'heart' })).status, 204);
+
+  const r = await as('dan', 'GET', '/export');
+  assert.equal(r.status, 200);
+  const x = r.body;
+  assert.equal(x.format, 'runstat-club-v1');
+  assert.equal(x.me.id, 'dan');
+  assert.deepEqual(x.friends.map((f) => f.id), ['alice']);
+  assert.deepEqual(x.traces.map((t) => [t.id, t.event, t.timeline.length]), [['ddd444', 'Boucle du Test', 300]]);
+  assert.deepEqual(x.challenges.map((c) => [c.title, c.members.map((m) => m.id)]), [['Défi de Dan', ['dan', 'alice']]]);
+  assert.deepEqual(x.reactionsGiven.map((g) => [g.to, g.kind]), [['alice', 'flame']]);
+  assert.deepEqual(x.reactionsReceived.map((g) => [g.from, g.fromName, g.kind]), [['alice', 'Alice', 'heart']]);
+  assert.ok(x.card.records, 'sa carte telle que les amis la lisent');
+  // Rien d'un autre compte : ni sa carte, ni ses tracés, ni ses autres défis
+  const text = JSON.stringify(x);
+  assert.ok(!text.includes('aaa111') && !text.includes('"owner":"alice"'));
+  // Un compte non ami ne reçoit que ses propres données
+  assert.deepEqual((await as('bob', 'GET', '/export')).body.friends, []);
+  // L'export du site (zip) l'embarque
+  const { openZip, blobSource } = await import('#engine/archive/zip.ts');
+  const res = await fetch(`${base.tailnet}/api/export`, { headers: { 'Tailscale-User-Login': 'dan@exemple.fr' } });
+  const zip = await openZip(blobSource(new Blob([await res.arrayBuffer()])));
+  const club = zip.entries.find((e) => e.name === 'club/club.json');
+  assert.ok(club);
+  assert.equal(JSON.parse(new TextDecoder().decode(await zip.read(club))).traces[0].id, 'ddd444');
+});
+
+test('défi pour soi seul : jamais montré aux amis, personne ne peut le rejoindre', async () => {
+  await befriend('bob', 'dan');
+  assert.equal((await as('bob', 'POST', '/challenges', { ...CH, solo: 'oui' })).status, 400);
+  const made = await as('bob', 'POST', '/challenges', { ...CH, title: 'Pour moi', solo: true });
+  assert.equal(made.status, 200);
+  const c = made.body.find((x) => x.title === 'Pour moi');
+  assert.equal(c.solo, true);
+  assert.deepEqual(c.members.map((m) => m.id), ['bob']);
+  // Dan (ami de Bob) ne le voit pas et ne peut ni le rejoindre ni le supprimer
+  assert.equal((await as('dan', 'GET', '/challenges')).body.some((x) => x.title === 'Pour moi'), false);
+  assert.equal((await as('dan', 'POST', `/challenges/${c.id}/join`)).status, 404);
+  assert.equal((await as('dan', 'DELETE', `/challenges/${c.id}`)).status, 404);
+  // Bob le garde, l'exporte, le supprime
+  assert.equal((await as('bob', 'GET', '/challenges')).body.some((x) => x.id === c.id), true);
+  assert.equal((await as('bob', 'GET', '/export')).body.challenges.some((x) => x.id === c.id), true);
+  assert.equal((await as('bob', 'DELETE', `/challenges/${c.id}`)).status, 200);
+});
+
+test('ancienneté : partie de la carte gardée seulement si cochée, bornée et sans date', async () => {
+  const career = { years: [{ n: 1, km: 900, min: 5400, dplus: 6000, runs: 140, efforts: [{ distM: 5000, sec: 1300 }], races: [], date: '2020-01-01' }, { n: 2, partial: true, km: 100, min: 600, dplus: 500, runs: 20, efforts: [], races: [] }] };
+  await as('alice', 'PUT', '/share', { records: true, volume: false, matrix: false, career: true });
+  assert.equal((await as('alice', 'PUT', '/card', { ...CARD, career })).status, 200);
+  const stored = JSON.parse(readFileSync(join(usersDir, 'social', 'cards', 'alice.json'), 'utf8'));
+  assert.deepEqual(stored.career.years.map((y) => [y.n, y.km, y.partial ?? false]), [[1, 900, false], [2, 100, true]]);
+  assert.equal(JSON.stringify(stored).includes('2020-01-01'), false, 'champ inconnu écarté');
+  assert.equal((await as('alice', 'PUT', '/card', { ...CARD, career: { years: [{ ...career.years[0], km: -1 }] } })).status, 400);
+  // Décochée : retirée aussitôt
+  await as('alice', 'PUT', '/share', { records: true, volume: false, matrix: false, career: false });
+  assert.equal('career' in JSON.parse(readFileSync(join(usersDir, 'social', 'cards', 'alice.json'), 'utf8')), false);
 });

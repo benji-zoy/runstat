@@ -340,15 +340,15 @@ d'ami de 8 caractères Crockford par compte, `normalizeFriendCode` tolère tiret
 `links.json` (demande → `pending` → acceptée ; demande croisée = amis tout de suite ; retrait d'un côté = fin pour les deux ; 100 amis,
 30 demandes en attente, 20 demandes par heure), `share.json` (parties cochées), `cards/<id>.json`, `traces/<compte>/` (tracés de courses, voir plus bas). Un non-ami ne lit rien (404).
 Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Proches) : `forget` ; ménage des 6 h : `prune`.
-- Carte d'ami (`buildFriendCard`, `core/friend-card.ts`) : parties `records` (meilleure course par distance FFA, niveau acquis, % du
+- Carte d'ami (`buildFriendCard`, `core/friend-card.ts`) : quatre parties cochées (`SHARE_PARTS` : records, volume, matrix, **career**). Parties `records` (meilleure course par distance FFA, niveau acquis, % du
   niveau mondial, meilleurs efforts FIT non ajustés, chronos probables `predictionPoint`), `volume` (jours sur 90 jours, 52 semaines,
-  série), `matrix` (scores des branches). Jamais : santé, poids, lieux, noms ou identifiants de sortie, heures. `validateCard` (serveur)
+  série), `matrix` (scores des branches), `career` (une entrée par année de pratique : rang `n` depuis la première sortie connue, km, minutes, D+, sorties, meilleurs efforts FIT et meilleures courses de l'année, `partial` pour l'année en cours ; **jamais une date** ; `career()` de `friend-card.ts`). Jamais : santé, poids, lieux, noms ou identifiants de sortie, heures. `validateCard` (serveur)
   en refait une copie champ par champ (256 Kio au plus) et le serveur ne garde que les parties cochées (une partie décochée est
   retirée aussitôt). Publiée par `FriendsService` quand son empreinte change (`runstat-carte-<compte>`, calcul 1,5 s après le chargement).
   **En clair sur le NAS** (dit dans Confidentialité) ; pas dans l'export (à faire).
 - Pages : Club › Amis (`pages/friends.ts` : code, QR code `ui/qr.ts` maison, versions 1 à 10, correction M, sombre sur clair `--qr-dark`
   / `--qr-light` ; lien `<appli ou adresse ts.net>club/ajouter#ami=<code>`, `pages/club-add.ts`, fragment effacé, demande au bouton),
-  fiche d'un ami `/club/amis/:id` (`pages/friend.ts` : sa carte face à toutes mes données, calculées sur l'appareil, `fullCard`),
+  fiche d'un ami `/club/amis/:id` (`pages/friend.ts` : sa carte face à toutes mes données, calculées sur l'appareil, `fullCard` ; « À ancienneté égale » : l'année de pratique n de chacun côte à côte, `core/career.ts`), `Moi › Partage avec mes amis` `/moi/partage` (`pages/sharing.ts` : parties cochées et « Mes courses partagées », qui ne sont plus dans Amis ; Amis = code, ajout, demandes, une carte par ami avec ses actions : fiche, défier, retirer),
   Fil (`feedOf` de `pages/club.ts` : courses et efforts de moins de 120 jours, semaine écoulée, nouvelles amitiés). Sans compte :
   `ClubUnavailableComponent`. Tests : `social.test.mjs`, `core/friend-card.spec.ts`, `ui/qr.spec.ts`.
 - **Tracés de course partagés** (`src/engine/social/trace.ts`, `core/shared-trace.ts`, `core/friend-traces.ts`, `ui/share-trace.ts`) :
@@ -361,7 +361,7 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   `validateTrace` (moteur, aussi côté serveur) : `{ v, event, date, distanceKm, officialSec?, race: true, timeline }`, `race !== true` → 400,
   chronologie `[dist, t, lat, lon, alt]` **sans FC** (la sixième valeur est écartée à la validation, jamais gardée), position à chaque
   point. Le client (`shareableTimeline`) retire la FC et allège d'un point sur deux, trois… sous la limite (un ultra à 10 m dépasse 300 Kio).
-  Tracé entier, pas de rognage (le masquage façon Strava viendra plus tard, avant l'envoi, sur la chronologie). `forget` et `prune` effacent
+  Tracé entier par défaut ; **masquage facultatif avant l'envoi** (`maskTimeline` de `engine/social/trace.ts`, `TraceMask` : `ends` = N mètres au départ et à l'arrivée, `zone` = rayon de 50 m à 2 km autour d'un point, retiré au début et à la fin seulement ; la distance et le temps repartent de zéro ; null si tout est caché ; choix et point gardés dans `localStorage` `runstat-masque-trace`, jamais envoyés ; formulaire dans `ui/share-trace.ts`, plus le tracé est court moins la comparaison suit « 90 % du parcours »). `forget` et `prune` effacent
   le dossier ; retirer un ami lui ferme la lecture. Bouton « Partager avec mes amis » / « Ne plus partager » sur la fiche d'une course
   déclarée avec tracé ; Club › Amis › « Mes courses partagées » les liste et les retire.
   Comparer : `ComparePage.loadFriendTracks` télécharge (24 au plus, mis en cache) les tracés d'amis dont le départ est à moins de la somme
@@ -373,7 +373,7 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   le serveur ne garde que des définitions, jamais un résultat. `challenges.json` : `{ id, owner, title, metric: km|dplus|hours|days|best:<m>,
   start, end, target?, members, createdAt }` (`validateChallenge` : 90 jours au plus, 10 par créateur, objectif sans objet pour un chrono),
   `GET|POST /challenges`, `DELETE /challenges/<id>` (créateur), `POST|DELETE /challenges/<id>/join` (amis du créateur seulement) ; visibles du
-  créateur et de ses amis ; fin d'amitié = participation retirée ; effacés 30 jours après la fin. La progression est calculée par chaque
+  créateur et de ses amis (`solo: true` : **pour soi seul**, jamais vu des amis, rejoignable par personne ; progression sur sa propre carte complète) ; fin d'amitié = participation retirée ; effacés 30 jours après la fin. La progression est calculée par chaque
   client depuis les cartes qu'il lit (`progressOf` : volume par jour sur 90 jours, ou meilleure course de la distance dans la fenêtre ; `rank` ;
   sans la partie partagée : pas de rang). Club › Défis : défi du mois automatique (km, D+, heures, jours courus), défis lancés, records à âge
   égal ; vignette « Défi du mois » sur le Fil, défis réussis (objectif atteint) et tracés partagés dans le Fil.
@@ -381,14 +381,14 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   personne et par élément (`PUT /reactions { to, item, kind|null }`, amis seulement, `ITEM` : `race:<m>:<date>`, `effort:…`, `trace:<id>`,
   `week:<lundi>`, `challenge:<id>`), `GET /reactions` (données et reçues) ; pastille sur le sélecteur d'espace tant que des encouragements
   reçus n'ont pas été vus (Fil ouvert, `runstat-encouragements-vus`). Âge égal : `CardRace.aged` = % du niveau mondial ÷ `ageFactor`
-  (`matrix.ts`, approximation lisse des facteurs WMA route, **pas leur table exacte**), calculé chez le propriétaire d'après sa date de naissance
+  (`ageFactor` de `matrix.ts`, table WMA route 2020 exacte de `wma-road.ts`, par âge entier et par distance : 5, 10, 15 km, semi, marathon ; interpolation entre les deux ; source Lytton Jones / USATF), calculé chez le propriétaire d'après sa date de naissance
   (jamais envoyée). Tests : `social.test.mjs`, `engine/social/challenge.spec.ts`, `core/challenges.spec.ts`, `core/friend-card.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et
   « Mes données ») : ce qui va où selon le mode, tiers contactés, durées, droits. **À tenir à jour** quand un flux change.
 - Export (portabilité) : zip « stocké » du moteur (`src/engine/archive/zip-writer.ts`, `zipStream`, sans zip64 : 4 Gio et 65 535 fichiers
-  au plus), `data-raw/` sans `secrets/` ni fichiers techniques (`EXPORT_EXCLUDED`), `snapshot/`, `LISEZMOI.txt`. Import sur l'appareil
+  au plus), `data-raw/` sans `secrets/` ni fichiers techniques (`EXPORT_EXCLUDED`), `snapshot/`, `LISEZMOI.txt`. Sur une instance à comptes (et sur l'appareil, avec un compte), aussi `club/club.json` (`exportOf` de `social.mjs`, `GET /api/social/export` ou `/social/export` : carte telle que les amis la lisent, parties cochées, amis et demandes, défis créés ou rejoints, encouragements donnés et reçus, tracés partagés en entier ; rien des autres comptes que leur nom) ; l'import sur l'appareil l'ignore (seul `data-raw/` est repris). Import sur l'appareil
   (passage du NAS à l'appli publique) : Compte et sauvegarde › « Importer un export… » (`importRunstatExport` de
   `src/engine/archive/export-import.ts`, worker `import-export`) : `LISEZMOI.txt` exigé, `data-raw/` seul, chemins vérifiés,
   état de synchro, `raw/` et fichiers du poste ignorés (`SKIPPED`), même chemin remplacé, jetons de l'appareil gardés, puis `rebuild`

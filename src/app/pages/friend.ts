@@ -4,6 +4,7 @@ import { ChartConfiguration } from 'chart.js';
 import { CardVolume } from '../../engine/social/card';
 import type { TraceInfo } from '../../engine/social/trace';
 import { DataService } from '../core/data.service';
+import { commonYears, compareYear } from '../core/career';
 import { FFA_DISTANCE_LABELS } from '../core/ffa';
 import { myRunsOnCourse, traceCourse } from '../core/friend-traces';
 import { FriendWithCard, FriendsService } from '../core/friends.service';
@@ -90,6 +91,37 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
           </section>
         }
       }
+      @if (f.card?.career; as theirCareer) {
+        <section class="card">
+          <h2>À ancienneté égale</h2>
+          @if (years().length) {
+            <p class="muted small">Chaque année de pratique court de la première sortie de chacun à un an plus tard : compare ta deuxième année à la sienne, quelle que soit la date.
+              {{ f.name }} partage seulement les rangs, jamais les dates.</p>
+            <div class="seg" role="group" aria-label="Année de pratique">
+              @for (n of years(); track n) {
+                <button type="button" [class.active]="year_() === n" (click)="pickYear(n)">Année {{ n }}{{ isPartial(n) ? ' (en cours)' : '' }}</button>
+              }
+            </div>
+            @for (block of careerBlocks(); track block.title) {
+              <h3>{{ block.title }}</h3>
+              <table class="vs">
+                <thead><tr><th></th><th>Toi</th><th>{{ f.name }}</th></tr></thead>
+                <tbody>
+                  @for (r of block.rows; track r.label) {
+                    <tr>
+                      <th scope="row">{{ r.label }}</th>
+                      <td [class.lead]="r.lead === -1">{{ r.mine }}</td>
+                      <td [class.lead]="r.lead === 1">{{ r.theirs }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          } @else {
+            <p class="muted small">Pas d’année de pratique en commun : il faut au moins une sortie chacun, et que {{ f.name }} partage son ancienneté.</p>
+          }
+        </section>
+      }
       @if (traces().length) {
         <section class="card">
           <h2>Ses courses partagées</h2>
@@ -113,7 +145,9 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
     }
   `,
   styles: `
-    :host { display: block; }
+    :host { display: grid; gap: 1rem; align-content: start; }
+    :host > .card, :host > section.card { margin: 0; }
+    .seg { flex-wrap: wrap; margin: 0.5rem 0; }
     .back { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-secondary); text-decoration: none; font-size: 0.85rem; --icon: 0.95rem; }
     h3 { margin: 1rem 0 0.4rem; font-size: 0.9rem; color: var(--text-secondary); }
     .vs { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -145,6 +179,24 @@ export class FriendPage {
   protected readonly noMatch = signal<string | null>(null);
   protected readonly clock = clock;
   protected readonly km = (v: number) => `${num(v, v % 1 ? 1 : 0)} km`;
+
+  /** Années de pratique que nous avons toutes les deux, et celle qu'on regarde (la dernière complète par défaut) */
+  protected readonly years = computed(() => commonYears(this.mine()?.career?.years, this.friend()?.card?.career?.years));
+  private readonly pickedYear = signal<number | null>(null);
+  protected readonly year_ = computed(() => {
+    const ys = this.years();
+    const p = this.pickedYear();
+    if (p != null && ys.includes(p)) return p;
+    const complete = ys.filter((n) => !this.isPartial(n));
+    return complete.at(-1) ?? ys.at(-1) ?? 0;
+  });
+  protected readonly careerBlocks = computed(() => compareYear(this.mine()?.career?.years, this.friend()?.card?.career?.years, this.year_()));
+  protected pickYear(n: number): void {
+    this.pickedYear.set(n);
+  }
+  protected isPartial(n: number): boolean {
+    return !!this.mine()?.career?.years.find((y) => y.n === n)?.partial || !!this.friend()?.card?.career?.years.find((y) => y.n === n)?.partial;
+  }
 
   /** Mes données complètes, calculées sur l'appareil pour la comparaison (rien n'est envoyé) */
   protected readonly mine = this.friends.fullCard;
