@@ -288,3 +288,73 @@ test('compte supprimé ou retiré : ses tracés aussi', async () => {
   store.forget('carol');
   assert.equal(existsSync(join(usersDir, 'social', 'traces', 'carol')), false);
 });
+
+// ---------- défis et encouragements ----------
+
+async function befriend(x, y) {
+  const code = (await as(y, 'GET', '')).body.me.code;
+  const r = await as(x, 'POST', '/requests', { code });
+  if (r.body.status === 'pending') await as(y, 'POST', `/requests/${x}/accept`);
+}
+const inDays = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const CH = { title: 'Défi de décembre', metric: 'km', start: inDays(-1), end: inDays(29), target: 100 };
+
+test('défi : validation, visible des amis du créateur seulement, rejoindre, quitter, supprimer', async () => {
+  await befriend('alice', 'bob');
+  await befriend('alice', 'carol');
+  assert.equal((await as('alice', 'POST', '/challenges', { ...CH, metric: 'vitesse' })).status, 400);
+  assert.equal((await as('alice', 'POST', '/challenges', { ...CH, end: inDays(200) })).status, 400, '90 jours au plus');
+  assert.equal((await as('alice', 'POST', '/challenges', { ...CH, end: inDays(-5) })).status, 400);
+  assert.equal((await as('alice', 'POST', '/challenges', { ...CH, title: '<b>' + 'x'.repeat(70) })).status, 400);
+  assert.equal((await as('alice', 'POST', '/challenges', { ...CH, metric: 'best:10000', target: 5 })).status, 400);
+  const made = await as('alice', 'POST', '/challenges', { ...CH, evil: 1 });
+  assert.equal(made.status, 200);
+  const c = made.body[0];
+  assert.deepEqual([c.title, c.metric, c.ownerName, c.members.map((m) => m.id)], ['Défi de décembre', 'km', 'Alice', ['alice']]);
+  assert.equal('evil' in c, false);
+  // Bob (ami) le voit et le rejoint ; Dan (pas ami) ne le voit pas et ne peut pas le rejoindre
+  assert.equal((await as('bob', 'GET', '/challenges')).body.length, 1);
+  assert.equal((await as('dan', 'GET', '/challenges')).body.length, 0);
+  assert.equal((await as('dan', 'POST', `/challenges/${c.id}/join`)).status, 404);
+  assert.deepEqual((await as('bob', 'POST', `/challenges/${c.id}/join`)).body[0].members.map((m) => m.id), ['alice', 'bob']);
+  // Seul le créateur le supprime
+  assert.equal((await as('bob', 'DELETE', `/challenges/${c.id}`)).status, 404);
+  assert.deepEqual((await as('bob', 'DELETE', `/challenges/${c.id}/join`)).body[0].members.map((m) => m.id), ['alice']);
+  // Plus amis : le défi n'est plus visible, la participation tombe
+  await as('bob', 'POST', `/challenges/${c.id}/join`);
+  await as('alice', 'DELETE', '/friends/bob');
+  assert.equal((await as('bob', 'GET', '/challenges')).body.length, 0);
+  assert.deepEqual((await as('alice', 'GET', '/challenges')).body[0].members.map((m) => m.id), ['alice']);
+  assert.equal((await as('alice', 'DELETE', `/challenges/${c.id}`)).status, 200);
+  assert.equal((await as('alice', 'GET', '/challenges')).body.length, 0);
+  // 10 défis au plus par créateur
+  for (let i = 0; i < 10; i++) assert.equal((await as('alice', 'POST', '/challenges', CH)).status, 200);
+  assert.equal((await as('alice', 'POST', '/challenges', CH)).status, 409);
+});
+
+test('encouragements : amis seulement, une réaction par élément, retirée avec l’amitié', async () => {
+  const item = 'race:10000:2026-05-01';
+  assert.equal((await as('dan', 'PUT', '/reactions', { to: 'alice', item, kind: 'heart' })).status, 404, 'pas ami');
+  assert.equal((await as('carol', 'PUT', '/reactions', { to: 'alice', item, kind: 'poop' })).status, 400);
+  assert.equal((await as('carol', 'PUT', '/reactions', { to: 'alice', item: '../x', kind: 'heart' })).status, 400);
+  assert.equal((await as('carol', 'PUT', '/reactions', { to: 'alice', item, kind: 'heart' })).status, 204);
+  assert.equal((await as('carol', 'PUT', '/reactions', { to: 'alice', item, kind: 'flame' })).status, 204);
+  const mine = (await as('alice', 'GET', '/reactions')).body;
+  assert.deepEqual(mine.received.map((r) => [r.from, r.name, r.item, r.kind]), [['carol', 'Carol', item, 'flame']]);
+  assert.deepEqual((await as('carol', 'GET', '/reactions')).body.given.map((r) => [r.to, r.kind]), [['alice', 'flame']]);
+  // Retirer
+  assert.equal((await as('carol', 'PUT', '/reactions', { to: 'alice', item, kind: null })).status, 204);
+  assert.equal((await as('alice', 'GET', '/reactions')).body.received.length, 0);
+  // Fin d'amitié : réactions effacées
+  await as('carol', 'PUT', '/reactions', { to: 'alice', item, kind: 'bolt' });
+  await as('alice', 'DELETE', '/friends/carol');
+  assert.equal((await as('alice', 'GET', '/reactions')).body.received.length, 0);
+});
+
+test('compte retiré : ses défis et réactions aussi', async () => {
+  const store = new SocialStore(usersDir);
+  assert.ok(store.challenges().some((c) => c.owner === 'alice'));
+  store.forget('alice');
+  assert.equal(store.challenges().some((c) => c.owner === 'alice'), false);
+  assert.equal(store.reactions().some((r) => r.from === 'alice' || r.to === 'alice'), false);
+});

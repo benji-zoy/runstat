@@ -19,6 +19,8 @@ export interface CardRace {
   level: string | null;
   /** Pourcentage du niveau mondial (record du monde à cette durée) */
   world: number | null;
+  /** Pourcentage ramené à l'âge (au moment de la course) : comparable entre amis d'âges différents ; l'âge reste chez soi */
+  aged?: number | null;
 }
 
 export interface CardEffort {
@@ -134,6 +136,7 @@ export function validateCard(input: unknown): FriendCard {
           date: str(o['date'], 'date', DAY),
           level: strOrNull(o['level'], 'level', LEVEL),
           world: numOrNull(o['world'], 'world', 0, 110),
+          aged: numOrNull(o['aged'], 'aged', 0, 140),
         };
       }),
       efforts: arr(r['efforts'], 'records.efforts', 20).map((x, i) => {

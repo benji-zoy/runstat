@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FriendCard, NO_SHARE, Share } from '../../engine/social/card';
+import type { Challenge, ChallengeInput, Reaction } from '../../engine/social/challenge';
 import { SharedTrace, TraceInfo, shareableTimeline } from '../../engine/social/trace';
 import { AccountService } from './account.service';
 import { CompareService } from './compare.service';
@@ -27,6 +28,12 @@ export interface SocialState {
   incoming: (Person & { at: string })[];
   outgoing: (Person & { at: string })[];
 }
+/** Défi vu du client : participants nommés */
+export type ChallengeView = Omit<Challenge, 'members'> & { ownerName: string; members: Person[] };
+export interface Reactions {
+  given: { to: string; item: string; kind: Reaction }[];
+  received: { from: string; name: string; item: string; kind: Reaction; at: string }[];
+}
 export interface FriendTraces extends Person {
   traces: TraceInfo[];
 }
@@ -35,6 +42,14 @@ export interface FriendWithCard extends Person {
 }
 
 const HASH_KEY = 'runstat-carte';
+const SEEN_KEY = 'runstat-encouragements-vus';
+function readSeen(): string {
+  try {
+    return localStorage.getItem(SEEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Amis entre comptes du même NAS (scripts/sync/social.mjs) : site du NAS par /api/social (compte de la zone), appli publique
@@ -61,6 +76,11 @@ export class FriendsService {
   readonly share = computed(() => this.state()?.share ?? NO_SHARE);
   /** Mes tracés de courses partagés (null : pas encore chargés) */
   readonly traces = signal<TraceInfo[] | null>(null);
+  readonly challenges = signal<ChallengeView[] | null>(null);
+  readonly reactions = signal<Reactions | null>(null);
+  /** Date de la dernière visite du Club : les encouragements plus récents sont « nouveaux » (pastille du sélecteur) */
+  private readonly seenAt = signal(readSeen());
+  readonly unseen = computed(() => (this.reactions()?.received ?? []).filter((r) => r.at > this.seenAt()).length);
 
   /** Ma carte telle que mes amis la verront (sans date : posée à l'envoi) */
   readonly myCard = computed<FriendCard | null>(() => {
@@ -90,6 +110,7 @@ export class FriendsService {
         matrix: share.matrix ? this.sci.matrix() : null,
         predicted: share.records && acts.length ? predictionPoint(acts, types, athlete, this.today) : null,
         today: this.today,
+        birthday: athlete.birthday,
         share,
       },
       '',
@@ -150,6 +171,7 @@ export class FriendsService {
   async refresh(): Promise<void> {
     const s = await this.run(() => this.call<SocialState>('GET', ''));
     if (s) this.state.set(s);
+    void this.loadReactions();
   }
 
   async loadCards(): Promise<void> {
@@ -159,6 +181,53 @@ export class FriendsService {
 
   async friendCard(id: string): Promise<FriendWithCard | null> {
     return this.run(() => this.call<FriendWithCard>('GET', `/friends/${encodeURIComponent(id)}/card`));
+  }
+
+  async loadChallenges(): Promise<void> {
+    const c = await this.run(() => this.call<ChallengeView[]>('GET', '/challenges'));
+    if (c) this.challenges.set(c);
+  }
+
+  private async setChallenges(method: string, path: string, body?: unknown): Promise<boolean> {
+    const c = await this.run(() => this.call<ChallengeView[]>(method, path, body));
+    if (c) this.challenges.set(c);
+    return !!c;
+  }
+  createChallenge = (input: ChallengeInput) => this.setChallenges('POST', '/challenges', input);
+  deleteChallenge = (id: string) => this.setChallenges('DELETE', `/challenges/${encodeURIComponent(id)}`);
+  joinChallenge = (id: string) => this.setChallenges('POST', `/challenges/${encodeURIComponent(id)}/join`);
+  leaveChallenge = (id: string) => this.setChallenges('DELETE', `/challenges/${encodeURIComponent(id)}/join`);
+
+  async loadReactions(): Promise<void> {
+    try {
+      this.reactions.set(await this.call<Reactions>('GET', '/reactions'));
+    } catch {
+      // discret : la pastille n'apparaît pas
+    }
+  }
+
+  /** Encourage un élément d'un ami (`kind` null : retire la réaction) ; mise à jour tout de suite, annulée en cas d'échec */
+  async react(to: string, item: string, kind: Reaction | null): Promise<void> {
+    const before = this.reactions();
+    if (before) {
+      const given = before.given.filter((g) => !(g.to === to && g.item === item));
+      this.reactions.set({ ...before, given: kind ? [...given, { to, item, kind }] : given });
+    }
+    try {
+      await this.call('PUT', '/reactions', { to, item, kind });
+    } catch (e) {
+      this.reactions.set(before);
+      this.error.set((e as Error).message);
+    }
+  }
+
+  /** Les encouragements reçus jusqu'ici sont vus (Club ouvert) */
+  markSeen(): void {
+    const latest = this.reactions()?.received.reduce((m, r) => (r.at > m ? r.at : m), '') || new Date().toISOString();
+    this.seenAt.set(latest);
+    try {
+      localStorage.setItem(SEEN_KEY, latest);
+    } catch {}
   }
 
   async loadTraces(): Promise<void> {

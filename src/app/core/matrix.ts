@@ -62,6 +62,28 @@ export const WORLD_RECORDS = {
   ],
 } as const;
 
+/**
+ * Facteur d'âge : part de la performance d'un coureur de vingt-cinq ans qu'un coureur de cet âge tient au même niveau
+ * (1 = pic ; 0,80 = 20 % moins vite). Approximation lisse (interpolation entre des repères) des facteurs de la WMA pour la
+ * route, pas leur table exacte : elle sert à comparer des amis d'âges différents, pas à homologuer un classement.
+ */
+const AGE_FACTORS = {
+  M: [[14, 0.88], [18, 0.97], [25, 1], [32, 1], [40, 0.965], [50, 0.895], [60, 0.805], [70, 0.7], [80, 0.57], [90, 0.43]],
+  F: [[14, 0.86], [18, 0.96], [25, 1], [32, 1], [40, 0.955], [50, 0.88], [60, 0.79], [70, 0.69], [80, 0.56], [90, 0.42]],
+} as const;
+
+export function ageFactor(sex: 'M' | 'F', age: number): number {
+  const t = AGE_FACTORS[sex];
+  if (age <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (age <= t[i][0]) {
+      const [a0, f0] = t[i - 1], [a1, f1] = t[i];
+      return f0 + ((f1 - f0) * (age - a0)) / (a1 - a0);
+    }
+  }
+  return t[t.length - 1][1];
+}
+
 /** Vitesse (m/s) du niveau record du monde tenue pendant `durationSec` (valable de ~3 min à ~2 h) */
 export function worldSpeed(sex: 'M' | 'F', durationSec: number): number {
   const [a, b] = WORLD_RECORDS[sex];

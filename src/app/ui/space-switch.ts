@@ -1,6 +1,7 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SPACES } from '../app.routes';
+import { FriendsService } from '../core/friends.service';
 import { SpaceService } from '../core/space.service';
 import { IconComponent } from './icon';
 
@@ -18,11 +19,11 @@ import { IconComponent } from './icon';
   },
   template: `
 <button #trigger type="button" class="logo" aria-haspopup="menu" aria-controls="space-menu" [attr.aria-expanded]="menuOpen()"
-  [attr.aria-label]="'RunStat, espace ' + space.space().label + ' : changer d’espace' + (space.clubNew() ? ' (nouveau : Club)' : '')"
+  [attr.aria-label]="'RunStat, espace ' + space.space().label + ' : changer d’espace' + (space.clubNew() ? ' (nouveau : Club)' : friends.unseen() ? ' (nouveaux encouragements dans le Club)' : '')"
   (click)="toggleMenu()">
   <span class="wordmark">RUN<b>STAT</b></span>
   <span class="space-name">{{ space.space().label }}<app-icon name="back" class="caret" /></span>
-  @if (space.clubNew()) {
+  @if (space.clubNew() || (friends.unseen() > 0 && space.current() !== 'club')) {
     <span class="new-dot" aria-hidden="true"></span>
   }
 </button>
@@ -32,7 +33,7 @@ import { IconComponent } from './icon';
       <a role="menuitemradio" [attr.aria-checked]="s.id === space.current()" [routerLink]="'/' + s.home" (click)="menuOpen.set(false)"
         [class.current]="s.id === space.current()">
         <span class="swatch" [attr.data-for]="s.id"></span>
-        <span class="txt"><b>{{ s.label }}@if (s.id === 'club' && space.clubNew()) {<em>Nouveau</em>}</b><small>{{ s.hint }}</small></span>
+        <span class="txt"><b>{{ s.label }}@if (s.id === 'club' && space.clubNew()) {<em>Nouveau</em>} @else if (s.id === 'club' && friends.unseen() > 0) {<em>{{ friends.unseen() }} encouragement{{ friends.unseen() > 1 ? 's' : '' }}</em>}</b><small>{{ s.hint }}</small></span>
         @if (s.id === space.current()) {
           <app-icon name="check" />
         }
@@ -45,6 +46,7 @@ import { IconComponent } from './icon';
 })
 export class SpaceSwitchComponent {
   protected readonly space = inject(SpaceService);
+  protected readonly friends = inject(FriendsService);
   protected readonly spaces = SPACES;
   protected readonly menuOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

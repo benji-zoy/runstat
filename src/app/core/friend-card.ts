@@ -1,7 +1,7 @@
 import { CARD_VERSION, CardBranch, CardDay, CardRecords, CardVolume, CardWeek, FriendCard, Share } from '../../engine/social/card';
 import { confirmedLevel, racePerformances } from './ffa';
 import { PredictionPoint } from './history';
-import { RunnerMatrix, worldSpeed } from './matrix';
+import { RunnerMatrix, ageFactor, worldSpeed } from './matrix';
 import { Activity } from './models';
 import { SessionType, bestEfforts } from './science';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
@@ -17,11 +17,22 @@ export interface CardInput {
   predicted: PredictionPoint | null;
   today: Date;
   share: Share;
+  /** Date de naissance (AAAA-MM-JJ) : sert à ramener les records à l'âge ; seul le résultat sort de l'appareil */
+  birthday?: string | null;
 }
 
 /** Distances des meilleurs efforts montrées aux amis */
 const EFFORT_DISTANCES = [1000, 5000, 10000, 21097, 42195];
 const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Pourcentage du niveau mondial ramené à l'âge du jour de la course (null sans date de naissance plausible) */
+export function agedPct(world: number | null, sex: 'M' | 'F', birthday: string | null | undefined, date: string): number | null {
+  if (world == null || !birthday) return null;
+  const b = parseDay(birthday), d = parseDay(date);
+  if (Number.isNaN(b.getTime())) return null;
+  const age = (d.getTime() - b.getTime()) / (365.25 * 86_400_000);
+  return age < 10 || age > 100 ? null : round1(world / ageFactor(sex, age));
+}
 
 /** Pourcentage du niveau mondial à cette durée (la loi puissance des records vaut de ~3 min à ~2 h 30) */
 export function worldPct(sex: 'M' | 'F', distM: number, sec: number): number | null {
@@ -41,7 +52,7 @@ export function buildFriendCard(input: CardInput, updatedAt: string): FriendCard
   return card;
 }
 
-function records({ acts, types, sex, chip, predicted, today }: CardInput): CardRecords {
+function records({ acts, types, sex, chip, predicted, today, birthday }: CardInput): CardRecords {
   const races = acts.filter((a) => types.get(a.id) === 'race' || a.result);
   const perfs = racePerformances(races, sex, chip);
   const best = new Map<number, (typeof perfs)[number]>();
@@ -52,7 +63,10 @@ function records({ acts, types, sex, chip, predicted, today }: CardInput): CardR
     level: confirmedLevel(perfs, today),
     races: [...best.values()]
       .sort((a, b) => a.distM - b.distM)
-      .map((p) => ({ distM: p.distM, sec: Math.round(p.sec), date: p.activity.date, level: p.grade.level, world: worldPct(sex, p.distM, p.sec) })),
+      .map((p) => {
+        const world = worldPct(sex, p.distM, p.sec);
+        return { distM: p.distM, sec: Math.round(p.sec), date: p.activity.date, level: p.grade.level, world, aged: agedPct(world, sex, birthday, p.activity.date) };
+      }),
     efforts: EFFORT_DISTANCES.filter((d) => efforts.has(d)).map((d) => {
       const e = efforts.get(d)!;
       return { distM: d, sec: Math.round(e.time), date: e.activity.date, world: worldPct(sex, d, e.time) };

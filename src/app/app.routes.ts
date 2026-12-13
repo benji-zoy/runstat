@@ -142,7 +142,7 @@ export const routes: Routes = [
   { path: 'club/amis', title: 'Amis · RunStat', loadComponent: () => import('./pages/friends').then((m) => m.FriendsPage) },
   { path: 'club/amis/:id', title: 'Ami · RunStat', loadComponent: () => import('./pages/friend').then((m) => m.FriendPage) },
   { path: 'club/ajouter', title: 'Ajouter un ami · RunStat', loadComponent: () => import('./pages/club-add').then((m) => m.ClubAddPage) },
-  { path: 'club/defis', title: 'Défis · RunStat', data: { part: 'defis' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
+  { path: 'club/defis', title: 'Défis · RunStat', loadComponent: () => import('./pages/challenges').then((m) => m.ChallengesPage) },
   { path: 'moi', title: 'Moi · RunStat', loadComponent: () => import('./pages/me').then((m) => m.MePage) },
   { path: 'souvenirs', title: 'Souvenirs · RunStat', loadComponent: () => import('./pages/memories').then((m) => m.MemoriesPage) },
   // Appli publique (local-first) : invitation et connexion d'un autre appareil, hors des espaces

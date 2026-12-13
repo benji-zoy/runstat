@@ -9,9 +9,12 @@
 //   PUT    /card  (carte d'ami)     → ma carte, gardée sans les parties décochées ; DELETE /card
 //   PUT    /traces/<id> (tracé de course déclarée, sans FC) ; DELETE /traces/<id> ; GET /traces → mes tracés (index)
 //   GET    /friends/<id>/traces → index des siens ; GET /friends/<id>/traces/<tracé> → un tracé
+//   GET|POST /challenges ; DELETE /challenges/<id> ; POST|DELETE /challenges/<id>/join → défis du compte et de ses amis
+//   GET|PUT /reactions { to, item, kind|null } → encouragements donnés et reçus
 //   GET    /cards                   → cartes de mes amis ; GET /friends/<id>/card → celle d'un ami
 // Un compte qui n'est pas ami ne lit rien : 404 comme pour un compte inconnu.
 import { InvalidCard, MAX_CARD_BYTES, normalizeFriendCode, validateCard, validateShare } from '#engine/social/card.ts';
+import { ITEM, InvalidChallenge, REACTIONS, validateChallenge } from '#engine/social/challenge.ts';
 import { InvalidTrace, MAX_TRACE_BYTES, validateTrace } from '#engine/social/trace.ts';
 import { SocialError, SocialStore } from './social-store.mjs';
 
@@ -52,6 +55,20 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
       incoming: links.filter((l) => l.status === 'pending' && l.from !== user.id).map((l) => person(other(l), { at: new Date(l.at).toISOString() })),
       outgoing: links.filter((l) => l.status === 'pending' && l.from === user.id).map((l) => person(other(l), { at: new Date(l.at).toISOString() })),
     };
+  }
+
+  /** Défis que je vois : les miens et ceux de mes amis, avec le nom du créateur et des participants */
+  function challengesOf(user) {
+    const friends = new Set(store.friendIds(user.id));
+    return store
+      .challenges()
+      .filter((c) => c.owner === user.id || friends.has(c.owner))
+      .map((c) => ({
+        ...c,
+        ownerName: userOf(c.owner)?.name ?? c.owner,
+        members: c.members.filter(userOf).map((id) => person(id)),
+      }))
+      .sort((a, b) => b.end.localeCompare(a.end));
   }
 
   /**
@@ -117,6 +134,44 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
     if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/card$`).exec(sub))) {
       if (!userOf(p[1]) || !store.areFriends(user.id, p[1])) throw new SocialError(404, 'introuvable');
       return { status: 200, body: person(p[1], { card: store.card(p[1]) }) };
+    }
+    if (m === 'GET' && sub === '/challenges') return { status: 200, body: challengesOf(user) };
+    if (m === 'POST' && sub === '/challenges') {
+      let input;
+      try {
+        input = validateChallenge(await readJson());
+      } catch (e) {
+        if (e instanceof InvalidChallenge) throw new SocialError(400, e.message);
+        throw e;
+      }
+      store.addChallenge(user.id, input);
+      return { status: 200, body: challengesOf(user) };
+    }
+    if (m === 'DELETE' && (p = new RegExp(`^/challenges/${ID}$`).exec(sub))) {
+      if (!store.removeChallenge(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: challengesOf(user) };
+    }
+    if ((m === 'POST' || m === 'DELETE') && (p = new RegExp(`^/challenges/${ID}/join$`).exec(sub))) {
+      if (!store.setMember(user.id, p[1], m === 'POST')) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: challengesOf(user) };
+    }
+    if (m === 'GET' && sub === '/reactions') {
+      const all = store.reactions();
+      return {
+        status: 200,
+        body: {
+          given: all.filter((r) => r.from === user.id).map(({ to, item, kind }) => ({ to, item, kind })),
+          received: all.filter((r) => r.to === user.id && userOf(r.from)).map((r) => ({ from: r.from, name: userOf(r.from).name, item: r.item, kind: r.kind, at: r.at })),
+        },
+      };
+    }
+    if (m === 'PUT' && sub === '/reactions') {
+      const b = await readJson();
+      const kind = b?.kind ?? null;
+      if (typeof b?.to !== 'string' || typeof b?.item !== 'string' || !ITEM.test(b.item) || (kind !== null && !REACTIONS.includes(kind))) throw new SocialError(400, 'réaction invalide');
+      if (!userOf(b.to) || !store.areFriends(user.id, b.to)) throw new SocialError(404, 'introuvable');
+      store.react(user.id, b.to, b.item, kind);
+      return { status: 204 };
     }
     if (m === 'GET' && sub === '/traces') return { status: 200, body: store.traces(user.id) };
     if (m === 'PUT' && (p = new RegExp(`^/traces/${ID}$`).exec(sub))) {
