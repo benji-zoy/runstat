@@ -41,7 +41,7 @@ export const SPACES: Space[] = [
 ];
 
 /** Pages propres à l'Entraînement ; les autres (Moi, Souvenirs, Confidentialité…) gardent l'espace courant */
-const TRAINING_PATHS = /^\/(aujourdhui|journal|courses|cycles|comprendre|sortie|comparer)(\/|$|\?|#)/;
+const TRAINING_PATHS = /^\/(aujourdhui|journal|courses|cycles|comprendre|sortie|seance|comparer)(\/|$|\?|#)/;
 
 /** Espace d'une adresse, ou null pour une page commune aux deux */
 export function spaceOfUrl(url: string): SpaceId | null {
@@ -137,6 +137,7 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/topic').then((m) => m.TopicPage),
   },
   { path: 'sortie/:id', title: 'Sortie · RunStat', loadComponent: () => import('./pages/run').then((m) => m.RunPage) },
+  { path: 'seance/:date/:n', title: 'Séance · RunStat', loadComponent: () => import('./pages/session').then((m) => m.SessionPage) },
   { path: 'comparer/:id', title: 'Comparer · RunStat', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
   { path: 'club', title: 'Club · RunStat', data: { part: 'fil' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
   { path: 'club/amis', title: 'Amis · RunStat', loadComponent: () => import('./pages/friends').then((m) => m.FriendsPage) },

@@ -18,6 +18,10 @@ import { IconComponent } from '../ui/icon';
 import { ConditionsCardComponent } from '../ui/conditions-card';
 import { CountUpDirective } from '../ui/count-up';
 import { MorphDirective, MotionService, SignatureDirective } from '../ui/motion';
+import { RingComponent } from '../ui/ring';
+import { planWeek, sessionLink } from '../core/plan-view';
+import { sessionKey } from '../../engine/plan/links';
+import { weekOf } from '../../engine/plan/match';
 
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const runDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -26,7 +30,7 @@ const DAY_MS = 86_400_000;
 /** Aujourd'hui : où j'en suis. Le résumé du jour, la prochaine course, la forme, l'année et les dernières sorties. */
 @Component({
   selector: 'app-today',
-  imports: [RouterLink, BriefComponent, IconComponent, ConditionsCardComponent, CountUpDirective, MorphDirective, SignatureDirective, PlanWizardComponent],
+  imports: [RouterLink, BriefComponent, IconComponent, ConditionsCardComponent, CountUpDirective, MorphDirective, SignatureDirective, PlanWizardComponent, RingComponent],
   template: `
     <header class="page-head lanes">
       <h1>{{ title() }}</h1>
@@ -54,15 +58,22 @@ const DAY_MS = 86_400_000;
           }
         } @else if (ag.today.length) {
           @for (s of ag.today; track $index) {
-            <div class="planned">
+            <a class="planned" [routerLink]="sessionRoute(s)">
               <span class="kind" [attr.data-kind]="s.kind">{{ kindLabel(s) }}</span>
               <b class="p-name">{{ s.name }}</b>
               <span class="muted">{{ sessionLine(s) }}</span>
               @if (s.steps) { <code class="steps">{{ s.steps }}</code> }
-            </div>
+            </a>
           }
         } @else {
           <p class="rest">Repos prévu aujourd'hui.</p>
+        }
+        @if (weekRings(); as wr) {
+          <a class="week-rings" routerLink="/journal" [queryParams]="{ section: 'plan' }" aria-label="Semaine du plan">
+            <app-ring [value]="wr.sessions.value" [max]="wr.sessions.max" [center]="wr.sessions.value + '/' + wr.sessions.max" label="Séances" [size]="56" />
+            <app-ring [value]="wr.km.value" [max]="wr.km.max" color="var(--series-1)" label="km" [sub]="'sur ' + wr.km.max" [size]="56" />
+            <app-ring [value]="wr.quality.value" [max]="wr.quality.max" color="var(--amber)" label="min qualité" [sub]="'sur ' + wr.quality.max" [size]="56" />
+          </a>
         }
         <span class="tomorrow muted small">Demain : {{ ag.tomorrow.length ? names(ag.tomorrow) + (sessionLine(ag.tomorrow[0]) ? ' (' + sessionLine(ag.tomorrow[0]) + ')' : '') : 'repos' }}</span>
       </section>
@@ -226,7 +237,8 @@ const DAY_MS = 86_400_000;
     .session { margin-top: 1rem; gap: 0.55rem; }
     .today-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; color: inherit; text-decoration: none; font-size: 1rem; }
     .today-run app-icon { color: var(--good-text); align-self: center; }
-    .planned { display: grid; gap: 0.2rem; }
+    .planned { display: grid; gap: 0.2rem; color: inherit; text-decoration: none; }
+    .week-rings { display: flex; justify-content: space-around; gap: 0.4rem; padding: 0.4rem 0 0.2rem; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
     .p-name { font-size: 1.15rem; }
     .kind { justify-self: start; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
     .kind[data-kind='quality'], .kind[data-kind='race'] { color: var(--accent-text); }
@@ -348,6 +360,19 @@ export class TodayPage {
     // Rien de prévu nulle part : pas de carte (sauf une sortie faite alors qu'un plan existe)
     if (!planned.length) return null;
     return { done, today: todays, tomorrow: next };
+  });
+  /** Fiche d'une séance prévue (rapprochement du plan) */
+  protected sessionRoute = (s: PlannedSession) => {
+    const m = this.sci.planMatch();
+    return m ? sessionLink(m, sessionKey(s.date, s.name)) : null;
+  };
+  /** Anneaux de la semaine du plan (séances, km, minutes de qualité), si la semaine a des séances */
+  protected readonly weekRings = computed(() => {
+    const m = this.sci.planMatch();
+    if (!m) return null;
+    const start = weekOf(isoDay(this.today));
+    const w = planWeek(m, start, new Map(this.sci.planCalendar().map((p) => [sessionKey(p.date, p.name), p])), this.acts(), this.sci.loadRates().easyPace);
+    return w.rings.sessions.max ? w.rings : null;
   });
   /** Fiche de l'objectif dont le plan est suivi */
   protected readonly planLink = computed(() => {

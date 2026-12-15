@@ -6,7 +6,9 @@ import { GoalEvaluation, evaluateGoal, goalContext, goalResult } from './goals';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, TrainingPlan } from './models';
-import { goalPlanned, loadRates, upcomingPlanned } from './plan';
+import { goalPlanned, loadRates, planCalendar, upcomingPlanned } from './plan';
+import { MatchRun, PlanMatch, SessionState, matchPlan } from '../../engine/plan/match';
+import { isoDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
 import { CycleBilan } from './ai/exports';
 import { ConditionsReport, conditionsCost, personalCoefficients } from './conditions';
@@ -74,6 +76,32 @@ export class ScienceService {
     return upcomingPlanned(d?.goals ?? [], d?.planned, this.loadRates(), this.today, d?.cycles ?? []);
   });
 
+  /** Toutes les séances prévues, passées et à venir (historique COROS, plans, cycles), renfo compris */
+  readonly planCalendar = computed(() => planCalendar(this.store.data(), this.loadRates(), this.today));
+
+  /** Sorties au format du rapprochement (nature classée, zones de FC du FIT) */
+  readonly matchRuns = computed<MatchRun[]>(() => {
+    const types = this.types();
+    return this.store.activities().map((a) => ({
+      id: a.id,
+      date: a.date,
+      startSec: a.start,
+      durationSec: a.durationSec,
+      distanceKm: a.distanceKm,
+      type: types.get(a.id) ?? 'easy',
+      zones5: a.fit?.zones5 ?? null,
+    }));
+  });
+
+  /** Rapprochement séances prévues ↔ sorties faites (src/engine/plan/match.ts) ; null sans plan */
+  readonly planMatch = computed<PlanMatch | null>(() => {
+    const cal = this.planCalendar();
+    if (!cal.length) return null;
+    return matchPlan(cal, this.matchRuns(), this.store.data()?.planLinks?.links ?? [], isoDay(this.today));
+  });
+  /** État de chaque séance, par clé */
+  readonly planStates = computed(() => new Map<string, SessionState>((this.planMatch()?.sessions ?? []).map((m) => [m.key, m.state])));
+
   /** Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer) */
   evaluate(g: Goal, plan?: TrainingPlan | null): GoalEvaluation | null {
     const d = this.store.data();
@@ -115,7 +143,7 @@ export class ScienceService {
 
   /** Suivi d'un cycle : prévu face à fait, charge, EF, VDOT */
   cycleTracking(c: Cycle): CycleTracking {
-    return cycleTracking(c, this.store.data()?.goals ?? [], this.store.activities(), this.types(), this.loadRates(), this.today);
+    return cycleTracking(c, this.store.data()?.goals ?? [], this.store.activities(), this.types(), this.loadRates(), this.today, this.planStates());
   }
 
   cycleState(c: Cycle): CycleState {
