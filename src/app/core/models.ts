@@ -117,6 +117,12 @@ export interface FitAnalysis {
   durability: (number | null)[] | null;
   lapCount: number;
   lapCv: number | null;
+  /**
+   * Blocs de travail détectés (FIT_VERSION 7) : [début m, distance m, durée s, vitesse m/s, FC moyenne | null], 40 au plus.
+   * Tours de la montre si au moins 3 tours et lapCv > 0,12 (tours plus rapides que la médiane + 8 %), sinon vitesse
+   * ajustée à la pente lissée sur 30 s (k-means à 2 centres, ≥ 45 s ou 150 m au-dessus du seuil). Vide : sortie régulière.
+   */
+  blocks?: (number | null)[][];
   avgPower: number | null;
   /** Température moyenne du capteur de la montre (°C) */
   sensorTemp?: number | null;

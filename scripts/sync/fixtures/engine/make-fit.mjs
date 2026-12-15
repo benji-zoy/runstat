@@ -1,6 +1,7 @@
 // Génère sortie.fit : une sortie fictive de 45 min (aucune donnée réelle), pour les tests du moteur
 // (src/engine/*.spec.ts). Boucle autour d'un point imaginaire, côte au milieu, FC qui dérive, cadence, puissance,
-// température, trois tours. Usage : node scripts/sync/fixtures/engine/make-fit.mjs
+// température, trois tours. Génère aussi fractionne.fit : séance de 6 × 400 m (blocs de travail, fit.blocks), un tour
+// par étape. Usage : node scripts/sync/fixtures/engine/make-fit.mjs
 import { writeFileSync } from 'node:fs';
 import { FitBaseType as T, FitEncoder } from 'fit-file-parser/encoder';
 
@@ -68,3 +69,58 @@ enc.writeMessage(
 );
 writeFileSync(out, enc.close());
 console.log(`${out.pathname} : ${Math.round(dist)} m`);
+
+// fractionne.fit : 15 min d'échauffement à 3 m/s, 6 × (400 m à 4,5 m/s, 90 s de récupération à 2,5 m/s), 10 min de
+// retour au calme ; plat, un tour par étape (séance lancée depuis la montre), vitesse un peu bruitée.
+{
+  const out2 = new URL('./fractionne.fit', import.meta.url);
+  const enc2 = new FitEncoder();
+  const start2 = new Date('2026-03-04T18:00:00Z');
+  const ts2 = (s) => FitEncoder.toFitTimestamp(start2) + s;
+  enc2.writeMessage(0, [f(0, 1, T.Enum, 4), f(1, 2, T.Uint16, 255), f(4, 4, T.Uint32, ts2(0))]);
+  enc2.writeMessage(21, [f(253, 4, T.Uint32, ts2(0)), f(0, 1, T.Enum, 0), f(1, 1, T.Enum, 0)], 1);
+  // Étapes : [durée s, vitesse m/s, FC]
+  const steps = [[900, 3, 140]];
+  for (let r = 0; r < 6; r++) steps.push([Math.round(400 / 4.5), 4.5, 172], [90, 2.5, 150]);
+  steps.push([600, 3, 142]);
+  let s2 = 0, d2 = 0;
+  const laps2 = [];
+  for (const [dur, v0, hr0] of steps) {
+    const lap0 = { t: s2, d: d2 };
+    for (let q = 0; q < dur; q++) {
+      s2++;
+      const v = v0 * (1 + 0.03 * Math.sin(s2 / 3.7));
+      d2 += v;
+      const angle = d2 / 1400;
+      enc2.writeMessage(
+        20,
+        [
+          f(253, 4, T.Uint32, ts2(s2)),
+          f(0, 4, T.Sint32, semi(lat0 + (1400 / 111_320) * Math.cos(angle))),
+          f(1, 4, T.Sint32, semi(lon0 + (1400 / (111_320 * Math.cos((lat0 * Math.PI) / 180))) * Math.sin(angle))),
+          f(5, 4, T.Uint32, Math.round(d2 * 100)),
+          f(6, 2, T.Uint16, Math.round(v * 1000)),
+          f(78, 4, T.Uint32, Math.round((200 + 500) * 5)),
+          f(3, 1, T.Uint8, hr0),
+        ],
+        2,
+      );
+    }
+    laps2.push({ t: s2, timer: s2 - lap0.t, d: d2 - lap0.d });
+  }
+  enc2.writeMessage(21, [f(253, 4, T.Uint32, ts2(s2)), f(0, 1, T.Enum, 0), f(1, 1, T.Enum, 4)], 1);
+  for (const l of laps2) {
+    enc2.writeMessage(
+      19,
+      [f(253, 4, T.Uint32, ts2(l.t)), f(7, 4, T.Uint32, l.timer * 1000), f(8, 4, T.Uint32, l.timer * 1000), f(9, 4, T.Uint32, Math.round(l.d * 100))],
+      3,
+    );
+  }
+  enc2.writeMessage(
+    18,
+    [f(253, 4, T.Uint32, ts2(s2)), f(2, 4, T.Uint32, ts2(0)), f(5, 1, T.Enum, 1), f(7, 4, T.Uint32, s2 * 1000), f(8, 4, T.Uint32, s2 * 1000), f(9, 4, T.Uint32, Math.round(d2 * 100))],
+    4,
+  );
+  writeFileSync(out2, enc2.close());
+  console.log(`${out2.pathname} : ${Math.round(d2)} m, ${laps2.length} tours`);
+}

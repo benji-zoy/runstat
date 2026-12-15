@@ -64,6 +64,8 @@ export interface FitDerived {
   durability: (number | null)[] | null;
   lapCount: number;
   lapCv: number | null;
+  /** Blocs de travail (detectBlocks) : [début m, distance m, durée s, vitesse m/s, FC moyenne | null], 40 au plus */
+  blocks: (number | null)[][];
   sensorTemp: number | null;
   avgPower: number | null;
   splits: number[];

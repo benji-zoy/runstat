@@ -3,6 +3,7 @@
 import type { FileData } from '../storage/types.ts';
 
 import sortieFit from '../../../scripts/sync/fixtures/engine/sortie.fit';
+import fractionneFit from '../../../scripts/sync/fixtures/engine/fractionne.fit';
 import records from '../../../scripts/sync/fixtures/engine/raw/records.txt';
 import details0 from '../../../scripts/sync/fixtures/engine/raw/details/part-00.jsonl';
 import details1 from '../../../scripts/sync/fixtures/engine/raw/details/part-01.jsonl';
@@ -46,7 +47,7 @@ import corosSchedule from '../../../scripts/sync/fixtures/coros-schedule/schedul
 
 const json = (v: unknown) => JSON.stringify(v);
 
-export { sortieFit, gpxExport, tcxExport, csvFr, corosDaily, corosHrv, corosRhr, corosSchedule };
+export { sortieFit, fractionneFit, gpxExport, tcxExport, csvFr, corosDaily, corosHrv, corosRhr, corosSchedule };
 
 /** Instance COROS + Google Health : 6 sorties (une avec FIT, une sans détail), classements, météo, objectifs */
 export const corosRaw = (): Record<string, FileData> => ({

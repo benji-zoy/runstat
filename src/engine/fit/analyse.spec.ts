@@ -1,7 +1,7 @@
 // Analyse FIT et tracés dans l'environnement de test du navigateur (bundle esbuild : fit-file-parser avec le
 // polyfill `buffer`, gunzip par DecompressionStream). Les résultats doivent être ceux du pipeline Node.
-import { expected, gpxExport, sortieFit, tcxExport } from '../testing/fixtures.ts';
-import { analyse, bestDistance, bestTime, encodePolyline, firstPoint, minetti } from './analyse.ts';
+import { expected, fractionneFit, gpxExport, sortieFit, tcxExport } from '../testing/fixtures.ts';
+import { analyse, bestDistance, bestTime, detectBlocks, encodePolyline, firstPoint, MAX_BLOCKS, minetti, twoMeans } from './analyse.ts';
 import { gunzip, isFitFile, parseFit } from './parse-fit.ts';
 import { parseGpx, parseStreams, parseTcx, parseTrack } from './track.ts';
 
@@ -40,6 +40,97 @@ describe('analyse FIT', () => {
   it('refuse un fichier qui n’est pas un FIT', async () => {
     expect(isFitFile(new TextEncoder().encode('pas un fichier FIT, vraiment pas'))).toBe(false);
     await expect(parseFit(new Uint8Array(20))).rejects.toBeTruthy();
+  });
+});
+
+describe('blocs de travail', () => {
+  it('séance de 6 × 400 m découpée par la montre : un bloc par répétition', async () => {
+    const data = await parseFit(fractionneFit);
+    expect(data.laps?.length).toBe(14);
+    const r = analyse(data, athlete)!;
+    expect(r.v).toBe(7);
+    expect(r.lapCv).toBeGreaterThan(0.12);
+    expect(r.blocks.length).toBe(6);
+    for (const [start, d, t, v, hr] of r.blocks) {
+      expect(d).toBeCloseTo(400, -1);
+      expect(t).toBe(89);
+      expect(v).toBeCloseTo(4.5, 1);
+      expect(hr).toBe(172);
+      expect(start).toBeGreaterThan(2600);
+    }
+    // Début des blocs croissant, une répétition toutes les ~625 m
+    const starts = r.blocks.map((b) => b[0]!);
+    expect(starts[1] - starts[0]).toBeCloseTo(625, -1);
+  });
+
+  it('même séance sans tours (tracé) : retrouvée par la vitesse ajustée à la pente', async () => {
+    const data = await parseFit(fractionneFit);
+    const r = analyse({ ...data, laps: [] }, athlete)!;
+    expect(r.lapCount).toBe(0);
+    expect(r.blocks.length).toBe(6);
+    for (const [, d, t, v, hr] of r.blocks) {
+      expect(Math.abs(d! - 400)).toBeLessThan(20);
+      expect(Math.abs(t! - 89)).toBeLessThan(5);
+      expect(v).toBeCloseTo(4.5, 1);
+      expect(hr).toBe(172);
+    }
+  });
+
+  it('sortie régulière : aucun bloc, avec ou sans tours', async () => {
+    const data = await parseFit(sortieFit);
+    expect(analyse(data, athlete)!.blocks).toEqual([]);
+    expect(analyse({ ...data, laps: [] }, athlete)!.blocks).toEqual([]);
+  });
+
+  // Sortie synthétique, une mesure par seconde, plat : vitesse donnée seconde par seconde
+  const run = (speedAt: (s: number) => number, duration: number, laps: { distance: number; timer: number }[] = []) => {
+    const time = Array.from({ length: duration + 1 }, (_, i) => i);
+    const dist = [0];
+    for (let s = 1; s <= duration; s++) dist.push(dist[s - 1] + speedAt(s));
+    return detectBlocks(time, dist, dist, time.map(() => 150), laps);
+  };
+  // Bruit déterministe de ±4 %
+  const noise = (s: number) => 1 + 0.04 * Math.sin(s * 1.3) * Math.cos(s / 7);
+
+  it('régulière et bruitée : aucun bloc', () => {
+    expect(run((s) => 3 * noise(s), 3600)).toEqual([]);
+  });
+
+  it('trous de moins de 15 s recollés, poussées trop courtes ignorées', () => {
+    // 3 min vite coupées par 8 s plus lentes, puis une poussée de 30 s (< 45 s et < 150 m)
+    const fast = (s: number) => (s >= 600 && s < 780 && !(s >= 690 && s < 698)) || (s >= 1500 && s < 1530);
+    const blocks = run((s) => (fast(s) ? 4.5 : 3) * noise(s), 2400);
+    expect(blocks.length).toBe(1);
+    expect(blocks[0][2]).toBeGreaterThan(170);
+    expect(blocks[0][2]).toBeLessThan(190);
+  });
+
+  it('au plus 40 blocs', () => {
+    // 60 × (1 min vite / 1 min lent)
+    expect(run((s) => (Math.floor(s / 60) % 2 ? 4.5 : 2.8), 7200).length).toBe(MAX_BLOCKS);
+  });
+
+  it('tours d’une séance à récupération arrêtée : les répétitions ne sont pas la médiane', () => {
+    // Échauffement et retour au calme à 3 m/s, 5 × 1 500 m à 4 m/s ; récupérations sur place (tours de moins de 200 m)
+    const laps = [{ distance: 2700, timer: 900 }];
+    for (let r = 0; r < 5; r++) laps.push({ distance: 1500, timer: 375 }, { distance: 20, timer: 90 });
+    laps.push({ distance: 1800, timer: 600 });
+    const total = laps.reduce((s, l) => s + l.timer, 0);
+    // Vitesse seconde par seconde reconstruite depuis les tours
+    const speedAt = (s: number) => {
+      let t = 0;
+      for (const l of laps) if (s <= (t += l.timer)) return l.distance / l.timer;
+      return 3;
+    };
+    const blocks = run(speedAt, total, laps);
+    expect(blocks.length).toBe(5);
+    expect(blocks.every((b) => b[1] === 1500 && b[2] === 375 && b[3] === 4)).toBe(true);
+  });
+
+  it('k-means à deux centres', () => {
+    const [lo, hi] = twoMeans([[1, 1], [1.2, 1], [0.8, 1], [5, 1], [5.2, 1]]);
+    expect(lo).toBeCloseTo(1);
+    expect(hi).toBeCloseTo(5.1);
   });
 });
 
