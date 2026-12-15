@@ -20,7 +20,7 @@ import { PlanKind, PlanSession, TrainingPlan } from '../../../engine/plan/plan';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace, signedPct } from './md';
 import {
   AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, healthSection, keySessions, levelSection, runRow, similarRuns,
-  thresholds, trainingSection, typeLabel, weeks,
+  followSection, thresholds, trainingSection, typeLabel, weeks,
 } from './context';
 
 export type AiExportKind = 'run' | 'goal' | 'plan' | 'adjust' | 'debrief' | 'profile';
@@ -582,6 +582,7 @@ export function planExport(e: GoalEvaluation, input: AiInput, opts: AiOptions, r
   levelSection(doc, input, opts, input.today, true);
   trainingSection(doc, input, { ...opts, detail: 'full' }, input.today);
   doc.p(habitsLine(input, input.today));
+  followSection(doc, input.follow);
   keySessions(doc, input, input.today, opts.detail === 'full' ? 12 : 6);
   const year = weeks(input.acts, input.types, input.today, 52);
   const peak = year.reduce((m, w) => (w.km > m.km ? w : m), year[0]);
@@ -678,7 +679,10 @@ export function planAdjustExport(name: string, plan: TrainingPlan, input: AiInpu
   doc.h(3, 'Jour par jour');
   doc.table(['Jour', 'Prévu', 'Fait'], rows);
   if (!rows.length) doc.p('Aucune séance prévue ni sortie sur ces quatre semaines.');
-  doc.p('Le rapprochement est fait par jour seulement : une séance faite un autre jour apparaît comme manquée puis comme sortie en plus.');
+  doc.p(input.follow
+    ? 'Ce tableau compare les jours ; le suivi ci-dessous associe chaque séance à la sortie qui la réalise, même faite un autre jour de la semaine.'
+    : 'Le rapprochement est fait par jour seulement : une séance faite un autre jour apparaît comme manquée puis comme sortie en plus.');
+  followSection(doc, input.follow);
 
   athleteSection(doc, input, opts);
   healthSection(doc, input, opts, input.today);
@@ -880,6 +884,8 @@ export function profileExport(input: AiInput, opts: AiOptions, matrix: RunnerMat
       ['Tendance sur les sorties de plus de 1 h 30', dur.trend !== null ? `${dur.trend > 0 ? '+' : '−'}${n(Math.abs(dur.trend), 1)} point par mois (${dur.trend > 0 ? 'se dégrade' : 's\'améliore'})` : null],
     ]);
   }
+
+  followSection(doc, input.follow);
 
   // Habitudes et volume par année
   doc.h(2, 'Habitudes');

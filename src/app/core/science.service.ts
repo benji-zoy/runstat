@@ -2,7 +2,7 @@ import { Injectable, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { SessionType, bestEfforts, classifyAll, criticalSpeed, personalExponentFromRaces, references } from './science';
-import { GoalEvaluation, evaluateGoal, goalContext, goalResult } from './goals';
+import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow } from './goals';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, TrainingPlan } from './models';
@@ -110,7 +110,7 @@ export class ScienceService {
     const goals = d.goals ?? [];
     const goal = plan === undefined ? g : { ...g, plan: plan ?? undefined };
     const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
-    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned), this.today, acts);
+    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today)), this.today, acts);
   }
 
   /** Objectifs évalués : à venir (du plus proche au plus lointain), puis passés (du plus récent) */

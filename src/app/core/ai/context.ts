@@ -11,7 +11,8 @@ import {
 import { freshnessState, pmc } from '../insights';
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from '../health';
 import { addDays, isoDay, parseDay, startOfWeek } from '../stats';
-import { MdDoc, clock, dayLabel, hm, n, pace } from './md';
+import { MdDoc, clock, dayLabel, hm, inline, n, pace } from './md';
+import type { PlanMatch } from '../../../engine/plan/match';
 
 const DAY_MS = 86_400_000;
 const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY_MS);
@@ -25,6 +26,75 @@ export interface AiInput {
   fitness: Fitness | null;
   caps: Capabilities;
   today: Date;
+  /** Plan suivi (rapprochement des séances prévues et faites) ; absent sans plan */
+  follow?: PlanFollowDoc | null;
+}
+
+type RatioDoc = { done: number; due: number; pct: number | null };
+
+/** Ce que les exports disent du plan suivi : assiduité, séances manquées ou sautées, complétion. Jamais de nom de sortie. */
+export interface PlanFollowDoc {
+  /** Nom du plan ou de la course préparée (facultatif) */
+  name: string | null;
+  last4: RatioDoc;
+  keyLast4: RatioDoc;
+  streak: number;
+  /** Séances prévues des 4 dernières semaines qui n'ont pas de sortie : manquée, sautée (avec motif), à rattraper */
+  missed: { date: string; name: string; kind: string; state: 'missed' | 'skipped' | 'late'; reason?: string }[];
+  /** Séances faites ou adaptées des 4 dernières semaines */
+  completion: { n: number; adapted: number; volume: number | null; intensity: number | null; global: number | null };
+}
+
+const mean = (xs: (number | null)[]): number | null => {
+  const v = xs.filter((x): x is number => x !== null);
+  return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null;
+};
+
+/** Résume le rapprochement des 4 dernières semaines ; null sans plan suivi */
+export function followOf(match: PlanMatch | null, today: Date, name: string | null = null): PlanFollowDoc | null {
+  if (!match?.sessions.length) return null;
+  const from = isoDay(addDays(today, -27));
+  const to = isoDay(today);
+  const recent = match.sessions.filter((m) => m.date >= from && m.date <= to && m.kind !== 'strength' && m.kind !== 'other');
+  const made = recent.filter((m) => m.state === 'done' || m.state === 'adapted');
+  const c = (m: (typeof made)[number]) => m.completion;
+  return {
+    name,
+    last4: match.adherence.last4,
+    keyLast4: match.adherence.keyLast4,
+    streak: match.adherence.streak,
+    missed: recent
+      .filter((m) => m.state === 'missed' || m.state === 'skipped' || m.state === 'late')
+      .map((m) => ({ date: m.date, name: m.name, kind: m.kind, state: m.state as 'missed' | 'skipped' | 'late', ...(m.reason ? { reason: m.reason } : {}) })),
+    completion: {
+      n: made.length,
+      adapted: made.filter((m) => m.state === 'adapted').length,
+      volume: mean(made.map((m) => c(m)?.volume ?? null)),
+      intensity: mean(made.map((m) => c(m)?.intensity ?? null)),
+      global: mean(made.map((m) => c(m)?.global ?? null)),
+    },
+  };
+}
+
+const KIND_NAME: Record<string, string> = { easy: 'facile', quality: 'qualité', long: 'sortie longue', race: 'course' };
+const STATE_NAME = { missed: 'manquée', skipped: 'sautée volontairement', late: 'à rattraper' } as const;
+
+/** Plan suivi : assiduité sur 4 semaines, séances manquées ou sautées et complétion (rien si pas de plan suivi) */
+export function followSection(doc: MdDoc, f: PlanFollowDoc | null | undefined): void {
+  if (!f) return;
+  const ratio = (r: RatioDoc) => (r.due ? `${r.done} sur ${r.due}${r.pct !== null ? ` (${r.pct} %)` : ''}` : null);
+  doc.h(2, 'Suivi du plan, 4 dernières semaines').use('suivi');
+  doc.facts([
+    ['Plan suivi', f.name ? inline(f.name) : 'plan importé ou calendrier de la montre'],
+    ['Assiduité', ratio(f.last4)],
+    ['Séances clés faites', ratio(f.keyLast4)],
+    ['Semaines complètes d\'affilée', f.streak ? String(f.streak) : null],
+    ['Séances faites, complétion moyenne', f.completion.n ? `${f.completion.n} séance${f.completion.n > 1 ? 's' : ''}${f.completion.adapted ? ` dont ${f.completion.adapted} adaptée${f.completion.adapted > 1 ? 's' : ''}` : ''} : volume ${f.completion.volume ?? '–'}/100, intensité ${f.completion.intensity ?? '–'}/100, note globale ${f.completion.global ?? '–'}/100` : null],
+  ]);
+  if (f.missed.length) {
+    doc.h(3, 'Séances prévues sans sortie');
+    doc.table(['Date', 'Séance', 'Nature', 'État', 'Motif'], f.missed.map((m) => [m.date, inline(m.name), KIND_NAME[m.kind] ?? m.kind, STATE_NAME[m.state], m.reason ? inline(m.reason) : null]));
+  }
 }
 
 export type AiDetail = 'summary' | 'full';

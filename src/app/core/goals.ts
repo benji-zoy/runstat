@@ -103,6 +103,29 @@ export interface GoalContext {
   terrain: Terrain;
   /** Séances prévues d'ici la course (objectif à venir, calendrier de moins de 14 jours), sinon null */
   calendar: GoalCalendar | null;
+  /** Assiduité du plan suivi (`planFollow`) ; null ou absente sans plan suivi depuis 3 semaines */
+  follow?: PlanFollow | null;
+}
+
+/** Plan suivi : assiduité des séances clés des 4 dernières semaines, qui tempère ce que le calendrier promet */
+export interface PlanFollow {
+  /** Séances clés faites / échues sur 4 semaines */
+  done: number;
+  due: number;
+  /** Multiplicateur des volumes projetés, borné à [0,6 ; 1] */
+  factor: number;
+}
+
+/** Recul minimal (jours) avant de juger l'assiduité : 3 semaines */
+export const FOLLOW_MIN_DAYS = 21;
+
+/** Assiduité du plan suivi depuis au moins 3 semaines (première séance prévue), sinon null */
+export function planFollow(match: { sessions: { date: string }[]; adherence: { keyLast4: { done: number; due: number; pct: number | null } } } | null, today: Date): PlanFollow | null {
+  if (!match?.sessions.length) return null;
+  const first = match.sessions.reduce((m, x) => (x.date < m ? x.date : m), match.sessions[0].date);
+  const k = match.adherence.keyLast4;
+  if (!k.due || k.pct === null || daysBetween(parseDay(first), today) < FOLLOW_MIN_DAYS) return null;
+  return { done: k.done, due: k.due, factor: Math.max(0.6, Math.min(1, k.pct / 100)) };
 }
 
 export interface GoalCalendar {
@@ -143,6 +166,7 @@ export function goalContext(
   coros: Record<string, string | null>,
   health: Health | null,
   planned: PlannedCalendar | null = null,
+  follow: PlanFollow | null = null,
 ): GoalContext {
   const race = parseDay(goal.date);
   const past = race <= today;
@@ -160,6 +184,7 @@ export function goalContext(
     health,
     terrain: personalTerrain(acts, ref, athlete, goal.kind === 'trail'),
     calendar: goalCalendar(goal, planned, acts, ref, past),
+    follow: past ? null : follow,
   };
 }
 
@@ -795,6 +820,9 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const planUntil = (end: Date) => (cal?.sessions ?? []).filter((x) => parseDay(x.date) <= end);
   const usePlan = ctx.ref < deadline && calendarCovers(cal, deadline);
   const beforeTaper = usePlan ? planUntil(deadline) : [];
+  // Plan suivi depuis 3 semaines : ce que le calendrier promet est multiplié par l'assiduité des séances clés (4 sem.)
+  const fol = usePlan ? ctx.follow ?? null : null;
+  const f = fol?.factor ?? 1;
   // Les 6 semaines qui précèdent l'affûtage : sorties déjà faites dans cette fenêtre et séances prévues d'ici là
   const prepActs = ctx.acts.filter((a) => parseDay(a.date) > addDays(deadline, -42) && age(a) >= 0);
   const prepPlan = beforeTaper.filter((x) => parseDay(x.date) > addDays(deadline, -42));
@@ -806,7 +834,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   // Volume des 6 semaines qui précèdent l'affûtage : sorties faites dans cette fenêtre + séances prévues
   const plannedWeekly = usePlan
     ? (ctx.acts.filter((a) => parseDay(a.date) > addDays(deadline, -42)).reduce((s, a) => s + a.distanceKm, 0)
-      + beforeTaper.filter((x) => parseDay(x.date) > addDays(deadline, -42)).reduce((s, x) => s + (x.distanceKm ?? 0), 0)) / 6
+      + f * beforeTaper.filter((x) => parseDay(x.date) > addDays(deadline, -42)).reduce((s, x) => s + (x.distanceKm ?? 0), 0)) / 6
     : null;
   items.push({
     label: 'Volume',
@@ -828,7 +856,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
     const longest = window(112).reduce((m, a) => Math.max(m, a.durationSec), 0);
     const target = Math.min(6.5 * 3600, Math.sqrt(factor) * Math.min(6 * 3600, 0.45 * baseSec));
     const longPlan = beforeTaper.reduce<PlannedSession | null>((m, x) => ((x.durationSec ?? 0) > (m?.durationSec ?? 0) ? x : m), null);
-    const longPlanned = Math.max(longest, longPlan?.durationSec ?? 0);
+    const longPlanned = Math.max(longest, f * (longPlan?.durationSec ?? 0));
     items.push({
       label: 'Sortie la plus longue',
       value: hm(longest),
@@ -878,7 +906,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       const target = Math.round(Math.min(90, (0.3 * goal.targetSec) / 60) * Math.sqrt(factor));
       // Plan importé : étapes prévues à l'allure moyenne du chrono visé (allure réelle sur sentier, pas ramenée au plat)
       const planBlock = usePlan
-        ? Math.max(trailPaceBlock(goal, prepActs, ctx.terrain.cost).minutes, Math.round(plannedPaceWork(prepPlan, goal.targetSec / goal.distanceKm).blockSec / 60))
+        ? Math.max(trailPaceBlock(goal, prepActs, ctx.terrain.cost).minutes, Math.round(f * plannedPaceWork(prepPlan, goal.targetSec / goal.distanceKm).blockSec / 60))
         : null;
       items.push({
         label: 'Bloc à l\'allure cible (trail, 6 sem.)',
@@ -910,7 +938,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
     const longest = window(56).reduce((m, a) => Math.max(m, a.distanceKm), 0);
     const target = Math.round(Math.min(35, goal.distanceKm, Math.sqrt(factor) * Math.min(32, 0.9 * goal.distanceKm)));
     const longPlan = beforeTaper.reduce<PlannedSession | null>((m, x) => ((x.distanceKm ?? 0) > (m?.distanceKm ?? 0) ? x : m), null);
-    const longPlanned = Math.max(longest, longPlan?.distanceKm ?? 0);
+    const longPlanned = Math.max(longest, f * (longPlan?.distanceKm ?? 0));
     items.push({
       label: 'Sortie la plus longue',
       value: `${fr(longest, 1)} km`,
@@ -929,7 +957,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       const km = window(42).reduce((s, a) => s + (a.splits ?? []).filter((x) => x <= pace * 1.02).length, 0);
       const target = Math.round(Math.min(35, factor * Math.min(25, goal.distanceKm)));
       const planKm = usePlan
-        ? prepActs.reduce((s, a) => s + (a.splits ?? []).filter((x) => x <= pace * 1.02).length, 0) + plannedPaceWork(prepPlan, pace).km
+        ? prepActs.reduce((s, a) => s + (a.splits ?? []).filter((x) => x <= pace * 1.02).length, 0) + Math.round(f * plannedPaceWork(prepPlan, pace).km)
         : null;
       items.push({
         label: 'Km à l\'allure cible (6 sem.)',
@@ -1024,6 +1052,9 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       advice: sleepScore < 0.95 ? 'Le sommeil des derniers jours est court : priorité aux nuits de 7 h et plus d\'ici la course.' : null,
     });
   }
+  const followNote = fol
+    ? ` Plan suivi : ce que le calendrier ajoute est multiplié par ${fr(f, 2)} (${fol.done} séance${fol.done > 1 ? 's clés faites' : ' clé faite'} sur ${fol.due} ces 4 dernières semaines, borné à 0,6 – 1).`
+    : '';
   const amb = factor === 1 ? '' : `, puis × ${fr(factor, 2)} (exigence de l'objectif)`;
   const explain = (label: string): string => {
     if (label === 'Volume') return `Kilomètres par semaine sur les 6 dernières semaines. Cible : ${goal.kind === 'trail' ? '0,75 × la distance de la course, 100 km au plus' : '1,7 × la distance de la course, entre 25 et 80 km'}${amb}.`;
@@ -1040,7 +1071,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
     if (label === 'Récupération') return 'VFC et FC de repos face à ta base, et sommeil moyen des derniers jours. Cible : base, 7 h.';
     return '';
   };
-  return items.map((i) => ({ ...i, explain: explain(i.label) }));
+  return items.map((i) => ({ ...i, explain: explain(i.label) + (i.planned && i.label !== 'D+ hebdomadaire' && i.label !== 'Sorties de nuit' ? followNote : '') }));
 }
 
 // ---------------------------------------------------------------------------

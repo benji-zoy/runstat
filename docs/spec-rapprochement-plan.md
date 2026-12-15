@@ -1,6 +1,6 @@
 # Rapprochement séances prévues ↔ sorties faites
 
-Spec, décembre 2026. Rien n'est codé. Maquettes : vue Semaine (Journal › Plan), fiche d'une séance faite, fiche d'une séance
+Spec, décembre 2026. Les lots 1 à 5 et 7 sont codés (écarts connus : voir § 16) ; le lot 6 est dans la PR de la structure. Maquettes : vue Semaine (Journal › Plan), fiche d'une séance faite, fiche d'une séance
 à venir, fenêtre « Quelle sortie correspond ? ».
 
 ## 1. But
@@ -302,3 +302,15 @@ mais pas dans l'assiduité (question ouverte § 14).
 - Seuil de « faite » à 80 % de note globale : trop sévère pour un footing raccourci de 10 min ?
 - Poser la question d'un doute dans une notification (PWA) ou seulement à l'ouverture ?
 - `queryScheduledWorkoutDetails` : à ajouter à `READ_TOOLS` ?
+
+## 16. Écarts connus avec ce qui est codé
+
+- **Footing raccourci** (§ 15, seuil de 80) : il reste lié à sa séance avec l'état « adaptée » (note < 80), il n'est pas déclaré manqué.
+  Le seuil n'a pas été changé.
+- **Réglages de `fit.blocks`** (seuils, regroupements) : ils ont évolué au lot 5 ; la description à jour est dans la PR #49, pas au § 3.3.
+- **Étapes COROS** (§ 3.2, lot 4) : non lues. `queryScheduledWorkoutDetails` ne sert que les séances **isolées** (date + `idInPlan`),
+  pas celles d'un plan COROS (`queryTrainingPlanDetails`, hors liste blanche), et la forme exacte de sa réponse n'a pas pu être vérifiée
+  sur un exemple réel. Une séance COROS sans étapes n'a donc pas de blocs prévus.
+- **Indice de préparation** (§ 9.3) : l'assiduité multiplie ce que le calendrier ajoute (volume, sortie longue, bloc et km à l'allure),
+  pas le D+ ni les sorties de nuit ; le recul de 3 semaines est compté depuis la première séance prévue.
+- **Cycles** (§ 9.3) : `cycleTracking` utilise les états du rapprochement ; seule une séance inconnue de celui-ci retombe sur « une sortie le même jour ».

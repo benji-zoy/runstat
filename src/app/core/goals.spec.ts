@@ -2,7 +2,7 @@ import { Activity, Athlete, Goal } from './models';
 import {
   chance, consensus, csTime, daySd, freshnessPct, goalContext, normalCdf, raceCategory, trailModels, TRAIL_EXPONENT, trailExponent, trailTime,
   evaluateGoal, ultraModel, targetVerdict, readinessVerdict, oddsWords, projectedTsb, goalCalendar,
-  trailPaceBlock, plannedPaceWork,
+  trailPaceBlock, plannedPaceWork, planFollow, PlanFollow,
 } from './goals';
 import { PlannedCalendar, PlannedSession } from './models';
 import { classifyAll, kmEffortOf } from './science';
@@ -246,6 +246,29 @@ describe('calendrier des séances prévues', () => {
     expect(withPlan.calendar!.sessions.length).toBeGreaterThan(20);
     // Hors fenêtre de fraîcheur (> 21 jours) : seul l'ajustement « Préparation » dépend du calendrier
     expect(withPlan.adjustments.find((a) => a.label === 'Fraîcheur')).toBeUndefined();
+  });
+
+  it('tempère la projection par l’assiduité du plan suivi', () => {
+    const ctxOf = (follow: PlanFollow | null) => goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, cal, follow);
+    const item = (e: ReturnType<typeof evaluateGoal>) => e!.readiness.find((r) => r.label === 'Sortie la plus longue')!;
+    const full = evaluateGoal(goal, ctxOf(null), today, acts)!;
+    const half = evaluateGoal(goal, ctxOf({ done: 1, due: 4, factor: 0.6 }), today, acts)!;
+    expect(item(half).projected).toBeLessThanOrEqual(item(full).projected);
+    expect(item(half).explain).toMatch(/Plan suivi : .* multiplié par 0,6 \(1 séance clé faite sur 4/);
+    expect(item(full).explain).not.toMatch(/Plan suivi/);
+    expect(half.readinessProjected).toBeLessThan(full.readinessProjected);
+  });
+
+  it('planFollow : 3 semaines de recul, assiduité bornée à [0,6 ; 1]', () => {
+    const match = (first: string, done: number, due: number) =>
+      ({ sessions: [{ date: first }], adherence: { keyLast4: { done, due, pct: due ? Math.round((done / due) * 100) : null } } });
+    const day = (n: number) => iso(new Date(today.getTime() - n * 86_400_000));
+    expect(planFollow(null, today)).toBeNull();
+    expect(planFollow(match(day(10), 3, 3), today)).toBeNull();
+    expect(planFollow(match(day(30), 0, 0), today)).toBeNull();
+    expect(planFollow(match(day(30), 3, 4), today)).toEqual({ done: 3, due: 4, factor: 0.75 });
+    expect(planFollow(match(day(30), 1, 5), today)!.factor).toBe(0.6);
+    expect(planFollow(match(day(30), 4, 4), today)!.factor).toBe(1);
   });
 
   it('ne suppose pas l’allure ni le dénivelé que le calendrier ne dit pas', () => {

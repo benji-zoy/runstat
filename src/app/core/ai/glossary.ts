@@ -29,6 +29,7 @@ export const GLOSSARY = {
   matrix: { term: 'Runner Matrix', text: 'six branches (endurance, montée, descente, vitesse, résilience, physiologie) notées de 0 à 100 par rang face au propre historique du coureur (100 = sa meilleure période), pas face aux autres. Valeur de performance = meilleure sur 120 jours ; d\'état = médiane. « % mondial » = part de la vitesse des records du monde sur la même durée.' },
   vfc: { term: 'VFC', text: 'variabilité de la fréquence cardiaque nocturne (RMSSD, ms), comparée à la base personnelle des 30 jours précédents : nettement sous la base = fatigue, stress ou maladie possibles.' },
   fcRepos: { term: 'FC de repos', text: 'fréquence cardiaque au repos (bpm) ; plusieurs bpm au-dessus de la base personnelle = récupération incomplète possible.' },
+  suivi: { term: 'Suivi du plan', text: 'RunStat associe chaque séance prévue (plan importé ou calendrier de la montre) à la sortie qui la réalise, même faite un autre jour de la semaine. Assiduité = séances faites ou adaptées / séances prévues et échues (hors renfo) ; « séances clés » = qualité, sortie longue, course. Une séance sautée volontairement compte comme manquée mais est listée à part. Complétion = volume fait face au prévu, intensité (allures, zones) et structure, notés sur 100 ; sous 80, la séance est dite « adaptée ».' },
   allures: { term: 'Allures d\'entraînement', text: 'déduites du VDOT actuel (Daniels) : E endurance, M marathon, T seuil (≈ 1 h de course), I intervalles (≈ VO₂max, 3-5 min), R répétitions (vitesse).' },
 } as const;
 
