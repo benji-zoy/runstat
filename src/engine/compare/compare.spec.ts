@@ -122,6 +122,17 @@ describe('alignement', () => {
     expect(gap[gap.length - 1].gap).toBeLessThan(-140);
   });
 
+  it('portion commune : la suite de l’autre sortie, hors du parcours, ne compte pas', () => {
+    const ref = timeline(straight, 6000, uniform(0.3));
+    // 3 km sur le parcours, puis 5 km qui s'en écartent à angle droit
+    const other = timeline((d) => (d <= 3000 ? straight(d + 2000) : [straight(5000)[0], straight(5000)[1] + (d - 3000)]), 8000, uniform(0.3));
+    const wide = align(ref, other, { refFrom: 2000, refTo: 5000, otherFrom: 0 });
+    const al = align(ref, other, { refFrom: 2000, refTo: 5000, otherFrom: 0, otherTo: 3000 });
+    expect(wide.meanDistance).toBeGreaterThan(150); // était écarté
+    expect(al.meanDistance).toBeLessThan(30);
+    expect(ref[al.i1][0]).toBeGreaterThan(4900);
+  });
+
   it('fantôme : positions au même instant', () => {
     const ref = timeline(straight, 3000, uniform(0.3));
     const other = timeline(straight, 3000, uniform(0.33));

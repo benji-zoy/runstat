@@ -86,7 +86,6 @@ interface Comparison {
   rows: SegmentRow[];
   top: { gains: number[]; losses: number[] };
   portion: boolean;
-  skipped: string[];
 }
 
 /**
@@ -153,6 +152,7 @@ interface Comparison {
                     <span class="tags">
                       @if (c.race) { <span class="tag">Course</span> }
                       @if (c.match?.kind === 'portion') { <span class="tag">{{ portionLabel(c.match!) }}</span> }
+                      @if (elsewhere(c)) { <span class="tag" title="Sa portion commune ne recoupe pas celle des passages déjà cochés : il serait mis à part">ailleurs que ta sélection</span> }
                       @if (c.temp != null) { <span class="tag">{{ num(c.temp) }} °C</span> }
                       @if (c.standardSec) { <span class="tag" title="Temps ramené à des conditions standard (plat, 12 °C, sans vent)">standard {{ clock(c.standardSec) }}</span> }
                     </span>
@@ -276,12 +276,12 @@ interface Comparison {
                 </tbody>
               </table>
             </div>
-            @if (cmp.skipped.length) {
-              <p class="muted small">Non comparé : {{ cmp.skipped.join(', ') }} (tracé trop éloigné de celui-ci).</p>
-            }
+            @if (notCompared()) { <p class="muted small">{{ notCompared() }}</p> }
           </section>
         } @else if (selected().length && loading()) {
           <p class="muted">Chargement des tracés…</p>
+        } @else if (notCompared()) {
+          <p class="muted">{{ notCompared() }}</p>
         }
       }
     } @else {
@@ -489,22 +489,43 @@ export class ComparePage {
       (c) => (!this.racesOnly() || c.race || c.imported || sel.has(c.id)) && (source === 'all' || (source === 'friends') === !!c.friend || sel.has(c.id)),
     );
   });
+  /** Bout du parcours (m, le long du tracé) commun aux passages cochés, d'après leurs portions communes */
+  private readonly selectedSpan = computed<[number, number] | null>(() => {
+    const byId = new Map(this.candidates().map((c) => [c.id, c]));
+    let span: [number, number] | null = null;
+    for (const id of this.selected()) {
+      const p = byId.get(id)?.match?.portion;
+      const r: [number, number] = p ? [p.refFrom, p.refTo] : [0, Infinity];
+      const next: [number, number] = span ? [Math.max(span[0], r[0]), Math.min(span[1], r[1])] : r;
+      if (next[1] - next[0] >= 1000) span = next;
+    }
+    return span;
+  });
+  /** Portion commune qui ne recouperait pas (1 km au moins) celle des passages déjà cochés */
+  protected elsewhere(c: Candidate): boolean {
+    const span = this.selectedSpan();
+    const p = c.match?.portion;
+    if (!span || !p || this.isSelected(c.id)) return false;
+    return Math.min(span[1], p.refTo) - Math.max(span[0], p.refFrom) < 1000;
+  }
   protected readonly hasFriends = computed(() => this.candidates().some((c) => c.friend));
   protected readonly countLabel = computed(() => {
     const n = this.matches().filter((m) => m.kind === 'same').length;
     return n ? `${n} passage${n > 1 ? 's' : ''} sur ce parcours` : '';
   });
 
-  /** Cette sortie, puis les passages cochés, dans l'ordre de la sélection */
-  protected readonly comparison = computed<Comparison | null>(() => {
+  /**
+   * Passages cochés alignés sur cette sortie, dans l'ordre de la sélection. Partie comparée = bout commun aux passages
+   * retenus : un passage dont la partie ne recoupe pas celle des précédents (portions communes à des endroits différents
+   * du parcours) est mis à part plutôt que de tout annuler.
+   */
+  private readonly aligned = computed(() => {
     const ref = this.refTimeline();
-    const a = this.activity();
     const tls = this.timelines();
     const sel = this.selected();
-    if (!ref || !a || !sel.length) return null;
+    const out = { others: [] as { c: Candidate; tl: TimelinePoint[]; al: ReturnType<typeof align> }[], i0: 0, i1: -1, skipped: [] as string[], apart: [] as string[] };
+    if (!ref || !sel.length) return out;
     const byId = new Map(this.candidates().map((c) => [c.id, c]));
-    const others: { c: Candidate; tl: TimelinePoint[]; al: ReturnType<typeof align> }[] = [];
-    const skipped: string[] = [];
     for (const id of sel) {
       const c = byId.get(id);
       const tl = c?.imported?.timeline ?? tls.get(id);
@@ -512,13 +533,39 @@ export class ComparePage {
       const p = c.match?.portion;
       const range: AlignRange | undefined = p ? portionRange(p, ref, tl) : undefined;
       const al = align(ref, tl, range);
-      if (al.i1 - al.i0 < 30 || al.meanDistance > 150) skipped.push(c.label);
-      else others.push({ c, tl, al });
+      if (al.i1 - al.i0 < 30 || al.meanDistance > 150) {
+        out.skipped.push(c.label);
+        continue;
+      }
+      const i0 = out.others.length ? Math.max(out.i0, al.i0) : al.i0;
+      const i1 = out.others.length ? Math.min(out.i1, al.i1) : al.i1;
+      // Moins de 1 km en commun avec les passages déjà retenus : à part
+      if (i1 - i0 < 30 || ref[i1][0] - ref[i0][0] < 1000) {
+        out.apart.push(c.label);
+        continue;
+      }
+      out.others.push({ c, tl, al });
+      out.i0 = i0;
+      out.i1 = i1;
     }
-    if (!others.length) return null;
-    const i0 = Math.max(...others.map((o) => o.al.i0));
-    const i1 = Math.min(...others.map((o) => o.al.i1));
-    if (i1 - i0 < 30) return null;
+    return out;
+  });
+
+  /** Passages cochés mais pas comparés, en mots (aussi quand aucun ne l'est) */
+  protected readonly notCompared = computed(() => {
+    const { skipped, apart } = this.aligned();
+    const words: string[] = [];
+    if (skipped.length) words.push(`${skipped.join(', ')} (tracé trop éloigné de celui-ci)`);
+    if (apart.length) words.push(`${apart.join(', ')} (portion commune ailleurs sur le parcours que celle des autres passages cochés : décoche-les pour le comparer)`);
+    return words.length ? `Non comparé : ${words.join(' ; ')}.` : '';
+  });
+
+  /** Cette sortie, puis les passages cochés, dans l'ordre de la sélection */
+  protected readonly comparison = computed<Comparison | null>(() => {
+    const ref = this.refTimeline();
+    const a = this.activity();
+    const { others, i0, i1 } = this.aligned();
+    if (!ref || !a || !others.length) return null;
     const self = selfSeries(ref);
     const runners: Runner[] = [
       { id: a.id, label: 'Cette sortie', color: C.s1, timeline: ref, series: self, base: ref[i0][1], total: ref[i1][1] - ref[i0][1] },
@@ -528,7 +575,7 @@ export class ComparePage {
     ];
     const segs = segments(ref, { i0, i1, waypoints: this.waypoints(a) });
     const rows = compareSegments(segs, runners.map((r) => r.series));
-    return { ref, i0, i1, runners, segs, rows, top: biggest(rows, 1), portion: others.some((o) => o.c.match?.kind === 'portion'), skipped };
+    return { ref, i0, i1, runners, segs, rows, top: biggest(rows, 1), portion: others.some((o) => o.c.match?.kind === 'portion') };
   });
 
   // ---------- fantôme ----------
