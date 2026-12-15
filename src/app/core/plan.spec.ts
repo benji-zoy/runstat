@@ -1,6 +1,6 @@
 import { Goal, PlanSession, PlannedCalendar } from './models';
 import { GoalEvaluation } from './goals';
-import { bandOf, goalPlanned, mergeCalendars, recommendedSessions, recommendedVolume, toPlanned, upcomingPlanned, volumeBands } from './plan';
+import { bandOf, goalPlanned, mergeCalendars, planCalendar, recommendedSessions, recommendedVolume, toPlanned, upcomingPlanned, volumeBands } from './plan';
 import { recoveryDays, secondaryChecks } from './plan-checks';
 import { parseDay } from './stats';
 
@@ -53,6 +53,26 @@ describe('plan importé et calendrier COROS', () => {
     const prep: Goal = { id: 'prep', name: 'Semi', date: '2027-01-15', distanceKm: 21.1, kind: 'road', parent: 'main' };
     expect(goalPlanned(prep, [main, prep], null, rates, ref)!.sessions[0].date).toBe('2026-11-20');
     expect(upcomingPlanned([main, prep], null, rates, ref).map((x) => x.date)).toEqual(['2026-11-20']);
+  });
+
+  it('planCalendar : passé et avenir, historique COROS d\u2019abord, semaine par semaine', () => {
+    const past: Goal = { id: 'past', name: 'Semi', date: '2026-10-25', distanceKm: 21.1, kind: 'road', plan: { goalId: 'past', importedAt: '2026-09-01T00:00:00.000Z', sessions: [s('2026-10-12'), s('2026-10-19'), s('2026-10-21', 'strength')] } };
+    const next: Goal = { id: 'next', name: 'Marathon', date: '2027-03-01', distanceKm: 42.195, kind: 'road', plan: { goalId: 'next', importedAt: '2026-11-01T00:00:00.000Z', sessions: [s('2026-11-12'), s('2026-11-17')] } };
+    const cal = coros(['2026-11-13']);
+    // La séance du 19 octobre est aussi dans l'historique COROS : celle de COROS prend la semaine du 19
+    cal.history = [{ date: '2026-10-20', name: 'COROS passée', distanceKm: 8, durationSec: 2700, load: 40 }];
+    const all = planCalendar({ goals: [past, next], planned: cal, cycles: [] }, rates, ref);
+    expect(all.map((x) => x.date)).toEqual(['2026-10-12', '2026-10-20', '2026-11-13', '2026-11-17']);
+    // Un plan d'objectif passé garde son renfo quand aucun COROS ne couvre sa semaine
+    const noHistory = planCalendar({ goals: [past, next], planned: coros(['2026-11-13']), cycles: [] }, rates, ref);
+    expect(noHistory.map((x) => x.date)).toEqual(['2026-10-12', '2026-10-19', '2026-10-21', '2026-11-13', '2026-11-17']);
+    // Calendrier périmé : l'avenir n'est plus fiable (plan seul), le passé COROS reste
+    const stale = coros(['2026-11-13'], '2026-10-01T00:00:00Z');
+    stale.history = cal.history;
+    expect(planCalendar({ goals: [next], planned: stale, cycles: [] }, rates, ref).map((x) => x.date)).toEqual(['2026-10-20', '2026-11-12', '2026-11-17']);
+    expect(planCalendar(null, rates, ref)).toEqual([]);
+    // upcomingPlanned ne change pas : ni l'historique ni les objectifs passés
+    expect(upcomingPlanned([past, next], cal, rates, ref).map((x) => x.date)).toEqual(['2026-11-13', '2026-11-17']);
   });
 
   it('conseille un volume, des séances et des tranches', () => {

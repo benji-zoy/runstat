@@ -6,6 +6,7 @@ import { DataService } from './data.service';
 import { SyncService } from './sync.service';
 import { DeviceSyncService } from './device-sync.service';
 import { Activity, ActivitySource, Athlete, CorosData, Goal, HealthSource, RaceResult, TrainingPlan, Cycle } from './models';
+import type { PlanLinksFile } from '../../engine/plan/links';
 
 export { EntryError } from './entry-error';
 
@@ -131,6 +132,12 @@ export class EntriesService {
     this.patchActivity(activityId, ({ result, ...a }) => a);
   }
 
+  /** Liens manuels séances prévues ↔ sorties (remplace toute la liste) : sans reconstruction, le rapprochement est calculé à l'affichage */
+  async savePlanLinks(file: PlanLinksFile): Promise<void> {
+    const saved = (await this.send('PUT', 'plan-links', file, { rebuild: false })).saved as PlanLinksFile;
+    this.patch((d) => ({ ...d, planLinks: saved }));
+  }
+
   /** Plan d'entraînement importé d'un objectif (remplace le précédent : la fusion est faite avant, par mergePlan) */
   async savePlan(plan: TrainingPlan): Promise<void> {
     const saved = (await this.send('PUT', `plans/${plan.goalId}`, plan)).saved as TrainingPlan;
@@ -189,13 +196,13 @@ export class EntriesService {
     return d?.goals?.find((g) => g.id === id)?.plan ?? d?.cycles?.find((c) => c.id === id)?.plan;
   }
 
-  private async send(method: 'PUT' | 'DELETE', path: string, body?: unknown): Promise<{ saved: unknown }> {
+  private async send(method: 'PUT' | 'DELETE', path: string, body?: unknown, { rebuild = true } = {}): Promise<{ saved: unknown }> {
     this.saving.set(true);
     try {
       if (LOCAL_MODE) {
         const out = await this.local.apply(method, path, body);
         // Recalcul sur l'appareil (zones FC, prévision météo…) puis rechargement, sans bloquer le formulaire
-        void this.local.rebuild().then(() => this.store.reload(), () => undefined);
+        if (rebuild) void this.local.rebuild().then(() => this.store.reload(), () => undefined);
         return out;
       }
       let res: Response;
@@ -211,7 +218,7 @@ export class EntriesService {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new EntryError(json.errors ?? [json.error ?? `HTTP ${res.status}`]);
       // Reconstruction en arrière-plan (prévision météo, zones FC…) : suivie sans bloquer le formulaire
-      void this.sync.follow();
+      if (rebuild) void this.sync.follow();
       return json;
     } finally {
       this.saving.set(false);

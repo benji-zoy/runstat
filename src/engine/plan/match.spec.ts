@@ -1,0 +1,214 @@
+import { sessionKey, type PlanLink } from './links.ts';
+import { completion, inferKind, matchPlan, rankCandidates, weekOf, type MatchRun, type MatchSession, type RunType } from './match.ts';
+import type { PlanKind } from './plan.ts';
+
+// Semaine du lundi 7 au dimanche 13 décembre 2026
+const ses = (date: string, kind: PlanKind, min: number | null, name = `${kind} ${date}`): MatchSession =>
+  ({ date, name, kind, durationSec: min === null ? null : min * 60, distanceKm: null });
+let n = 0;
+const run = (date: string, type: RunType, min: number, extra: Partial<MatchRun> = {}): MatchRun =>
+  ({ id: `r${++n}`, date, type, durationSec: min * 60, distanceKm: min / 5.5, ...extra });
+const at = '2026-12-14T08:00:00Z';
+const byKey = (m: ReturnType<typeof matchPlan>, s: MatchSession) => m.sessions.find((x) => x.key === sessionKey(s.date, s.name))!;
+
+describe('matchPlan', () => {
+  it('semaine faite dans l’ordre : chaque sortie sur sa séance, sans doute', () => {
+    const s = [ses('2026-12-08', 'quality', 60), ses('2026-12-09', 'easy', 45), ses('2026-12-13', 'long', 100)];
+    const r = [run('2026-12-08', 'interval', 59), run('2026-12-09', 'easy', 46), run('2026-12-13', 'long', 98)];
+    const m = matchPlan(s, r, [], '2026-12-14');
+    s.forEach((x, i) => {
+      const got = byKey(m, x);
+      expect(got.runs).toEqual([r[i].id]);
+      expect(got.confidence).toBe('sure');
+      expect(got.state).toBe('done');
+      expect(got.moved).toBe(false);
+    });
+    expect(m.doubts).toEqual([]);
+    expect(m.adherence.all).toEqual({ done: 3, due: 3, pct: 100 });
+  });
+
+  it('fractionné et footing inversés : reconnus par la nature', () => {
+    const q = ses('2026-12-08', 'quality', 60);
+    const e = ses('2026-12-09', 'easy', 45);
+    const tue = run('2026-12-08', 'easy', 45);
+    const wed = run('2026-12-09', 'interval', 60);
+    const m = matchPlan([q, e], [tue, wed], [], '2026-12-14');
+    expect(byKey(m, q).runs).toEqual([wed.id]);
+    expect(byKey(m, q).moved).toBe(true);
+    expect(byKey(m, q).confidence).toBe('sure');
+    expect(byKey(m, e).runs).toEqual([tue.id]);
+  });
+
+  it('deux footings identiques, une sortie : le plus proche en jours, et un doute posé', () => {
+    const thu = ses('2026-12-10', 'easy', 40);
+    const fri = ses('2026-12-11', 'easy', 40);
+    const r = run('2026-12-10', 'easy', 41);
+    const m = matchPlan([thu, fri], [r], [], '2026-12-12');
+    expect(byKey(m, thu).runs).toEqual([r.id]);
+    expect(byKey(m, thu).confidence).toBe('doubt');
+    expect(byKey(m, fri).state).toBe('late');
+    expect(m.doubts).toEqual([{ session: byKey(m, thu).key, runs: [r.id], altSession: byKey(m, fri).key, altRuns: null }]);
+  });
+
+  it('pas de doute posé sur une sortie ancienne', () => {
+    const thu = ses('2026-11-05', 'easy', 40);
+    const fri = ses('2026-11-06', 'easy', 40);
+    const m = matchPlan([thu, fri], [run('2026-11-05', 'easy', 41)], [], '2026-12-14');
+    expect(byKey(m, thu).confidence).toBe('doubt');
+    expect(m.doubts).toEqual([]);
+  });
+
+  it('séance coupée en deux : les deux sorties du même jour additionnées', () => {
+    const q = ses('2026-12-08', 'quality', 60);
+    const warm = run('2026-12-08', 'easy', 15, { startSec: 1_765_180_800 });
+    const main = run('2026-12-08', 'interval', 45, { startSec: 1_765_180_800 + 20 * 60 });
+    const m = matchPlan([q], [warm, main], [], '2026-12-14');
+    expect(byKey(m, q).runs).toEqual([warm.id, main.id]);
+    expect(byKey(m, q).completion?.ratio).toBe(1);
+    expect(m.unplanned).toEqual([]);
+  });
+
+  it('footing raccourci : adapté, pas manqué', () => {
+    const e = ses('2026-12-09', 'easy', 60);
+    const m = matchPlan([e], [run('2026-12-09', 'easy', 25)], [], '2026-12-14');
+    expect(byKey(m, e).state).toBe('adapted');
+    expect(byKey(m, e).completion?.volume).toBe(42);
+    expect(byKey(m, e).completion?.color).toBe('orange');
+  });
+
+  it('sortie en plus : non prévue ; séance sans sortie : manquée une fois la semaine finie', () => {
+    const q = ses('2026-12-08', 'quality', 60);
+    const extra = run('2026-12-10', 'recovery', 30);
+    const mid = matchPlan([q], [extra], [], '2026-12-11');
+    expect(byKey(mid, q).state).toBe('late');
+    expect(mid.unplanned).toEqual([extra.id]);
+    const after = matchPlan([q], [extra], [], '2026-12-14');
+    expect(byKey(after, q).state).toBe('missed');
+    expect(after.adherence.key).toEqual({ done: 0, due: 1, pct: 0 });
+  });
+
+  it('sortie longue du dimanche faite le lundi : rattrapée par-delà la semaine', () => {
+    const l = ses('2026-12-13', 'long', 100);
+    const mon = run('2026-12-14', 'long', 102);
+    const m = matchPlan([l], [mon], [], '2026-12-15');
+    expect(byKey(m, l).runs).toEqual([mon.id]);
+    expect(byKey(m, l).moved).toBe(true);
+  });
+
+  it('séance faite en avance : faite, pas à venir', () => {
+    const fri = ses('2026-12-11', 'easy', 45);
+    const m = matchPlan([fri], [run('2026-12-10', 'easy', 45)], [], '2026-12-10');
+    expect(byKey(m, fri).state).toBe('done');
+  });
+
+  it('séances futures sans sortie : à venir, pas échues', () => {
+    const s = ses('2026-12-20', 'easy', 45);
+    const m = matchPlan([s], [], [], '2026-12-14');
+    expect(byKey(m, s).state).toBe('upcoming');
+    expect(m.adherence.all.due).toBe(0);
+    expect(m.adherence.all.pct).toBeNull();
+  });
+
+  it('lien manuel prioritaire sur la détection', () => {
+    const q = ses('2026-12-08', 'quality', 60);
+    const e = ses('2026-12-09', 'easy', 45);
+    const tue = run('2026-12-08', 'interval', 60);
+    const wed = run('2026-12-09', 'easy', 45);
+    const links: PlanLink[] = [{ session: sessionKey(e.date, e.name), activities: [tue.id], at }];
+    const m = matchPlan([q, e], [tue, wed], links, '2026-12-14');
+    expect(byKey(m, e).runs).toEqual([tue.id]);
+    expect(byKey(m, e).origin).toBe('manual');
+    expect(byKey(m, q).runs).toEqual([]);
+    expect(byKey(m, q).state).toBe('missed');
+    expect(m.unplanned).toEqual([wed.id]);
+  });
+
+  it('séance déclarée manquée, sautée, sortie déclarée non prévue', () => {
+    const q = ses('2026-12-08', 'quality', 60);
+    const e = ses('2026-12-09', 'easy', 45);
+    const r = run('2026-12-08', 'interval', 60);
+    const links: PlanLink[] = [
+      { session: sessionKey(q.date, q.name), activities: [], missed: true, at },
+      { session: sessionKey(e.date, e.name), skipped: true, reason: 'feu rouge', at },
+      { activity: r.id, unplanned: true, at },
+    ];
+    const m = matchPlan([q, e], [r], links, '2026-12-10');
+    expect(byKey(m, q).state).toBe('missed');
+    expect(byKey(m, e).state).toBe('skipped');
+    expect(byKey(m, e).reason).toBe('feu rouge');
+    expect(m.unplanned).toEqual([r.id]);
+    expect(m.adherence.skipped).toBe(1);
+  });
+
+  it('lien orphelin : suit la seule séance du jour, sinon mis à part', () => {
+    const renamed = ses('2026-12-08', 'quality', 60, 'Seuil 3 × 10 min');
+    const r = run('2026-12-08', 'easy', 45);
+    const link: PlanLink = { session: '2026-12-08|fractionné 6 × 1000 m', activities: [r.id], at };
+    const m = matchPlan([renamed], [r], [link], '2026-12-14');
+    expect(byKey(m, renamed).runs).toEqual([r.id]);
+    expect(m.orphans).toEqual([]);
+    const two = matchPlan([renamed, ses('2026-12-08', 'easy', 30)], [r], [link], '2026-12-14');
+    expect(two.orphans).toEqual([link]);
+  });
+
+  it('renfo à part : coché à la main, hors assiduité', () => {
+    const st = ses('2026-12-08', 'strength', 30);
+    const st2 = ses('2026-12-10', 'strength', 30);
+    const e = ses('2026-12-09', 'easy', 45);
+    const m = matchPlan([st, st2, e], [run('2026-12-09', 'easy', 45)], [{ session: sessionKey(st.date, st.name), done: true, at }], '2026-12-14');
+    expect(byKey(m, st).state).toBe('done');
+    expect(byKey(m, st).runs).toEqual([]);
+    expect(byKey(m, st2).state).toBe('missed');
+    expect(byKey(m, e).state).toBe('done');
+    expect(m.adherence.all).toEqual({ done: 1, due: 1, pct: 100 });
+    expect(m.adherence.strength).toEqual({ done: 1, due: 2 });
+  });
+
+  it('série : semaines complètes d’affilée, la semaine en cours ne casse rien', () => {
+    const s = [ses('2026-11-24', 'quality', 60), ses('2026-12-01', 'quality', 60), ses('2026-12-08', 'quality', 60), ses('2026-12-15', 'quality', 60)];
+    const r = [run('2026-12-01', 'interval', 60), run('2026-12-08', 'interval', 60)];
+    const m = matchPlan(s, r, [], '2026-12-14');
+    expect(m.adherence.streak).toBe(2);
+  });
+});
+
+describe('completion', () => {
+  it('footing couru trop vite : intensité pénalisée', () => {
+    const e = ses('2026-12-09', 'easy', 45);
+    const calm = completion(e, [run('2026-12-09', 'easy', 45, { zones5: [600, 1800, 300, 0, 0] })]);
+    expect(calm.intensity).toBe(100);
+    expect(calm.global).toBe(100);
+    const fast = completion(e, [run('2026-12-09', 'easy', 45, { zones5: [0, 600, 1200, 900, 0] })]);
+    expect(fast.intensity).toBe(30);
+    expect(fast.global).toBeLessThan(80);
+  });
+
+  it('sans zones de FC : volume seul, note estimée', () => {
+    const c = completion(ses('2026-12-08', 'quality', 60), [run('2026-12-08', 'interval', 54)]);
+    expect(c).toEqual({ ratio: 0.9, volume: 90, intensity: null, global: 90, estimated: true, color: 'green' });
+  });
+});
+
+describe('outils', () => {
+  it('inferKind lit les noms du calendrier COROS', () => {
+    expect(inferKind('10KM-S3-4-Sortie Longue')).toBe('long');
+    expect(inferKind('Seuil 3x10\'')).toBe('quality');
+    expect(inferKind('VMA courte')).toBe('quality');
+    expect(inferKind('Renfo bas du corps')).toBe('strength');
+    expect(inferKind('Footing')).toBe('easy');
+  });
+
+  it('rankCandidates trie les sorties d’une séance, raisons comprises', () => {
+    const q = ses('2026-12-08', 'quality', 60);
+    const a = run('2026-12-09', 'interval', 60);
+    const b = run('2026-12-08', 'easy', 45);
+    const ranked = rankCandidates(q, [a, b, run('2026-12-20', 'interval', 60)]);
+    expect(ranked.map((x) => x.runs)).toEqual([[a.id], [b.id]]);
+    expect(ranked[0].pair.shift).toBe(1);
+  });
+
+  it('weekOf donne le lundi', () => {
+    expect(weekOf('2026-12-13')).toBe('2026-12-07');
+    expect(weekOf('2026-12-14')).toBe('2026-12-14');
+  });
+});

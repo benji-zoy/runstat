@@ -266,6 +266,8 @@ export interface CorosData {
   load: LoadDay[];
   /** Séances prévues au calendrier de la montre (COROS), absent sans calendrier */
   planned?: PlannedCalendar;
+  /** Liens manuels séances prévues ↔ sorties (plan-links.json) */
+  planLinks?: PlanLinksFile;
   /** Cycles d'entraînement sans course (cycles.json) */
   cycles?: Cycle[];
 }
@@ -286,6 +288,8 @@ export interface PlannedSession {
   phase?: string;
 }
 
+import type { PlanLinksFile } from '../../engine/plan/links';
+
 export interface PlannedCalendar {
   /** coros : calendrier de la montre (éventuellement complété par le plan importé) ; import : plan importé seul */
   source: 'coros' | 'import';
@@ -294,6 +298,8 @@ export interface PlannedCalendar {
   from: string;
   to: string;
   sessions: PlannedSession[];
+  /** Séances COROS passées, gardées d'une synchro à l'autre (planned-history.json) : le calendrier ne remonte pas avant aujourd'hui */
+  history?: PlannedSession[];
 }
 
 export interface Summary {

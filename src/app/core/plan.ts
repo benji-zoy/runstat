@@ -1,6 +1,7 @@
-import { Activity, Cycle, Goal, PlanKind, PlanSession, PlannedCalendar, PlannedSession, TrainingPlan } from './models';
+import { Activity, CorosData, Cycle, Goal, PlanKind, PlanSession, PlannedCalendar, PlannedSession, TrainingPlan } from './models';
 import type { GoalEvaluation } from './goals';
 import { SessionType } from './science';
+import { sessionKey } from '../../engine/plan/links';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
 
 /**
@@ -147,12 +148,8 @@ export function goalPlanned(goal: Goal, goals: Goal[], planned: PlannedCalendar 
   return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref);
 }
 
-/**
- * Toutes les séances prévues (calendrier COROS + plans des objectifs à venir + cycles jusqu'au relais d'une course), renfo
- * compris : « Séance du jour »
- */
-export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedSession[] {
-  const today = isoDay(ref);
+/** Séances de plan de chaque objectif et cycle, sans doublon (même jour, même nom) ; `past` : aussi ceux déjà terminés */
+function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: boolean): PlanSession[] {
   const seen = new Set<string>();
   const imported: PlanSession[] = [];
   const add = (list: PlanSession[]) => {
@@ -161,10 +158,46 @@ export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null |
       if (!seen.has(k)) (seen.add(k), imported.push(s));
     }
   };
-  for (const g of [...goals].filter((g) => g.date >= today).sort((a, b) => a.date.localeCompare(b.date))) add(g.plan?.sessions ?? []);
-  for (const c of cycles) if (cycleLastDay(c) >= today) add(cycleSessions(c, goals));
+  // Les objectifs les plus proches d'abord : à jour égal, le plan du plus proche l'emporte
+  for (const g of [...goals].filter((g) => past || g.date >= today).sort((a, b) => a.date.localeCompare(b.date))) add(g.plan?.sessions ?? []);
+  for (const c of cycles) if (past || cycleLastDay(c) >= today) add(cycleSessions(c, goals));
   imported.sort((a, b) => a.date.localeCompare(b.date));
+  return imported;
+}
+
+/**
+ * Toutes les séances prévues (calendrier COROS + plans des objectifs à venir + cycles jusqu'au relais d'une course), renfo
+ * compris : « Séance du jour »
+ */
+export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedSession[] {
+  const imported = importedSessions(goals, cycles, isoDay(ref), false);
   return mergeCalendars(planned, imported, rates, ref, { strength: true })?.sessions ?? [];
+}
+
+/**
+ * Séances prévues passées et à venir, renfo compris : calendrier COROS (séances passées gardées d'une synchro à l'autre
+ * dans `planned.history`, puis celles à venir), plans des objectifs passés et à venir, cycles. Même règle que
+ * l'indice : COROS d'abord, semaine par semaine. Base du rapprochement avec les sorties faites.
+ */
+export function planCalendar(data: Pick<CorosData, 'goals' | 'planned' | 'cycles'> | null | undefined, rates: LoadRates, ref: Date): PlannedSession[] {
+  if (!data) return [];
+  const today = isoDay(ref);
+  const p = data.planned;
+  let coros: PlannedCalendar | null = null;
+  if (p?.sessions) {
+    const fresh = corosFresh(p, ref);
+    const byKey = new Map<string, PlannedSession>();
+    // L'historique d'abord : une séance encore dans le calendrier en cours (mise à jour) la remplace
+    for (const x of [...(p.history ?? []), ...p.sessions]) {
+      // Un calendrier périmé (plus de 14 jours) ne dit plus rien de l'avenir, mais le passé reste vrai
+      if (fresh || x.date < today) byKey.set(sessionKey(x.date, x.name), x);
+    }
+    const sessions = [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const first = sessions[0]?.date;
+    coros = { ...p, sessions, from: first && first < p.from ? first : p.from, fetchedAt: fresh ? p.fetchedAt : ref.toISOString() };
+  }
+  const imported = importedSessions(data.goals ?? [], data.cycles ?? [], today, true);
+  return mergeCalendars(coros, imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /** Semaines d'un plan (lundi), avec volume et nombre de séances, pour la liste de la fiche */

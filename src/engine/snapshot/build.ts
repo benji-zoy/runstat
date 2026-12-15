@@ -18,6 +18,7 @@
 //   health-garmin.json -> santé & sommeil Garmin (source de santé « garmin »)
 //   goals.json       -> objectifs de course
 //   planned.json     -> séances prévues au calendrier de la montre (COROS), recopiées dans `planned`
+//   planned-history.json -> séances COROS passées, dans `planned.history` ; plan-links.json -> liens manuels, dans `planLinks`
 //   plans/<goal>.json -> plan d'entraînement importé (rendu par une IA), recopié dans `plan` de l'objectif ou du cycle
 //   cycles.json      -> cycles d'entraînement sans course, recopiés dans `cycles`
 // Tout passe par un FileStore : le même code tourne sur le NAS (Node) et dans le navigateur (IndexedDB).
@@ -27,6 +28,7 @@ import { timelinePath } from '../pipeline/build-fit.ts';
 import { combineHealth, type Health, type HealthFile } from '../parsers/google.ts';
 import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
+import type { PlanLinksFile } from '../plan/links.ts';
 import { fileKey, normalizeSources, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
 import { parseFitness, parseLoad, parseRecords, rawText, SPORTS, toSeconds, type Fitness, type LoadDay } from './coros-text.ts';
@@ -115,6 +117,8 @@ export interface Snapshot {
   planned?: PlannedSnapshot;
   /** Cycles d'entraînement sans course (cycles.json), absent sans cycle */
   cycles?: Record<string, unknown>[];
+  /** Liens manuels séances prévues ↔ sorties (plan-links.json), absent sans lien */
+  planLinks?: PlanLinksFile;
 }
 
 export interface PlannedSnapshot {
@@ -123,6 +127,8 @@ export interface PlannedSnapshot {
   from: string;
   to: string;
   sessions: PlannedSession[];
+  /** Séances passées gardées (planned-history.json) */
+  history?: PlannedSession[];
 }
 
 export interface SnapshotStats {
@@ -406,6 +412,11 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   if (planned?.sessions) {
     snapshot.planned = { source: planned.source, fetchedAt: planned.fetchedAt, from: planned.from, to: planned.to, sessions: planned.sessions };
   }
+  const history = await readJson<{ sessions?: PlannedSession[] }>(raw, 'planned-history.json');
+  // L'historique accompagne le calendrier en cours (planned.json existe dès la première synchro du calendrier)
+  if (snapshot.planned && history?.sessions?.length) snapshot.planned.history = history.sessions;
+  const links = await readJson<PlanLinksFile>(raw, 'plan-links.json');
+  if (links?.links?.length) snapshot.planLinks = links;
   return { snapshot, routes, timelines, missing: external ? null : missing, stats: { withFit, withLaps, withWeather, withResult }, warnings };
 }
 

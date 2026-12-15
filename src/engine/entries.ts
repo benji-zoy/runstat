@@ -3,6 +3,7 @@
 // Seuls les champs connus sont gardés, jamais de nom d'un autre coureur.
 import { ACTIVITY_ID, ACTIVITY_SOURCES, HEALTH_SOURCES } from './sources.ts';
 import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts';
+import { PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
   errors: string[];
@@ -347,4 +348,56 @@ export function validateCycles(list: unknown, goalIds: string[] = []) {
   if (dup) errors.push(`identifiant en double : ${dup}`);
   if (errors.length) throw new InvalidEntry(errors);
   return cycles as { id: string; name: string; focus: CycleFocus; start: string; weeks: number; previous?: string }[];
+}
+
+const SESSION_KEY = /^\d{4}-\d{2}-\d{2}\|.{1,200}$/;
+
+/**
+ * Liens manuels entre séances prévues et sorties faites (data-raw/plan-links.json) : champs connus seulement, une séance ou
+ * une sortie dans un seul lien. Corps = fichier `{ v: 1, links }` ; renvoie le fichier normalisé.
+ */
+export function validatePlanLinks(body: unknown): PlanLinksFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'links']);
+  const list = top.raw('links');
+  if (top.has('v') && top.raw('v') !== 1) errors.push('v : 1 attendu');
+  if (!Array.isArray(list)) throw new InvalidEntry([...errors, 'liste de liens attendue']);
+  if (list.length > PLAN_LINKS_MAX) throw new InvalidEntry([`${PLAN_LINKS_MAX} liens au plus`]);
+  const sessions = new Set<string>();
+  const acts = new Set<string>();
+  const links = list.map((l, i) => {
+    const p = `lien ${i + 1} · `;
+    const r = reader(l, p, errors);
+    r.unknown(['session', 'activity', 'activities', 'missed', 'skipped', 'reason', 'unplanned', 'done', 'at']);
+    const session = r.str('session', { pattern: SESSION_KEY, msg: 'clé « AAAA-MM-JJ|nom » attendue' });
+    const activity = r.str('activity', { pattern: ACTIVITY_ID, msg: 'identifiant de sortie invalide' });
+    let activities: string[] | undefined;
+    const raw = r.raw('activities');
+    if (raw != null) {
+      if (!Array.isArray(raw) || raw.length > 3 || raw.some((a) => typeof a !== 'string' || !ACTIVITY_ID.test(a))) errors.push(`${p}activities : 0 à 3 identifiants de sortie attendus`);
+      else activities = raw;
+    }
+    const missed = r.bool('missed');
+    const skipped = r.bool('skipped');
+    const unplanned = r.bool('unplanned');
+    const done = r.bool('done');
+    const reason = r.str('reason', { max: 120 });
+    const at = r.str('at', { required: true, max: 40, pattern: /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/, msg: 'date ISO attendue' });
+    if (session && !isRealDate(session.slice(0, 10))) errors.push(`${p}session : date inexistante`);
+    if (!session && !activity) errors.push(`${p}session ou activity obligatoire`);
+    if (session && activity) errors.push(`${p}session et activity ne vont pas ensemble`);
+    if (activity && !unplanned) errors.push(`${p}activity : seule une sortie « unplanned » se déclare seule`);
+    if (session) {
+      if (sessions.has(session)) errors.push(`${p}séance déjà dans un autre lien`);
+      sessions.add(session);
+    }
+    for (const a of [...(activities ?? []), ...(activity ? [activity] : [])]) {
+      if (acts.has(a)) errors.push(`${p}sortie ${a} déjà dans un autre lien`);
+      acts.add(a);
+    }
+    return clean({ session, activity, activities, missed, skipped, reason, unplanned, done, at });
+  });
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, links } as PlanLinksFile;
 }

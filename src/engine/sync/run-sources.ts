@@ -17,6 +17,7 @@ import { gzip } from '../archive/zip.ts';
 import { fileKey, normalizeSources, type Sources } from '../sources.ts';
 import { encodeText, readJson, type FileStore } from '../storage/types.ts';
 import { fetchRetry, RateLimited, ReauthRequired, type TokenStore } from './http.ts';
+import { sessionKey } from '../plan/links.ts';
 import type { CorosClient } from './coros.ts';
 import type { StravaClient } from './strava.ts';
 import type { GoogleClient } from './google.ts';
@@ -111,6 +112,9 @@ const compact = (date: string) => date.replaceAll('-', '');
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 
 /** Contexte d'une synchro : zone raw, clients, état, options */
+/** data-raw/planned-history.json : séances COROS passées, même forme que planned.json sans fenêtre */
+export type PlannedHistory = Omit<pc.PlannedFile, 'from' | 'to'>;
+
 export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOptions = {}) {
   const {
     overlapDays = 3,
@@ -415,6 +419,23 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
   // ---------- calendrier COROS ----------
 
   /**
+   * Avant de remplacer planned.json : ses séances antérieures à aujourd'hui passent dans planned-history.json (le calendrier
+   * demandé commence à aujourd'hui, une séance passée disparaîtrait). Clé = sessionKey (une séance déjà gardée est remplacée),
+   * un an gardé. Une séance d'aujourd'hui reste dans planned.json jusqu'au lendemain.
+   */
+  async function keepPlannedHistory(today: string): Promise<void> {
+    const old = await readJson<pc.PlannedFile>(raw, 'planned.json');
+    const past = (old?.sessions ?? []).filter((x) => x.date < today);
+    const hist = await readJson<PlannedHistory>(raw, 'planned-history.json');
+    if (!past.length && !hist) return;
+    const byKey = new Map((hist?.sessions ?? []).map((x) => [sessionKey(x.date, x.name), x]));
+    for (const x of past) byKey.set(sessionKey(x.date, x.name), x);
+    const oldest = addDays(today, -365);
+    const sessions = [...byKey.values()].filter((x) => x.date >= oldest).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+    await writeJson('planned-history.json', { source: 'coros', fetchedAt: old?.fetchedAt ?? new Date().toISOString(), sessions } satisfies PlannedHistory);
+  }
+
+  /**
    * Séances prévues de la montre (plans d'entraînement et séances isolées) sur PLAN_DAYS jours, à partir d'aujourd'hui :
    * planned.json est remplacé à chaque fois. Jamais bloquant : en cas d'échec, l'ancien calendrier reste.
    */
@@ -430,6 +451,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       }
       const sessions = pc.parseSchedule(res.text).filter((x) => x.date >= from && x.date <= to);
       const file: pc.PlannedFile = { source: 'coros', fetchedAt: new Date().toISOString(), from, to, sessions };
+      await keepPlannedHistory(from);
       await writeJson('planned.json', file);
       const n = sessions.length;
       return `${n} séance${n > 1 ? 's' : ''} prévue${n > 1 ? 's' : ''}`;

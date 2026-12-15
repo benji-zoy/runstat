@@ -45,6 +45,22 @@ describe('snapshot COROS + Google Health', () => {
     expect(snapshotSummary(result)).toContain('6 activités COROS, 77.0 km, 5 enrichies, 1 sans détail');
   });
 
+  it('historique du calendrier et liens manuels : recopiés quand ils existent, absents sinon', async () => {
+    const planned = { source: 'coros', fetchedAt: '2026-11-10T06:00:00Z', from: '2026-11-10', to: '2027-03-10', sessions: [{ date: '2026-11-12', name: 'Footing', distanceKm: 8, durationSec: 2700, load: 40 }] };
+    const history = { source: 'coros', fetchedAt: '2026-11-09T06:00:00Z', sessions: [{ date: '2026-11-05', name: 'Fractionné', distanceKm: 10, durationSec: 3600, load: 80 }] };
+    const links = { v: 1, links: [{ activity: '100003', unplanned: true, at: '2026-11-11T08:00:00Z' }] };
+    const base = await rebuild(await load(memoryStorage(), corosRaw()));
+    expect(base.coros).not.toHaveProperty('planLinks');
+    expect(base.coros.planned).toBeUndefined();
+    const storage = await load(memoryStorage(), corosRaw());
+    await storage.raw.write('planned.json', JSON.stringify(planned));
+    await storage.raw.write('planned-history.json', JSON.stringify(history));
+    await storage.raw.write('plan-links.json', JSON.stringify(links));
+    const { coros } = await rebuild(storage);
+    expect(coros.planned).toEqual({ ...planned, history: history.sessions });
+    expect(coros.planLinks).toEqual(links);
+  });
+
   it('cache des analyses : un second passage ne relit pas le FIT, sauf avec force', async () => {
     const storage = await load(memoryStorage(), corosRaw());
     await buildFit(storage.raw);
