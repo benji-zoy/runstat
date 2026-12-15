@@ -1,6 +1,7 @@
 import { PlanLink, PlanLinksFile, sessionKey } from '../../engine/plan/links';
 import { PlanMatch, SessionMatch, SessionState, weekOf } from '../../engine/plan/match';
-import { Step, StepPart, parseSteps } from '../../engine/plan/plan';
+import { doneBlocks } from '../../engine/plan/structure';
+import { PlanKind, Step, StepPart, parseSteps } from '../../engine/plan/plan';
 import { Activity, PlannedSession } from './models';
 
 /**
@@ -122,6 +123,8 @@ export interface StepBlock {
   /** Récupération entre deux répétitions */
   rest: boolean;
   label: string;
+  /** Bloc fait hors de la cible prévue */
+  off?: boolean;
 }
 
 const zoneOfPace = (paceSec: number, easyPace: number) => {
@@ -184,3 +187,129 @@ export function withoutLinks(file: PlanLinksFile | null | undefined, target: { s
 export const manualLink = (file: PlanLinksFile | null | undefined, key: string) => file?.links.find((l) => l.session === key) ?? null;
 
 export { sessionKey };
+
+/**
+ * Déroulé d'une sortie faite, au même format que le prévu : blocs de travail (fit.blocks) à leur intensité réelle,
+ * entre eux le reste de la sortie à l'allure moyenne de ce reste. `off` : indices (dans les blocs mis bout à bout de
+ * toutes les sorties) des blocs hors cible.
+ */
+export function doneSteps(
+  runs: { distanceKm: number; durationSec: number; fit?: { blocks?: (number | null)[][] } | null }[],
+  easyPace: number,
+  off: Set<number> = new Set(),
+): StepBlock[] | null {
+  if (!runs.length || !runs.every((r) => Array.isArray(r.fit?.blocks))) return null;
+  const out: StepBlock[] = [];
+  let index = 0;
+  for (const r of runs) {
+    const blocks = doneBlocks(r.fit!.blocks)!.sort((a, b) => a.startM - b.startM);
+    const D = r.distanceKm * 1000;
+    const workM = blocks.reduce((t, b) => t + b.m, 0);
+    const workSec = blocks.reduce((t, b) => t + b.sec, 0);
+    const restSpeed = D - workM > 0 && r.durationSec - workSec > 0 ? (D - workM) / (r.durationSec - workSec) : D / Math.max(1, r.durationSec);
+    let at = 0;
+    const gap = (to: number) => {
+      const m = to - at;
+      if (m > 20) out.push({ sec: m / restSpeed, level: 1, rest: out.length > 0 && to < D - 20, label: `${Math.round(m)} m` });
+    };
+    for (const b of blocks) {
+      gap(b.startM);
+      out.push({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, ...(off.has(index) ? { off: true } : {}) });
+      at = b.startM + b.m;
+      index++;
+    }
+    gap(D);
+  }
+  return out;
+}
+
+
+// ---------------------------------------------------------------------------
+// Feu d'une séance à venir
+// ---------------------------------------------------------------------------
+
+export type LightColor = 'green' | 'orange' | 'red';
+type Tone = 'good' | 'neutral' | 'warning' | 'critical';
+
+export interface LightInput {
+  kind: PlanKind;
+  /** Fraîcheur (forme du jour, insights.freshnessState) */
+  fresh: { tone: Tone; label: string };
+  /** Absent sans santé */
+  hrv?: Tone | null;
+  rhr?: Tone | null;
+  /** Préparation 0-100 */
+  readiness?: number | null;
+  /** Sommeil moyen des 7 dernières nuits (min) */
+  sleepAvg?: number | null;
+}
+
+export interface SessionLight {
+  color: LightColor;
+  title: string;
+  reasons: string[];
+  /** Plan B (orange, rouge) */
+  planB: string | null;
+  /** Feu sur la fraîcheur seule (pas de santé) */
+  freshOnly: boolean;
+}
+
+/** Sous ce sommeil moyen (min), la nuit compte comme un signal */
+export const SHORT_SLEEP = 360;
+
+const PLAN_B: Partial<Record<PlanKind, Record<'orange' | 'red', string>>> = {
+  quality: {
+    orange: 'Garde l’échauffement et fais la moitié des répétitions, un cran sous l’allure ; ou décale-la d’un ou deux jours dans la semaine.',
+    red: 'Remplace-la par 30 à 40 min faciles ou par du repos ; la séance clé se décale plus tard dans la semaine.',
+  },
+  long: {
+    orange: 'Raccourcis-la d’un quart et reste en endurance fondamentale (Z2), sans accélération.',
+    red: 'Un footing court ou le repos ; la sortie longue attendra la semaine prochaine.',
+  },
+  easy: {
+    orange: 'Raccourcis-la et reste vraiment facile, quitte à marcher dans les côtes.',
+    red: 'Repos, ou 20 min de marche.',
+  },
+  race: {
+    orange: 'Pars plus prudemment que prévu et cours à la sensation.',
+    red: 'Si un signe de maladie s’ajoute, mieux vaut ne pas prendre le départ.',
+  },
+  strength: {
+    orange: 'Allège les charges ou le nombre de séries.',
+    red: 'Reporte-la : quelques étirements suffisent aujourd’hui.',
+  },
+};
+
+/**
+ * Feu d'une séance (spec § 11) : rouge si deux signaux nets se cumulent ou si la VFC s'effondre, orange sur un signal,
+ * vert sinon. Signaux : VFC sous la base, FC de repos en hausse, préparation basse, sommeil court, surcharge. Sans santé,
+ * la fraîcheur seule décide (et c'est dit).
+ */
+export function sessionLight(i: LightInput): SessionLight {
+  const strong: string[] = [];
+  const weak: string[] = [];
+  if (i.hrv === 'critical') strong.push('VFC nettement sous ta base');
+  else if (i.hrv === 'warning') weak.push('VFC sous ta base');
+  if (i.rhr === 'critical') strong.push('FC de repos nettement en hausse');
+  else if (i.rhr === 'warning') weak.push('FC de repos en hausse');
+  if (typeof i.readiness === 'number') {
+    if (i.readiness < 35) strong.push(`préparation très basse (${i.readiness})`);
+    else if (i.readiness < 50) weak.push(`préparation basse (${i.readiness})`);
+  }
+  if (typeof i.sleepAvg === 'number' && i.sleepAvg < SHORT_SLEEP) {
+    weak.push(`nuits courtes (${Math.floor(i.sleepAvg / 60)} h ${String(Math.round(i.sleepAvg % 60)).padStart(2, '0')} en moyenne)`);
+  }
+  if (i.fresh.tone === 'critical') weak.push('fatigue d’entraînement élevée (surcharge)');
+  const freshOnly = i.hrv == null && i.rhr == null && i.readiness == null && i.sleepAvg == null;
+  const color: LightColor =
+    i.hrv === 'critical' || strong.length >= 2 || (strong.length && weak.length) ? 'red' : strong.length || weak.length ? 'orange' : 'green';
+  const reasons = [...strong, ...weak];
+  if (color === 'green') reasons.push(freshOnly ? `fraîcheur : ${i.fresh.label.toLowerCase()}` : 'VFC, FC de repos et sommeil dans ta plage habituelle');
+  return {
+    color,
+    title: color === 'green' ? 'Feu vert : fais la séance comme prévue' : color === 'orange' ? 'Feu orange : allège la séance' : 'Feu rouge : récupère d’abord',
+    reasons,
+    planB: color === 'green' ? null : (PLAN_B[i.kind]?.[color] ?? null),
+    freshOnly,
+  };
+}

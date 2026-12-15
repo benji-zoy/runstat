@@ -1,7 +1,7 @@
 import { matchPlan } from '../../engine/plan/match';
 import { sessionKey } from '../../engine/plan/links';
 import { Activity, PlannedSession } from './models';
-import { planWeek, planWeekStarts, sessionAt, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
+import { doneSteps, planWeek, planWeekStarts, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
 
 const at = '2026-12-14T08:00:00Z';
 
@@ -60,5 +60,38 @@ describe('semaine du plan', () => {
     expect(w.unplanned.map((a) => a.id)).toEqual(['x']);
     expect(sessionLink(m, sessionKey('2026-12-09', 'Renfo'))).toEqual(['/seance', '2026-12-09', '1']);
     expect(sessionAt(m, '2026-12-09', 0)?.name).toBe('Footing');
+  });
+});
+
+describe('déroulé réalisé', () => {
+  it('blocs à leur place, reste de la sortie à son allure', () => {
+    // 10 km en 50 min, deux blocs de 1 km en 4 min ; le reste (8 km) en 42 min
+    const run = { distanceKm: 10, durationSec: 3000, fit: { blocks: [[3000, 1000, 240, 1000 / 240, 170], [5000, 1000, 240, 1000 / 240, 172]] } };
+    const d = doneSteps([run], 330, new Set([1]))!;
+    expect(d.map((b) => Math.round(b.sec))).toEqual([945, 240, 315, 240, 1260]);
+    expect(d.map((b) => b.rest)).toEqual([false, false, true, false, false]);
+    expect(d[1].level).toBe(4);
+    expect(d[3].off).toBe(true);
+    expect(Math.round(d.reduce((t, b) => t + b.sec, 0))).toBe(3000);
+    expect(doneSteps([{ distanceKm: 10, durationSec: 3000, fit: null }], 330)).toBeNull();
+  });
+});
+
+describe('feu', () => {
+  const fresh = { tone: 'neutral' as const, label: 'Neutre' };
+  it('vert, orange, rouge', () => {
+    expect(sessionLight({ kind: 'quality', fresh, hrv: 'good', rhr: 'good', readiness: 70, sleepAvg: 450 }).color).toBe('green');
+    const o = sessionLight({ kind: 'quality', fresh, hrv: 'warning', rhr: 'good', readiness: 70, sleepAvg: 450 });
+    expect(o.color).toBe('orange');
+    expect(o.reasons).toEqual(['VFC sous ta base']);
+    expect(o.planB).toContain('moitié des répétitions');
+    expect(sessionLight({ kind: 'long', fresh, hrv: 'critical' }).color).toBe('red');
+    expect(sessionLight({ kind: 'easy', fresh, rhr: 'critical', sleepAvg: 330 }).color).toBe('red');
+    expect(sessionLight({ kind: 'easy', fresh, rhr: 'good', sleepAvg: 330 }).reasons).toEqual(['nuits courtes (5 h 30 en moyenne)']);
+  });
+  it('sans santé : la fraîcheur seule', () => {
+    const l = sessionLight({ kind: 'quality', fresh: { tone: 'critical', label: 'Surcharge' } });
+    expect(l).toMatchObject({ color: 'orange', freshOnly: true });
+    expect(sessionLight({ kind: 'quality', fresh }).reasons).toEqual(['fraîcheur : neutre']);
   });
 });

@@ -147,7 +147,7 @@ export class LinkDialogComponent {
       const today = isoDay(this.today);
       const pool = [...this.runs().values()].filter((r) => r.date >= plusDays(m.date, -3) && r.date <= plusDays(m.date, 3) && r.date <= today);
       const ranked = rankCandidates(this.matchSession(m), pool).slice(0, 6);
-      if (m.runs.length && !ranked.some((c) => c.runs.join() === m.runs.join())) ranked.unshift({ runs: m.runs, pair: { score: m.score ?? 0, nature: 0, volume: null, ratio: null, shift: 0 } });
+      if (m.runs.length && !ranked.some((c) => c.runs.join() === m.runs.join())) ranked.unshift({ runs: m.runs, pair: { score: m.score ?? 0, nature: 0, volume: null, ratio: null, shift: 0, structure: null } });
       const out: Choice[] = ranked.map((c) => {
         const owner = c.runs.map((id) => match.byRun.get(id)).find((k) => k && k !== m.key);
         const ownerName = owner ? match.sessions.find((s) => s.key === owner)?.name : null;

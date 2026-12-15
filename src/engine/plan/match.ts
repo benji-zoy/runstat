@@ -5,6 +5,7 @@
 
 import type { PlanKind } from './plan.ts';
 import { type PlanLink, sessionKey } from './links.ts';
+import { type BlockCheck, type PlannedWork, compareStructure, doneBlocks, plannedWork } from './structure.ts';
 
 // ---------------------------------------------------------------------------
 // Entrées et sorties
@@ -21,6 +22,8 @@ export interface MatchSession {
   kind?: PlanKind;
   durationSec: number | null;
   distanceKm: number | null;
+  /** Étapes (« 15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1 ») : blocs de travail prévus */
+  steps?: string | null;
 }
 
 export interface MatchRun {
@@ -34,6 +37,8 @@ export interface MatchRun {
   type: RunType;
   /** Secondes dans les zones < 60 / 60-70 / 70-80 / 80-90 / > 90 % FCmax (FIT) */
   zones5?: number[] | null;
+  /** fit.blocks de l'analyse FIT (version 7) ; absent : structure inconnue, [] : sortie régulière */
+  blocks?: (number | null)[][] | null;
 }
 
 export type SessionState = 'done' | 'adapted' | 'upcoming' | 'late' | 'missed' | 'skipped';
@@ -50,6 +55,12 @@ export interface Completion {
   /** Sans zones de FC : intensité inconnue */
   estimated: boolean;
   color: CompletionColor | null;
+  /** Blocs faits appariés / blocs prévus, sur 100 ; null si la structure n'est pas mesurable */
+  structure: number | null;
+  /** Bloc par bloc (séance structurée face à une sortie analysée) */
+  checks?: BlockCheck[];
+  /** Blocs faits en plus des prévus */
+  extra?: number;
 }
 
 export interface SessionMatch {
@@ -148,12 +159,14 @@ export const QUALITY_HARD_SHARE = 0.15;
 const CANDIDATES_PER_SESSION = 5;
 
 const KEY_KINDS: ReadonlySet<PlanKind> = new Set(['quality', 'long', 'race']);
-const COMPLETION_WEIGHTS: Record<Matchable, { volume: number; intensity: number }> = {
-  quality: { volume: 0.3, intensity: 0.4 },
-  long: { volume: 0.6, intensity: 0.4 },
-  easy: { volume: 0.6, intensity: 0.4 },
-  race: { volume: 1, intensity: 0 },
+const COMPLETION_WEIGHTS: Record<Matchable, { volume: number; intensity: number; structure: number }> = {
+  quality: { volume: 0.3, intensity: 0.4, structure: 0.3 },
+  long: { volume: 0.6, intensity: 0.4, structure: 0 },
+  easy: { volume: 0.6, intensity: 0.4, structure: 0 },
+  race: { volume: 1, intensity: 0, structure: 0 },
 };
+/** Poids du score avec structure (§ 5.4) : nature, volume, structure */
+export const STRUCTURE_WEIGHTS = { nature: 0.4, volume: 0.3, structure: 0.3 };
 
 // ---------------------------------------------------------------------------
 // Dates (jours ISO, sans fuseau)
@@ -191,9 +204,24 @@ interface Candidate {
   durationSec: number;
   distanceKm: number;
   type: RunType;
+  blocks: (number | null)[][] | null;
 }
 
-const single = (r: MatchRun): Candidate => ({ runs: [r], date: r.date, durationSec: r.durationSec, distanceKm: r.distanceKm, type: r.type });
+const single = (r: MatchRun): Candidate => ({ runs: [r], date: r.date, durationSec: r.durationSec, distanceKm: r.distanceKm, type: r.type, blocks: r.blocks ?? null });
+
+/** Blocs de plusieurs sorties mis bout à bout ; inconnus si l'une n'est pas analysée */
+const joinedBlocks = (runs: MatchRun[]) => (runs.every((r) => Array.isArray(r.blocks)) ? runs.flatMap((r) => r.blocks!) : null);
+
+const workCache = new Map<string, PlannedWork[] | null>();
+/** Blocs de travail prévus d'une séance (gardés en cache : les mêmes étapes reviennent souvent) */
+function workOf(s: MatchSession): PlannedWork[] | null {
+  if (!s.steps) return null;
+  if (!workCache.has(s.steps)) {
+    if (workCache.size > 500) workCache.clear();
+    workCache.set(s.steps, plannedWork(s.steps));
+  }
+  return workCache.get(s.steps)!;
+}
 
 function grouped(a: MatchRun, b: MatchRun): Candidate {
   const types = [a.type, b.type];
@@ -201,7 +229,7 @@ function grouped(a: MatchRun, b: MatchRun): Candidate {
   const lead = a.durationSec >= b.durationSec ? a.type : b.type;
   const type: RunType = (['race', 'interval', 'tempo'] as RunType[]).find((t) => types.includes(t))
     ?? ((lead === 'easy' || lead === 'recovery') && durationSec >= 90 * 60 ? 'long' : lead);
-  return { runs: [a, b], date: a.date, durationSec, distanceKm: a.distanceKm + b.distanceKm, type };
+  return { runs: [a, b], date: a.date, durationSec, distanceKm: a.distanceKm + b.distanceKm, type, blocks: joinedBlocks([a, b]) };
 }
 
 /** Sorties seules et paires du même jour (séance coupée en deux, montre relancée) */
@@ -235,10 +263,15 @@ export interface PairScore {
   ratio: number | null;
   /** Jours d'écart */
   shift: number;
+  /** Score de structure (0-1) ; null si les étapes ou l'analyse manquent */
+  structure: number | null;
 }
 
 /** Ressemblance d'une séance et d'une sortie (ou d'un groupe), null si trop éloignées dans le temps */
-export function pairScore(s: MatchSession, c: { date: string; durationSec: number; distanceKm: number; type: RunType }): PairScore | null {
+export function pairScore(
+  s: MatchSession,
+  c: { date: string; durationSec: number; distanceKm: number; type: RunType; blocks?: (number | null)[][] | null },
+): PairScore | null {
   const kind = kindOf(s);
   if (!isMatchable(kind)) return null;
   const shift = Math.abs(dayNum(c.date) - dayNum(s.date));
@@ -246,8 +279,16 @@ export function pairScore(s: MatchSession, c: { date: string; durationSec: numbe
   const nature = NATURE[kind][c.type];
   const ratio = volumeRatio(s, c.durationSec, c.distanceKm);
   const volume = ratio === null ? null : Math.max(0, 1 - Math.abs(Math.log(ratio)) / Math.LN2);
-  const base = volume === null ? nature : 0.55 * nature + 0.45 * volume;
-  return { score: Math.round((base - SHIFT_PENALTY[shift]) * 1000) / 1000, nature, volume, ratio, shift };
+  const work = workOf(s);
+  const done = doneBlocks(c.blocks);
+  const structure = work && done ? compareStructure(work, done).b : null;
+  const W = STRUCTURE_WEIGHTS;
+  const base = structure !== null
+    ? volume === null
+      ? (W.nature * nature + W.structure * structure) / (W.nature + W.structure)
+      : W.nature * nature + W.volume * volume + W.structure * structure
+    : volume === null ? nature : 0.55 * nature + 0.45 * volume;
+  return { score: Math.round((base - SHIFT_PENALTY[shift]) * 1000) / 1000, nature, volume, ratio, shift, structure };
 }
 
 /** Sorties à proposer pour une séance (fenêtre « Quelle sortie correspond ? »), de la plus ressemblante à la moins */
@@ -318,21 +359,34 @@ export function completion(s: MatchSession, runs: MatchRun[]): Completion {
   const zones = zoned ? [0, 1, 2, 3, 4].map((i) => runs.reduce((t, r) => t + r.zones5![i], 0)) : null;
   const total = zones ? zones.reduce((a, b) => a + b, 0) : 0;
   const hard = zones && total > 0 ? (zones[3] + zones[4]) / total : null;
-  let intensity: number | null = null;
-  if (hard !== null && isMatchable(kind) && kind !== 'race') {
+  const work = workOf(s);
+  const done = doneBlocks(joinedBlocks(runs));
+  const st = work && done && kind === 'quality' ? compareStructure(work, done) : null;
+  let intensity: number | null = st?.intensity ?? null;
+  if (intensity === null && hard !== null && isMatchable(kind) && kind !== 'race') {
     intensity = kind === 'quality'
       ? Math.round(Math.min(1, hard / QUALITY_HARD_SHARE) * 100)
       : hard <= EASY_HARD_SHARE ? 100 : Math.max(0, Math.round(100 - (hard - EASY_HARD_SHARE) * 300));
   }
-  const w = isMatchable(kind) ? COMPLETION_WEIGHTS[kind] : { volume: 1, intensity: 0 };
+  const w = isMatchable(kind) ? COMPLETION_WEIGHTS[kind] : { volume: 1, intensity: 0, structure: 0 };
   const parts = [
     volume !== null ? { v: volume, w: w.volume } : null,
     intensity !== null && w.intensity > 0 ? { v: intensity, w: w.intensity } : null,
+    st && w.structure > 0 ? { v: st.structure, w: w.structure } : null,
   ].filter((p): p is { v: number; w: number } => p !== null && p.w > 0);
   const weight = parts.reduce((t, p) => t + p.w, 0);
   const global = weight > 0 ? Math.round(parts.reduce((t, p) => t + p.v * p.w, 0) / weight) : null;
   const color: CompletionColor | null = ratio === null ? null : ratio >= 0.8 && ratio <= 1.2 ? 'green' : ratio >= 0.5 && ratio <= 1.5 ? 'yellow' : 'orange';
-  return { ratio: ratio === null ? null : Math.round(ratio * 100) / 100, volume, intensity, global, estimated: intensity === null && kind !== 'race', color };
+  return {
+    ratio: ratio === null ? null : Math.round(ratio * 100) / 100,
+    volume,
+    intensity,
+    global,
+    estimated: intensity === null && kind !== 'race',
+    color,
+    structure: st ? st.structure : null,
+    ...(st?.checks.length ? { checks: st.checks, extra: st.extra } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------

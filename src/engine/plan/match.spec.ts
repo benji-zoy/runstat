@@ -185,7 +185,7 @@ describe('completion', () => {
 
   it('sans zones de FC : volume seul, note estimée', () => {
     const c = completion(ses('2026-12-08', 'quality', 60), [run('2026-12-08', 'interval', 54)]);
-    expect(c).toEqual({ ratio: 0.9, volume: 90, intensity: null, global: 90, estimated: true, color: 'green' });
+    expect(c).toEqual({ ratio: 0.9, volume: 90, intensity: null, global: 90, estimated: true, color: 'green', structure: null });
   });
 });
 

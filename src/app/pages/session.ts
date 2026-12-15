@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import { sessionKey } from '../../engine/plan/links';
 import { weekOf } from '../../engine/plan/match';
@@ -9,10 +9,14 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
-import { PLAN_KIND_LABELS } from '../core/plan';
-import { STATE_LABELS, planWeekStarts, scoreColor, sessionAt, stepBlocks, withLink, withoutLinks } from '../core/plan-view';
+import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
+import { STATE_LABELS, doneSteps, planWeekStarts, scoreColor, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from '../core/plan-view';
+import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
+import { freshnessState, pmc } from '../core/insights';
+import { dataAge } from '../core/freshness';
+import { SessionFormComponent } from '../ui/forms/session-form';
 import { duration, num, pace } from '../core/format';
-import { isoDay, parseDay } from '../core/stats';
+import { addDays, isoDay, parseDay } from '../core/stats';
 import { Activity } from '../core/models';
 import { IconComponent } from '../ui/icon';
 import { RingComponent } from '../ui/ring';
@@ -29,10 +33,11 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
  */
 @Component({
   selector: 'app-session',
-  imports: [RouterLink, IconComponent, RingComponent, PlanBlocksComponent, LinkDialogComponent],
+  imports: [RouterLink, IconComponent, RingComponent, PlanBlocksComponent, LinkDialogComponent, SessionFormComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     <app-link-dialog #links />
+    <app-session-form #editor (saved)="afterEdit($event)" />
 
     @if (session(); as s) {
       @let p = planned();
@@ -41,6 +46,19 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
         <h1>{{ s.name }}</h1>
         <p class="lede">{{ whenText() }}</p>
       </header>
+
+      @if (light(); as l) {
+        <section class="card light" [attr.data-color]="l.color" role="status">
+          <span class="lamp" aria-hidden="true"></span>
+          <div class="l-txt">
+            <b>{{ l.title }}</b>
+            <span class="muted small">{{ capitalize(l.reasons.join(', ')) }}.{{ l.freshOnly ? ' Sans données de santé, le feu ne lit que ta fraîcheur.' : '' }}</span>
+            @if (l.planB) { <p class="planb"><span class="label">Plan B</span> {{ l.planB }}</p> }
+          </div>
+        </section>
+      } @else if (lightNote(); as n) {
+        <p class="muted small note">{{ n }}</p>
+      }
 
       @if (s.completion && (s.state === 'done' || s.state === 'adapted')) {
         @let c = s.completion;
@@ -55,6 +73,10 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
             @if (c.intensity !== null) {
               <div class="part"><span>Intensité</span><span class="m">{{ c.intensity }}</span></div>
               <div class="bar"><i [style.width.%]="c.intensity" [class.warn]="c.intensity < 80"></i></div>
+            }
+            @if (c.structure !== null) {
+              <div class="part"><span>Structure</span><span class="m">{{ c.structure }}</span></div>
+              <div class="bar"><i [style.width.%]="c.structure" [class.warn]="c.structure < 80"></i></div>
             }
             @if (c.estimated) {
               <span class="muted small">Note estimée : pas de zones de FC (FIT) pour juger l'intensité.</span>
@@ -77,8 +99,38 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
 
       @if (blocks(); as b) {
         <section class="card">
-          <span class="label">{{ s.runs.length ? 'Prévu' : 'Déroulé' }}</span>
-          <app-plan-blocks [blocks]="b" />
+          <span class="label">{{ done() ? 'Prévu et réalisé' : s.runs.length ? 'Prévu' : 'Déroulé' }}</span>
+          <app-plan-blocks [blocks]="b" [done]="done()" />
+          @if (s.runs.length && !done()) {
+            <p class="muted small note">Pas de bloc de travail lu dans la sortie : il faut le FIT (bouton « Affiner avec le tracé » de la sortie).</p>
+          }
+        </section>
+      }
+
+      @if (s.completion?.checks; as checks) {
+        <section class="card">
+          <span class="label">Répétitions{{ s.completion!.extra ? ' · ' + s.completion!.extra + ' bloc' + (s.completion!.extra! > 1 ? 's' : '') + ' de plus que prévu' : '' }}</span>
+          <div class="table-wrap">
+            <table class="reps">
+              <thead><tr><th>#</th><th>Prévu</th><th>Fait</th><th>Allure</th><th>FC</th><th></th></tr></thead>
+              <tbody>
+                @for (c of checks; track $index) {
+                  <tr [attr.data-status]="c.status">
+                    <td class="m">{{ $index + 1 }}</td>
+                    <td>{{ c.planned.label }}</td>
+                    @if (c.done; as d) {
+                      <td class="m">{{ num(d.m) }} m · {{ duration(d.sec) }}</td>
+                      <td class="m">{{ pace(d.pace) }}</td>
+                      <td class="m">{{ d.hr ?? '–' }}</td>
+                    } @else {
+                      <td colspan="3" class="muted">non fait</td>
+                    }
+                    <td><span class="st">{{ statusLabel[c.status] }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </section>
       }
 
@@ -105,6 +157,9 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
 
       @if (entries.available()) {
         <div class="row-actions">
+          @if (target(); as t) {
+            <button type="button" class="btn" (click)="editor.open(t, s.key)"><app-icon name="edit" />Modifier</button>
+          }
           @if (s.kind === 'strength') {
             @if (s.date <= today()) {
               <button type="button" class="btn" (click)="toggleStrength()">{{ s.state === 'done' ? 'Décocher' : 'Cocher faite' }}</button>
@@ -118,6 +173,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
             <button type="button" class="btn" (click)="links.openSession(s.key)"><app-icon name="link" />{{ s.runs.length ? 'Changer l’association' : 'Associer une sortie' }}</button>
           }
         </div>
+        @if (!target() && planned() && !planned()!.imported) { <p class="muted small note">{{ corosNote }} pour la changer.</p> }
         @if (error().length) { <p class="error small" role="alert">{{ error()[0] }}</p> }
       }
       <a class="go" routerLink="/journal" [queryParams]="{ section: 'plan' }">Voir la semaine <app-icon name="arrow" /></a>
@@ -153,6 +209,22 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
     .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .go { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent-text); font-weight: 600; text-decoration: none; min-height: 44px; }
     .missing { justify-items: start; }
+    .note { margin: 0; }
+    .light { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.9rem; }
+    .lamp { width: 18px; height: 18px; margin-top: 0.15rem; border-radius: 50%; background: var(--accent-fill); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-fill) 22%, transparent); }
+    .light[data-color='orange'] .lamp { background: var(--amber); box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 22%, transparent); }
+    .light[data-color='red'] .lamp { background: var(--bad); box-shadow: 0 0 0 5px color-mix(in srgb, var(--bad) 22%, transparent); }
+    .l-txt { display: grid; gap: 0.25rem; }
+    .planb { margin: 0.3rem 0 0; font-size: 0.88rem; }
+    .planb .label { margin-right: 0.35rem; }
+    .table-wrap { overflow-x: auto; }
+    .reps { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .reps th { text-align: left; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 0 0.5rem 0.35rem 0; }
+    .reps td { padding: 0.35rem 0.5rem 0.35rem 0; border-top: 1px solid var(--border); white-space: nowrap; }
+    .reps .st { font-size: 0.72rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 99px; background: color-mix(in srgb, var(--accent-fill) 20%, transparent); color: var(--accent-text); }
+    .reps tr[data-status='fast'] .st, .reps tr[data-status='slow'] .st { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+    .reps tr[data-status='missing'] .st { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+    .reps tr[data-status='free'] .st { background: var(--surface-3); color: var(--text-secondary); }
     .small { font-size: 0.8rem; }
     .error { color: var(--bad); margin: 0; }
   `,
@@ -163,6 +235,7 @@ export class SessionPage {
   protected readonly entries = inject(EntriesService);
   private readonly period = inject(PeriodService);
   private readonly location = inject(Location);
+  private readonly router = inject(Router);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap);
   protected readonly links = viewChild.required<LinkDialogComponent>('links');
 
@@ -188,6 +261,59 @@ export class SessionPage {
     const ids = this.session()?.runs ?? [];
     return ids.map((id) => this.data.activities().find((a) => a.id === id)).filter((a): a is Activity => !!a);
   });
+  /** Déroulé réalisé (fit.blocks des sorties rapprochées), blocs hors cible marqués */
+  protected readonly done = computed(() => {
+    const checks = this.session()?.completion?.checks ?? [];
+    const off = new Set(checks.map((c, i) => (c.status === 'fast' || c.status === 'slow' ? i : -1)).filter((i) => i >= 0));
+    return this.runs().length ? doneSteps(this.runs(), this.sci.loadRates().easyPace, off) : null;
+  });
+  protected readonly statusLabel = { ok: 'dans la cible', fast: 'trop vite', slow: 'trop lent', missing: 'manquant', free: 'fait' } as const;
+
+  /** Plan importé (objectif ou cycle) qui contient la séance : elle se modifie dans RunStat */
+  protected readonly target = computed<PlanTarget | null>(() => {
+    const s = this.session();
+    if (!s) return null;
+    const targets = [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)];
+    return targets.find((t) => planSessionByKey(t, s.key)) ?? null;
+  });
+  protected readonly corosNote = COROS_ONLY_NOTE;
+
+  /** Feu : seulement pour une séance d'aujourd'hui ou de demain encore à faire */
+  private readonly lightDue = computed(() => {
+    const s = this.session();
+    return !!s && s.state === 'upcoming' && s.date <= isoDay(addDays(this.period.today, 1));
+  });
+  private readonly healthToday = computed(() => {
+    const h = this.data.data()?.health;
+    return h ? healthNow(h) : null;
+  });
+  private readonly healthStale = computed(() => {
+    const h = this.healthToday();
+    return h ? dataAge(h.date, this.period.today) : null;
+  });
+  protected readonly light = computed(() => {
+    const s = this.session();
+    if (!s || !this.lightDue() || this.healthStale()?.stale) return null;
+    const h = this.data.data()?.health;
+    const now = this.healthToday();
+    const tsb = pmc(this.data.activities(), this.period.today).at(-1)?.tsb ?? 0;
+    return sessionLight({
+      kind: s.kind,
+      fresh: freshnessState(tsb),
+      hrv: hrvStatus(now?.hrv)?.tone ?? null,
+      rhr: rhrStatus(now?.rhr)?.tone ?? null,
+      readiness: h && now ? (readinessFor(h, now.date)?.score ?? null) : null,
+      sleepAvg: h ? (sleepDebt(h, this.period.today)?.avg ?? null) : null,
+    });
+  });
+  protected readonly lightNote = computed(() => {
+    const s = this.session();
+    if (!s || s.state !== 'upcoming') return null;
+    if (this.lightDue() && this.healthStale()?.stale) return `Données de santé ${this.healthStale()!.label ?? 'anciennes'} : synchronise pour le feu du jour.`;
+    return this.lightDue() ? null : 'Le feu (VFC, FC de repos, sommeil, fraîcheur) s’allume la veille de la séance.';
+  });
+  protected capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
   protected readonly blocks = computed(() => stepBlocks(this.planned()?.steps, this.sci.loadRates().easyPace, this.sci.athlete().hrMax));
   protected readonly stepLines = computed(() => (this.planned()?.steps ?? '').split(/\s\+\s/).map((x) => x.trim()).filter(Boolean));
   protected readonly weekNumber = computed(() => {
@@ -215,6 +341,13 @@ export class SessionPage {
   });
 
   protected day = (iso: string) => longDate.format(parseDay(iso));
+
+  /** Séance modifiée : suivre sa nouvelle adresse (date ou nom changés), ou revenir à la semaine si elle est supprimée */
+  protected afterEdit(key: string | null): void {
+    const m = this.sci.planMatch();
+    const link = key && m ? sessionLink(m, key) : null;
+    void this.router.navigate(link ?? ['/journal'], { replaceUrl: true, ...(link ? {} : { queryParams: { section: 'plan' } }) });
+  }
 
   protected back(): void {
     this.location.back();
