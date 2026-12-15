@@ -200,6 +200,19 @@ describe('EntriesService (NAS)', () => {
     });
   });
 
+  describe('liens du plan', () => {
+    const file = { v: 1 as const, links: [{ session: '2026-12-09|footing', activities: ['1'], at: '2026-12-12T08:10:00Z' }] };
+
+    it('PUT /api/plan-links sans suivre de reconstruction, snapshot mis à jour', async () => {
+      data.set({ activities: [], goals: [] });
+      respond = () => json({ saved: file });
+      await service().savePlanLinks(file);
+      expect(calls[0]).toMatchObject({ url: 'api/plan-links', method: 'PUT', body: file });
+      expect(data().planLinks).toEqual(file);
+      expect(followed).toBe(0);
+    });
+  });
+
   describe('envoi du plan dans COROS', () => {
     it('refus du service : erreur avec son message', async () => {
       respond = () => json({ error: 'plan déjà commencé' }, { status: 409 });

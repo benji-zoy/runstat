@@ -12,6 +12,7 @@
 //   POST /api/fit?id=<labelId | strava:id | garmin:id> → tracé d'une seule sortie (« Affiner avec le tracé ») : 202 | 400 | 409
 //   GET|PUT /api/goals, GET|PUT /api/athlete, GET|PUT /api/sources, GET|PUT|DELETE /api/results/<id>[?replaces=date-….json]
 //     → saisie depuis le site (scripts/sync/entries.mjs), puis reconstruction seule (run.mjs --rebuild) : 200 | 400 | 404
+//   GET|PUT /api/plan-links → liens manuels séances prévues ↔ sorties (data-raw/plan-links.json), sans reconstruction
 //   GET|PUT /api/cycles → cycles d'entraînement sans course (data-raw/cycles.json), puis reconstruction
 //   GET|PUT|DELETE /api/plans/<goalId> → plan d'entraînement importé (data-raw/plans/<goalId>.json), puis reconstruction
 //   POST /api/plans/<goalId>/coros → envoi du plan dans le calendrier COROS (run.mjs --coros-plan, en file) : 202 | 404 | 409
@@ -30,7 +31,7 @@
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePlan, validateSources,
+  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePlan, validatePlanLinks, validateSources,
   writeJsonAtomic,
 } from './entries.mjs';
 import { fileKey, readSources } from './sources.mjs';
@@ -51,7 +52,7 @@ const SIZE_TTL_MS = 60_000;
 const DATA_FILES = new Set(['coros.json', 'routes.json']);
 /** Chronologie d'une sortie (zone snapshot, src/engine/snapshot/build.ts) : clé de fichier de l'identifiant (fileKey) */
 const TIMELINE_FILE = /^timelines\/(\d{1,30}|(?:strava|garmin)-\d{1,30})\.json\.gz$/;
-const ENTRY = /^\/api\/(goals|cycles|athlete|sources|results\/[^/]+|plans\/[^/]+)$/;
+const ENTRY = /^\/api\/(goals|cycles|plan-links|athlete|sources|results\/[^/]+|plans\/[^/]+)$/;
 const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
 const LAN_LOCKED = ['/api/export', '/api/strava/client', '/api/garmin/key', '/api/strava/archive', '/api/strava/connect', '/api/coros/connect', '/api/google/connect'];
@@ -186,6 +187,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
     if (req.method === 'GET') {
       if (path === '/api/goals') return send(res, 200, readJsonFile(goalsFile, []));
       if (path === '/api/cycles') return send(res, 200, readJsonFile(join(raw, 'cycles.json'), []));
+      if (path === '/api/plan-links') return send(res, 200, readJsonFile(join(raw, 'plan-links.json'), { v: 1, links: [] }));
       if (path === '/api/athlete') return send(res, 200, readJsonFile(athleteFile, null));
       if (path === '/api/sources') return send(res, 200, readSources(raw));
       return send(res, 200, readJsonFile(join(raw, 'results', `${fileKey(result[1])}.json`), null));
@@ -203,6 +205,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
         if (path === '/api/goals') writeJsonAtomic(goalsFile, (saved = validateGoals(body)));
         else if (path === '/api/cycles')
           writeJsonAtomic(join(raw, 'cycles.json'), (saved = validateCycles(body, readJsonFile(goalsFile, []).map((g) => g.id))));
+        else if (path === '/api/plan-links') writeJsonAtomic(join(raw, 'plan-links.json'), (saved = validatePlanLinks(body)));
         else if (path === '/api/athlete') writeJsonAtomic(athleteFile, (saved = validateAthlete(body)));
         else if (path === '/api/sources') writeJsonAtomic(sourcesFile, (saved = validateSources(body)));
         else if (plan) writeJsonAtomic(planFile, (saved = validatePlan(plan[1], body)));
@@ -213,7 +216,8 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       throw e;
     }
     // Écritures atomiques : sans risque pendant un run, qui sera simplement suivi d'une reconstruction
-    enqueue(user, jobs.rebuild());
+    // (les liens du plan se lisent côté client : le site recharge le fichier, sans reconstruction)
+    if (path !== '/api/plan-links') enqueue(user, jobs.rebuild());
     const st = syncStatus(user);
     send(res, 200, { saved: saved ?? null, running: st.running, startedAt: st.startedAt });
   }

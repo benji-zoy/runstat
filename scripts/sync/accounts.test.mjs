@@ -199,6 +199,21 @@ test('API : cycles sans course de B, validés et cloisonnés', async () => {
   assert.equal((await api('tailnet', '/api/cycles', { login: 'bob@exemple.fr', method: 'PUT', body: [{ ...cycles[0], weeks: 30 }] })).status, 400);
 });
 
+test('API : liens manuels du plan de B (sans reconstruction, validés, cloisonnés)', async () => {
+  const file = { v: 1, links: [{ session: '2026-12-09|6 × 1000 m', activities: ['482913'], at: '2026-12-12T08:10:00Z' }, { activity: '482777', unplanned: true, at: '2026-12-12T08:11:00Z' }] };
+  assert.deepEqual((await json(await api('tailnet', '/api/plan-links', { login: 'bob@exemple.fr' }))).body, { v: 1, links: [] });
+  const put = await json(await api('tailnet', '/api/plan-links', { login: 'bob@exemple.fr', method: 'PUT', body: file }));
+  assert.equal(put.status, 200);
+  assert.deepEqual(put.body.saved, file);
+  assert.deepEqual(JSON.parse(readFileSync(raw('bob', 'plan-links.json'), 'utf8')), file);
+  assert.equal(existsSync(raw('alice', 'plan-links.json')), false);
+  assert.deepEqual((await json(await api('tailnet', '/api/plan-links', { login: 'alice@exemple.fr' }))).body, { v: 1, links: [] });
+  // Pas de reconstruction mise en file par cette saisie
+  assert.equal(put.body.running, false);
+  for (const body of [{ v: 1, links: [{ ...file.links[0], extra: 1 }] }, { v: 1, links: [file.links[0], { ...file.links[0], activities: ['1'] }] }, { v: 1, links: [{ ...file.links[0], reason: 'x'.repeat(121) }] }])
+    assert.equal((await api('tailnet', '/api/plan-links', { login: 'bob@exemple.fr', method: 'PUT', body })).status, 400);
+});
+
 test('API : plan importé de B (écriture cloisonnée, suppression, envoi COROS en file)', async () => {
   const plan = { importedAt: '2026-11-11T08:00:00.000Z', sessions: [{ date: '2026-11-17', kind: 'easy', name: 'Footing', durationMin: 45 }] };
   const put = await json(await api('tailnet', '/api/plans/semi-b', { login: 'bob@exemple.fr', method: 'PUT', body: plan }));

@@ -191,6 +191,37 @@ describe('synchro des sources', () => {
     expect((await raw.keys()).some((k) => k.startsWith('raw/'))).toBe(false);
   });
 
+  it('COROS : les séances prévues passées passent dans planned-history.json avant que planned.json soit remplacé', async () => {
+    const old = (date: string, name: string, distanceKm: number) => ({ date, name, distanceKm, durationSec: 3000, load: 50 });
+    const raw = new MemoryStore({
+      'sources.json': '{"activities":"coros","health":"none"}',
+      // calendrier de la synchro précédente : deux séances passées, une d'aujourd'hui, une à venir
+      'planned.json': JSON.stringify({
+        source: 'coros', fetchedAt: '2026-03-08T08:00:00Z', from: '2026-03-06', to: '2026-07-04',
+        sessions: [old('2026-03-07', 'Footing  A', 8), old('2026-03-09', 'Fractionné', 10), old('2026-03-10', 'Footing du jour', 6), old('2026-03-12', 'Footing 45 min', 7.5)],
+      }),
+      // historique existant : même séance que « Footing A » (remplacée), une vieille de plus d'un an (écartée), une récente (gardée)
+      'planned-history.json': JSON.stringify({
+        source: 'coros', fetchedAt: '2026-03-01T08:00:00Z',
+        sessions: [old('2025-03-01', 'Trop vieille', 5), old('2026-03-07', 'footing a', 5), old('2026-02-20', 'Sortie longue', 18)],
+      }),
+    });
+    const tokens = await tokenStore(raw);
+    const coros = corosClient({ tokens, fetch: fakeCoros().fetch });
+    await sourceSync(raw, { coros, tokens }, { ...quiet, stage: false }).syncAll();
+    const hist = JSON.parse((await raw.readText('planned-history.json'))!);
+    expect(hist).not.toHaveProperty('from');
+    expect(hist).not.toHaveProperty('to');
+    expect(hist.sessions.map((x: { date: string; name: string; distanceKm: number }) => [x.date, x.name, x.distanceKm])).toEqual([
+      ['2026-02-20', 'Sortie longue', 18],
+      ['2026-03-07', 'Footing  A', 8],
+      ['2026-03-09', 'Fractionné', 10],
+    ]);
+    // Une seconde synchro ne change rien (idempotent) ; la séance d'aujourd'hui attend le lendemain
+    await sourceSync(raw, { coros, tokens }, { ...quiet, stage: false }).syncAll();
+    expect(JSON.parse((await raw.readText('planned-history.json'))!).sessions).toHaveLength(3);
+  });
+
   it('COROS : quota FIT atteint, la synchro réussit quand même', async () => {
     const raw = new MemoryStore();
     const tokens = await tokenStore(raw);
