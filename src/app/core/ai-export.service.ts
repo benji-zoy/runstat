@@ -5,7 +5,7 @@ import { ScienceService } from './science.service';
 import { Activity } from './models';
 import { GoalEvaluation } from './goals';
 import { PlanTarget } from './plan';
-import { AiInput, AiOptions } from './ai/context';
+import { AiInput, AiOptions, followOf } from './ai/context';
 import { AiDoc, AiExportKind, CycleRequest, PlanRequest, cycleExport, debriefExport, goalExport, planAdjustExport, planExport, profileExport, runExport } from './ai/exports';
 
 /** Ce dont on veut discuter : une sortie, un objectif (à venir ou passé) ou le profil */
@@ -41,7 +41,14 @@ export class AiExportService {
     fitness: this.store.data()?.fitness ?? null,
     caps: this.sci.caps(),
     today: this.today,
+    follow: followOf(this.sci.planMatch(), this.today),
   }));
+
+  /** Le plan suivi, nommé d'après l'objectif ou le plan dont on parle */
+  private named(name: string): AiInput {
+    const i = this.input();
+    return { ...i, follow: i.follow ? { ...i.follow, name } : i.follow };
+  }
 
   /** Exports possibles pour un sujet, le premier par défaut */
   kinds(subject: AiSubject): AiExportKind[] {
@@ -56,7 +63,7 @@ export class AiExportService {
 
   /** Export « Plan d'entraînement » à partir des choix de l'assistant */
   buildPlan(e: GoalEvaluation, opts: AiOptions, request: PlanRequest): AiDoc {
-    return planExport(e, this.input(), { ...opts, health: opts.health && this.hasHealth() }, request);
+    return planExport(e, this.named(e.goal.name), { ...opts, health: opts.health && this.hasHealth() }, request);
   }
 
   /** Export « Cycle d'entraînement » (sans course) */
@@ -70,7 +77,7 @@ export class AiExportService {
     if ('run' in subject) return runExport(subject.run, input, o, this.sci.conditions(subject.run));
     if ('adjust' in subject) {
       const t = subject.adjust;
-      return t.plan ? planAdjustExport(t.name, t.plan, input, o) : null;
+      return t.plan ? planAdjustExport(t.name, t.plan, this.named(t.name), o) : null;
     }
     if ('profile' in subject) return profileExport(input, o, this.sci.matrix(), this.sci.goals());
     const e = subject.goal;

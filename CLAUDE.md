@@ -124,7 +124,7 @@ synchro, voir Synchronisation). Restent en Node : `server.mjs`, `import-health.m
 - Changement du moteur : `npm run data` avant / après sur la même copie de `data-raw/`, puis
   `node scripts/compare-snapshot.mjs <avant> <après>` (coros.json hors generatedAt, routes.json, fit-derived/, missing-details.txt) :
   zéro écart attendu, sauf changement voulu (alors incrémenter `FIT_VERSION` si l'analyse FIT change).
-- **Chronologies** (`fit/timeline.ts`, `FIT_VERSION` 6) : `analyse()` produit aussi `timeline`, un point tous les 10 m
+- **Chronologies** (`fit/timeline.ts`, `FIT_VERSION` 7 depuis `fit.blocks`, voir Suivi du plan) : `analyse()` produit aussi `timeline`, un point tous les 10 m
   `[dist m, t s, lat, lon, alt lissée, FC]` (positions et FC comblées par interpolation ; null sans GPS : tapis). `buildFit` la met à part
   dans `fit-derived/<clé>.timeline.json.gz` (le résumé n'en garde que l'empreinte `timeline` = `version-points-octets`), `buildSnapshot` la
   retire du snapshot (`timelines` du résultat : empreinte par sortie) et `writeSnapshot` recopie dans la zone snapshot
@@ -550,6 +550,33 @@ puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ``
 - Tests : `src/engine/plan/plan.spec.ts`, `core/plan.spec.ts`, `core/ai/exports.spec.ts` (aller-retour du format), `accounts.test.mjs`
   (routes du NAS).
 
+## Suivi du plan (séances prévues ↔ faites, `src/engine/plan/match.ts`, `core/plan-view.ts`, `pages/plan.ts`, `pages/session.ts`)
+
+Spec : `docs/spec-rapprochement-plan.md`. Le calendrier fusionné (`planCalendar` : COROS prioritaire semaine par semaine, plan importé, cycles) est rapproché des
+sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapshot` : un lien manuel s'applique sans reconstruction).
+- **Données** : `data-raw/planned-history.json` (séances COROS passées, versées à chaque synchro du calendrier avant de remplacer `planned.json`, un an,
+  recopié dans `planned.history` du snapshot ; sauvegardé) et `data-raw/plan-links.json` (`{ v: 1, links }` : `session` = clé `<date>|<nom normalisé>` (`sessionKey`, `links.ts`) + `activities` (1 à 3)
+  ou `missed` / `skipped` (+ `reason`) / `done` (renfo), `activity` + `unplanned` ; `validatePlanLinks` dans `entries.ts`, 2 000 liens ; `remapPlanLinks` suit une séance renommée).
+  `GET|PUT /api/plan-links` (garde `X-RunStat`, ≤ 64 Ko) **sans reconstruction** ; en local-first, zone raw (sauvegardée) ; recopié dans `planLinks` du snapshot ; `EntriesService.savePlanLinks`.
+- **`match.ts`** (pur) : score d'un couple `S` = 0,55 nature + 0,45 volume (0,4 / 0,3 / 0,3 avec la structure, voir plus bas), moins une pénalité de décalage (0 / 0,05 / 0,12 / 0,25 selon les jours, jamais hors de la semaine à un jour près), candidat dès 0,35. Affectation **par semaine** maximisant Σ poids × S
+  (séance clé ×1,5), sorties du même jour regroupées si leur somme ressemble mieux ; égalités départagées par le décalage puis la date. **Doutes** : lien dont la perte coûte moins de 0,15 ou S < 0,5, posé
+  seulement sur les 14 derniers jours. **Liens manuels prioritaires** (retirés de l'affectation avant le calcul). États : `done`, `adapted` (note < 80), `upcoming`, `late` (semaine pas finie), `missed`, `skipped` ;
+  sortie sans séance = « non prévue », jamais une pénalité. **Complétion** (volume, intensité par zones, `estimated` sans FIT) notée sur 100, couleurs vert / jaune / orange. **Assiduité** : `adherence` (4 semaines et tout le plan,
+  `keyLast4` = qualité + longue + course, série de semaines complètes, sautées comptées à part comme manquées). Renfo et autres : hors rapprochement, cochés à la main, `adherence.strength` à part.
+  Un footing raccourci reste lié (état « adapté ») au lieu d'être déclaré manqué.
+- **Écrans** : Journal › Plan (`pages/plan.ts` : semaines, doutes avec pastille sur l'onglet, assiduité), fiche séance `/seance/:date/:n` (`pages/session.ts`), fenêtre « Quelle sortie correspond ? »
+  (`ui/forms/link-dialog.ts`, effets dits avant d'enregistrer, « Détection auto »), anneaux de complétion (`ui/ring.ts`) sur Aujourd'hui, blocs prévus (`ui/plan-blocks.ts`), séance liée et « Associer à une séance prévue » sur la fiche d'une sortie.
+- **Édition dans l'appli** (`ui/forms/session-form.ts`, `editSession` / `addSession` / `removeSession` de `engine/plan/plan.ts`) : modifier, ajouter ou supprimer une séance du plan importé ; un plan déjà envoyé dans COROS passe « à renvoyer » (`coros.editedAt`) ; les liens suivent (`remapPlanLinks`).
+- **`runstat-plan-update`** (`PLAN_UPDATE_FORMAT`, export « Ajuster mon plan », `parsePlanMarkdown` → `update`, `restDays`, `mergePlanDays`) : l'IA ne rend que les jours modifiés, qui remplacent ceux du plan ; le futur seulement.
+- **`fit.blocks`** (`analyse()`, `FIT_VERSION` 7) : blocs de travail `[début m, distance m, durée s, vitesse m/s, FC]` (40 au plus), d'abord depuis les tours de la montre s'ils ressemblent à une séance structurée, sinon par la vitesse ajustée à la pente (deux groupes) ; aucun bloc si la sortie est régulière. Réglages : PR #49.
+- **Structure (lot 6)** : structure des séances (`src/engine/plan/structure.ts` : blocs de travail prévus d'après les étapes face à `fit.blocks`, score 0,4 nature + 0,3 volume + 0,3 structure, complétion bloc par bloc ± 5 s/km), graphique prévu / réalisé et feu sur la fiche d'une séance à venir.
+- **Effets** : *indice de préparation* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, sortie longue, bloc et km à l'allure) est multiplié par
+  l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
+  plan suivi, assiduité sur 4 semaines, séances manquées ou sautées avec la raison, complétion moyenne, jamais un nom de sortie ; *cycles* (`cycleTracking` prend les états du rapprochement ; seule une séance inconnue du rapprochement
+  retombe sur « une sortie le même jour ») ; *Aujourd'hui* (séance du jour faite d'après le lien).
+- **Étapes COROS** : non lues. `queryScheduledWorkoutDetails` ne répond que pour une séance **isolée** (date + `idInPlan`), pas pour celles d'un plan (`queryTrainingPlanDetails`), qui sont le cas courant, et la forme de sa réponse n'est pas vérifiée : l'outil n'est pas dans `READ_TOOLS`.
+- Tests : `engine/plan/match.spec.ts`, `core/goals.spec.ts` (assiduité), `core/ai/exports.spec.ts`, `core/plan.spec.ts`, `accounts.test.mjs`.
+
 ## Cycles sans course (`core/cycle.ts`, `pages/cycle.ts`, `/cycles/:id`)
 
 Même système que le plan d'une course, pour qui n'a pas d'objectif précis. `data-raw/cycles.json` (`validateCycles` : `{ id, name,
@@ -611,7 +638,7 @@ sur la fiche de la course (« Temps puce, gels, ressenti ») ; à la main : `"de
 courses), Tanda, Vickers, vitesse critique (Smyth & Muniz-Pumares), indice de forme Runalyze, marathon shape,
 TRIMP, Foster, ACWR, classification des séances, EF + anomalies (z-score MAD), Theil-Sen, chaleur (règle de Hadley),
 km-effort (ITRA D+/100, plus D−/300 ; D− absent = D+), index de polarisation. `src/engine/fit/analyse.ts` (lancé par `scripts/build-fit.mjs`) : meilleurs efforts, courbe d'allure, GAP (Minetti),
-zones, découplage Pa:HR, durabilité, tours au km, TRIMP seconde par seconde, tracé GPS.
+zones, découplage Pa:HR, durabilité, tours au km, TRIMP seconde par seconde, tracé GPS, blocs de travail (`blocks`, voir Suivi du plan).
 Les meilleurs efforts FIT (meilleur passage sur 400 m … marathon dans n'importe quelle sortie) alimentent Comprendre › Records › Segments (bascule « Ajusté à la pente » : GAP, 16 semaines / tous les FIT)
 (`effortIn` dans `insights.ts` : sans FIT, meilleur km Coros ou allure moyenne d'une sortie de la distance à +5 %).
 `src/app/core/durability.ts` : perte d'efficacité 1er/dernier tiers, dérive de FC à allure égale, début de dégradation,

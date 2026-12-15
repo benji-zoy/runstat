@@ -7,7 +7,9 @@ import { runnerMatrix } from '../matrix';
 import { conditionsCost, personalCoefficients } from '../conditions';
 import { CAPABILITIES } from '../sources';
 import { parseDay } from '../stats';
-import { AiInput, AiOptions, age, trainingPaces } from './context';
+import { AiInput, AiOptions, age, followOf, trainingPaces } from './context';
+import { matchPlan } from '../../../engine/plan/match';
+import { sessionKey } from '../../../engine/plan/links';
 import { PlanRequest, cycleExport, terrainPrompt, debriefExport, goalExport, planAdjustExport, planExport, profileExport, runExport, scrubNames, volumeRule } from './exports';
 import { PlanSession, TrainingPlan, mergePlanDays, parsePlanMarkdown, parseSteps } from '../../../engine/plan/plan';
 
@@ -158,6 +160,46 @@ describe('export pour une IA', () => {
     expect(parsed.ignored).toEqual([]);
     for (const s of parsed.sessions.filter((x) => x.steps)) expect(parseSteps(s.steps!)).not.toBeNull();
     expectPrivate(md);
+  });
+
+  it('dit le plan suivi : assiduité, séances manquées ou sautées avec la raison, complétion, sans nom de sortie', () => {
+    const sessions = [
+      { date: '2026-02-24', name: 'Sortie longue', kind: 'long' as const, durationSec: 6000, distanceKm: 18 },
+      { date: '2026-03-03', name: 'Footing du mardi', kind: 'easy' as const, durationSec: 2700, distanceKm: 8 },
+      { date: '2026-03-05', name: 'Seuil 3 × 10 min', kind: 'quality' as const, durationSec: 3600, distanceKm: 10 },
+      { date: '2026-03-10', name: 'Footing', kind: 'easy' as const, durationSec: 2400, distanceKm: 7 },
+    ];
+    const runs = [{ id: 'z1', date: '2026-02-24', durationSec: 6000, distanceKm: 18, type: 'long' as const }];
+    const links = [{ session: sessionKey('2026-03-05', 'Seuil 3 × 10 min'), activities: [], skipped: true, reason: 'Fatigue, nuit courte', at: '2026-03-05T08:00:00Z' }];
+    const follow = followOf(matchPlan(sessions, runs, links, '2026-03-11'), today, 'Marathon de Testville')!;
+    expect(follow.last4).toMatchObject({ done: 1, due: 3 });
+    expect(follow.keyLast4).toMatchObject({ done: 1, due: 2 });
+    expect(follow.missed.map((m) => [m.date, m.state, m.reason ?? null])).toEqual([
+      ['2026-03-03', 'missed', null], ['2026-03-05', 'skipped', 'Fatigue, nuit courte'], ['2026-03-10', 'late', null],
+    ]);
+    expect(followOf(null, today)).toBeNull();
+
+    const withFollow: AiInput = { ...input, follow };
+    const plan: TrainingPlan = { goalId: 'g', importedAt: '2026-03-01T10:00:00.000Z', sessions: [{ date: '2026-03-12', kind: 'easy', name: 'Footing', durationMin: 45, distanceKm: 8 }] };
+    const docs = {
+      adjust: planAdjustExport('Marathon de Testville', plan, withFollow, summary).markdown,
+      profile: profileExport(withFollow, summary, null, []).markdown,
+      plan: planExport(evaluate(data.goals!.find((g) => g.id === 'trail-test')!), withFollow, summary, {
+        volume: null, sessions: null, days: [], longDays: [], mode: 'normal', strength: null, secondaries: [], checks: [],
+      }).markdown,
+    };
+    for (const md of Object.values(docs)) {
+      expect(md).toContain('## Suivi du plan, 4 dernières semaines');
+      expect(md).toContain('Assiduité : 1 sur 3 (33 %)');
+      expect(md).toContain('Fatigue, nuit courte');
+      expect(md).toContain('sautée volontairement');
+      expect(md).toContain('**Suivi du plan**');
+      expectPrivate(md);
+    }
+    expect(docs.adjust).toContain('Plan suivi : Marathon de Testville');
+    // Sans plan suivi, rien de tout cela
+    expect(planAdjustExport('X', plan, input, summary).markdown).not.toContain('Suivi du plan');
+    expect(profileExport(input, summary, null, []).markdown).not.toContain('Suivi du plan');
   });
 
   it('prépare « Ajuster mon plan » : plan à venir, prévu face au fait, motif, format relu par l\'import', () => {
