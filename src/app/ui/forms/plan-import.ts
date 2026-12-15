@@ -1,13 +1,17 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { mergePlan, parsePlanMarkdown } from '../../../engine/plan/plan';
+import { PlanSession, mergePlan, mergePlanDays, parsePlanMarkdown } from '../../../engine/plan/plan';
 import { EntriesService } from '../../core/entries.service';
 import { GoalEvaluation } from '../../core/goals';
 import { PeriodService } from '../../core/period.service';
-import { PlanTarget } from '../../core/plan';
+import { PLAN_KIND_LABELS, PlanTarget } from '../../core/plan';
 import { ScienceService } from '../../core/science.service';
 import { isoDay, parseDay } from '../../core/stats';
 import { IconComponent } from '../icon';
 import { errorList } from './form-dialog';
+
+const dayName = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+const describe = (ss: PlanSession[]) =>
+  ss.map((s) => `${PLAN_KIND_LABELS[s.kind]} ${s.name}${s.durationMin ? ` · ${s.durationMin} min` : ''}${s.distanceKm ? ` · ${s.distanceKm} km` : ''}`).join(' + ');
 
 const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
@@ -24,7 +28,7 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
       @if (target(); as t) {
         <form novalidate (submit)="$event.preventDefault(); save()">
           <header>
-            <h2>Importer le plan</h2>
+            <h2>{{ parsed().update ? 'Mettre à jour le plan' : 'Importer le plan' }}</h2>
             <button type="button" class="icon-btn" (click)="close()" aria-label="Fermer"><app-icon name="close" /></button>
           </header>
           <div class="body">
@@ -38,7 +42,35 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
 
             @if (text().trim()) {
               @let p = parsed();
-              @if (p.sessions.length) {
+              @if (p.update) {
+                @if (days().length) {
+                  <ul class="facts">
+                    <li><app-icon name="check" /> Mise à jour de {{ days().length }} jour{{ days().length > 1 ? 's' : '' }} : le reste du plan ne change pas</li>
+                    @if (updatePast()) {
+                      <li class="warn"><app-icon name="warning" /> {{ updatePast() }} jour{{ updatePast() > 1 ? 's' : '' }} avant aujourd'hui ignoré{{ updatePast() > 1 ? 's' : '' }}</li>
+                    }
+                    @if (p.ignored.length) {
+                      <li class="warn"><app-icon name="warning" /> {{ p.ignored.length }} ligne{{ p.ignored.length > 1 ? 's' : '' }} ignorée{{ p.ignored.length > 1 ? 's' : '' }} :
+                        <code class="ignored">{{ p.ignored.slice(0, 3).join(' · ') }}{{ p.ignored.length > 3 ? ' …' : '' }}</code></li>
+                    }
+                  </ul>
+                  <ul class="diff" aria-label="Jour par jour">
+                    @for (d of days(); track d.date) {
+                      <li>
+                        <b>{{ dayName(d.date) }}</b>
+                        <span class="before">{{ d.before || 'rien de prévu' }}</span>
+                        <span class="arrow" aria-hidden="true">→</span>
+                        <span class="after" [class.cleared]="!d.after">{{ d.after || 'jour vidé' }}</span>
+                      </li>
+                    }
+                  </ul>
+                  @if (effect(); as fx) {
+                    <p class="effect">Indice {{ fx.before }} → <b>{{ fx.after }}</b> avec ces changements</p>
+                  }
+                } @else {
+                  <p class="warn" role="alert">Aucun jour à modifier à partir d'aujourd'hui : il faut des lignes « date | type | nom | … » ou « date | repos ».</p>
+                }
+              } @else if (p.sessions.length) {
                 <ul class="facts">
                   <li><app-icon name="check" /> {{ p.sessions.length }} séance{{ p.sessions.length > 1 ? 's' : '' }} lue{{ p.sessions.length > 1 ? 's' : '' }}
                     ({{ running() }} de course{{ strength() ? ', ' + strength() + ' de renfo' : '' }}) sur {{ weeks() }} semaine{{ weeks() > 1 ? 's' : '' }},
@@ -78,7 +110,7 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
           <footer>
             <span class="spacer"></span>
             <button type="button" class="btn" (click)="close()">Annuler</button>
-            <button type="submit" class="btn primary" [disabled]="!parsed().sessions.length || entries.saving()">{{ entries.saving() ? 'Enregistrement…' : 'Enregistrer le plan' }}</button>
+            <button type="submit" class="btn primary" [disabled]="!canSave() || entries.saving()">{{ entries.saving() ? 'Enregistrement…' : parsed().update ? 'Appliquer les changements' : 'Enregistrer le plan' }}</button>
           </footer>
         </form>
       }
@@ -91,6 +123,12 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
     .warn { color: var(--warning); }
     li app-icon { vertical-align: -0.15em; --icon: 1em; }
     .ignored { font-size: 0.75rem; overflow-wrap: anywhere; }
+    .diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; font-size: 0.85rem; }
+    .diff li { display: grid; grid-template-columns: 6rem 1fr auto 1fr; gap: 0.4rem; align-items: baseline; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border); }
+    .before { color: var(--text-muted); }
+    .after.cleared { color: var(--warning); }
+    .arrow { color: var(--text-muted); }
+    @media (max-width: 600px) { .diff li { grid-template-columns: 1fr; gap: 0.1rem; } .arrow { display: none; } }
     .effect { margin: 0; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--accent-soft); font-size: 0.95rem; }
   `,
 })
@@ -103,6 +141,7 @@ export class PlanImportComponent {
   protected readonly text = signal('');
   protected readonly errors = signal<string[]>([]);
   protected readonly short = short;
+  protected readonly dayName = dayName;
 
   protected readonly parsed = computed(() => parsePlanMarkdown(this.text()));
   protected readonly running = computed(() => this.parsed().sessions.filter((s) => s.kind !== 'strength').length);
@@ -121,8 +160,27 @@ export class PlanImportComponent {
   });
   private readonly merged = computed(() => {
     const t = this.target();
-    const s = this.parsed().sessions;
-    return t && s.length ? mergePlan(t.plan ?? null, t.id, s) : null;
+    const p = this.parsed();
+    if (!t) return null;
+    if (p.update) return this.days().length ? mergePlanDays(t.plan ?? null, t.id, p.sessions, p.restDays, new Date(parseDay(this.today))) : null;
+    return p.sessions.length ? mergePlan(t.plan ?? null, t.id, p.sessions) : null;
+  });
+  protected readonly canSave = computed(() => !!this.merged());
+  /** Mise à jour : jours touchés depuis aujourd'hui, avec ce qu'il y avait et ce qu'il y aura */
+  protected readonly days = computed(() => {
+    const p = this.parsed();
+    if (!p.update) return [];
+    const old = this.target()?.plan?.sessions ?? [];
+    const dates = [...new Set([...p.sessions.map((s) => s.date), ...p.restDays])].filter((d) => d >= this.today).sort();
+    return dates.map((date) => ({
+      date,
+      before: describe(old.filter((s) => s.date === date)),
+      after: describe(p.sessions.filter((s) => s.date === date)),
+    }));
+  });
+  protected readonly updatePast = computed(() => {
+    const p = this.parsed();
+    return new Set([...p.sessions.map((s) => s.date), ...p.restDays].filter((d) => d < this.today)).size;
   });
   protected readonly effect = computed(() => {
     // Effet sur l'indice : seulement pour une course (un cycle n'a pas d'indice)

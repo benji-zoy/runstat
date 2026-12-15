@@ -202,6 +202,10 @@ export interface ParsedPlan {
   rest: number;
   /** Bloc ```runstat-plan``` trouvé (sinon : tableau Markdown) */
   fenced: boolean;
+  /** Bloc ```runstat-plan-update``` : seulement les jours modifiés, à fusionner par `mergePlanDays` */
+  update: boolean;
+  /** Mise à jour : jours de repos (lignes `date | repos`), à vider dans le plan */
+  restDays: string[];
 }
 
 /**
@@ -209,11 +213,14 @@ export interface ParsedPlan {
  * par une date. Colonnes : date | type | nom | durée | distance | étapes | phase (les dernières sont facultatives).
  */
 export function parsePlanMarkdown(text: string): ParsedPlan {
-  const fence = text.match(/```\s*runstat-plan[^\n]*\n([\s\S]*?)```/i);
+  // La mise à jour est cherchée d'abord : « runstat-plan » seul ne doit pas en prendre le nom pour préfixe
+  const upd = text.match(/```\s*runstat-plan-update[^\n]*\n([\s\S]*?)```/i);
+  const fence = upd ?? text.match(/```\s*runstat-plan(?![\w-])[^\n]*\n([\s\S]*?)```/i);
   const lines = (fence ? fence[1] : text).split(/\r?\n/);
   const sessions: PlanSession[] = [];
   const ignored: string[] = [];
   let rest = 0;
+  const restDays = new Set<string>();
   for (const line of lines) {
     const raw = line.trim();
     if (!raw.includes('|')) continue;
@@ -227,6 +234,7 @@ export function parsePlanMarkdown(text: string): ParsedPlan {
     const kind = kindOf(cells[1] ?? '');
     if (kind === 'rest') {
       rest++;
+      restDays.add(date);
       continue;
     }
     const name = (cells[2] ?? '').replace(/\*\*/g, '').trim();
@@ -244,7 +252,9 @@ export function parsePlanMarkdown(text: string): ParsedPlan {
     sessions.push(s);
   }
   sessions.sort((a, b) => a.date.localeCompare(b.date));
-  return { sessions, ignored, rest, fenced: !!fence };
+  // Un jour cité avec une séance et en repos : la séance gagne
+  const kept = [...restDays].filter((d) => !sessions.some((x) => x.date === d)).sort();
+  return { sessions, ignored, rest, fenced: !!fence, update: !!upd, restDays: upd ? kept : [] };
 }
 
 /**
@@ -258,4 +268,18 @@ export function mergePlan(previous: TrainingPlan | null, goalId: string, incomin
   const kept = (previous?.sessions ?? []).filter((s) => !from || s.date < from || s.date > to!);
   const sessions = [...kept, ...sorted].sort((a, b) => a.date.localeCompare(b.date)).slice(0, PLAN_MAX_SESSIONS);
   return { goalId, importedAt: now.toISOString(), sessions, ...(previous?.coros ? { coros: previous.coros } : {}) };
+}
+
+/**
+ * Mise à jour du plan par l'IA (bloc ```runstat-plan-update```) : seuls les jours cités changent. Les séances d'un jour
+ * cité sont remplacées par les nouvelles, un jour de repos est vidé ; tout le reste du plan est intact. Les jours
+ * antérieurs à aujourd'hui ne sont jamais touchés (ce qui est fait est fait). L'état de l'envoi à COROS est conservé.
+ */
+export function mergePlanDays(previous: TrainingPlan | null, goalId: string, sessions: PlanSession[], restDays: string[], now = new Date()): TrainingPlan {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const incoming = sessions.filter((s) => s.date >= today);
+  const touched = new Set([...incoming.map((s) => s.date), ...restDays.filter((d) => d >= today)]);
+  const kept = (previous?.sessions ?? []).filter((s) => !touched.has(s.date));
+  const merged = [...kept, ...incoming].sort((a, b) => a.date.localeCompare(b.date)).slice(0, PLAN_MAX_SESSIONS);
+  return { goalId, importedAt: now.toISOString(), sessions: merged, ...(previous?.coros ? { coros: previous.coros } : {}) };
 }

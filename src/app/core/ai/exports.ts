@@ -14,15 +14,16 @@ import { RunnerMatrix } from '../matrix';
 import { durability, durabilitySummary } from '../durability';
 import { bestEfforts, efficiency, kmEffort, wallAnalysis } from '../science';
 import { EFFORT_DISTANCES, WEEKDAYS, daytimeStats, notables, topEfforts, weekdayStats } from '../insights';
-import { isoDay, parseDay } from '../stats';
+import { addDays, isoDay, parseDay } from '../stats';
 import { currentWeekly } from '../plan';
+import { PlanKind, PlanSession, TrainingPlan } from '../../../engine/plan/plan';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace, signedPct } from './md';
 import {
   AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, healthSection, keySessions, levelSection, runRow, similarRuns,
   thresholds, trainingSection, typeLabel, weeks,
 } from './context';
 
-export type AiExportKind = 'run' | 'goal' | 'plan' | 'debrief' | 'profile';
+export type AiExportKind = 'run' | 'goal' | 'plan' | 'adjust' | 'debrief' | 'profile';
 
 export type PlanMode = 'normal' | 'ambitious';
 export type StrengthFocus = 'upper' | 'lower' | 'full';
@@ -120,6 +121,22 @@ export const PLAN_FORMAT = [
   '2026-11-23 | longue | Sortie longue | 1 h 40 | 18 km | 1h40 @ FC 135-145 | Foncier',
   '```',
 ].join('\n');
+
+/**
+ * Bloc à rendre par l'IA pour une mise à jour du plan (export « Ajuster mon plan »), relu par l'import
+ * (parsePlanMarkdown → `update`, `restDays`) : à garder en phase avec le parseur.
+ */
+export const PLAN_UPDATE_FORMAT = [
+  '```runstat-plan-update',
+  'date | type | nom | durée | distance | étapes | phase',
+  '2026-11-19 | facile | Footing de reprise | 30 min | 5 km | 30\' Z1 | Foncier',
+  '2026-11-20 | repos',
+  '2026-11-21 | qualité | Fractionné allégé 4 × 1000 m | 55 min | 9 km | 15\' Z1 + 4×(1000 m @ 4:10-4:15 / 2\' Z1) + 10\' Z1 | Foncier',
+  '```',
+].join('\n');
+
+/** Motifs proposés pour ajuster le plan */
+export const ADJUST_REASONS = ['Malade', 'Blessure', 'Fatigue', 'Voyage', 'Semaine chargée', 'Autre'] as const;
 
 export interface AiDoc {
   title: string;
@@ -591,6 +608,92 @@ export function planExport(e: GoalEvaluation, input: AiInput, opts: AiOptions, r
   const markdown = out.markdown.replace('### Ma question', `${PLAN_FORMAT}\n\n### Ma question`);
   const withFormat = markdown.includes(PLAN_FORMAT) ? markdown : markdown.trimEnd() + '\n\n' + PLAN_FORMAT + '\n';
   return { ...out, markdown: withFormat, tokens: Math.round(withFormat.length / 3.5) };
+}
+
+// ---------------------------------------------------------------------------
+// Ajuster le plan en cours
+// ---------------------------------------------------------------------------
+
+const KIND_WORD: Record<PlanKind, string> = { easy: 'facile', quality: 'qualité', long: 'longue', race: 'course', strength: 'renfo', other: 'autre' };
+const KIND_FR: Record<PlanKind, string> = { easy: 'facile', quality: 'qualité', long: 'sortie longue', race: 'course', strength: 'renfo', other: 'autre' };
+
+/** Une séance au format des lignes du plan (`PLAN_FORMAT`), relisible par l'import */
+export function planLine(s: PlanSession): string {
+  const cell = (x: string) => inline(x).replace(/\|/g, '/');
+  const min = s.durationMin;
+  const dur = min ? (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`) : '-';
+  return [s.date, KIND_WORD[s.kind], cell(s.name), dur, s.distanceKm ? `${n(s.distanceKm, 1)} km` : '-', s.steps ? cell(s.steps) : '-', s.phase ? cell(s.phase) : '-'].join(' | ');
+}
+
+/** Contenu d'une journée prévue : « qualité 65 min 11 km » */
+function plannedText(ss: PlanSession[]): string {
+  return ss.map((s) => `${KIND_FR[s.kind]}${s.durationMin ? ` ${hm(s.durationMin * 60)}` : ''}${s.distanceKm ? ` ${n(s.distanceKm, 1)} km` : ''}`).join(' + ');
+}
+
+/**
+ * Export « Ajuster mon plan » : le plan d'aujourd'hui à la fin au format des lignes du plan, les quatre dernières semaines
+ * (prévu face au fait, semaine par semaine puis jour par jour), la santé si cochée, le motif et le texte libre. L'IA ne rend
+ * que les jours modifiés (bloc `runstat-plan-update`). Sans nom de sortie : le type et les chiffres seulement.
+ */
+export function planAdjustExport(name: string, plan: TrainingPlan, input: AiInput, opts: AiOptions): AiDoc {
+  const doc = new MdDoc();
+  const todayIso = isoDay(input.today);
+  const upcoming = plan.sessions.filter((s) => s.date >= todayIso);
+  const past = plan.sessions.filter((s) => s.date < todayIso);
+  const last = plan.sessions.at(-1)?.date;
+  doc.h(2, 'Mon plan');
+  doc.facts([
+    ['Plan', inline(name)],
+    ['Jusqu\'au', last],
+    ['Séances à venir', `${upcoming.length} (dont ${upcoming.filter((s) => s.kind === 'strength').length} de renfo)`],
+    ['Motif de la mise à jour', opts.reason ? opts.reason.toLowerCase() : null],
+  ]);
+  doc.h(3, `Séances à venir, du ${todayIso} à la fin (format du plan)`);
+  doc.p(upcoming.length ? ['```', 'date | type | nom | durée | distance | étapes | phase', ...upcoming.map(planLine), '```'].join('\n') : 'Plus aucune séance prévue à partir d\'aujourd\'hui.');
+
+  // Quatre dernières semaines : séances prévues et sorties faites
+  const weekRows = weeks(input.acts, input.types, input.today, 4);
+  const from = isoDay(weekRows[0].start);
+  doc.h(2, 'Prévu et fait, 4 dernières semaines').use('types');
+  const sum = (ss: PlanSession[]) => ({ n: ss.filter((s) => s.kind !== 'strength').length, km: ss.reduce((t, s) => t + (s.kind === 'strength' ? 0 : s.distanceKm ?? 0), 0), sec: ss.reduce((t, s) => t + (s.kind === 'strength' ? 0 : (s.durationMin ?? 0) * 60), 0) });
+  doc.table(
+    ['Semaine du', 'Séances prévues', 'km prévus', 'Durée prévue', 'Sorties faites', 'km faits', 'Durée faite'],
+    weekRows.map((w) => {
+      const a = isoDay(w.start);
+      const b = isoDay(addDays(w.start, 6));
+      const p = sum(past.concat(upcoming).filter((s) => s.date >= a && s.date <= b && s.date <= todayIso));
+      return [a, p.n || null, p.km ? n(p.km, 1) : null, p.sec ? hm(p.sec) : null, w.count || null, w.km ? n(w.km, 1) : null, w.sec ? hm(w.sec) : null];
+    }),
+  );
+  doc.p('Les km et durées prévus ne comptent que les séances qui les indiquent ; le renfo n\'est pas compté. La semaine en cours s\'arrête à aujourd\'hui.');
+  const byDay = new Map<string, { planned: PlanSession[]; done: Activity[] }>();
+  const slot = (d: string) => byDay.get(d) ?? byDay.set(d, { planned: [], done: [] }).get(d)!;
+  for (const s of plan.sessions) if (s.date >= from && s.date <= todayIso) slot(s.date).planned.push(s);
+  for (const a of input.acts) if (a.date >= from && a.date <= todayIso) slot(a.date).done.push(a);
+  const rows = [...byDay.entries()].sort(([x], [y]) => x.localeCompare(y)).map(([d, v]) => [
+    dayLabel(d),
+    plannedText(v.planned) || null,
+    v.done.map((a) => `${typeLabel(input.types.get(a.id))} ${n(a.distanceKm, 1)} km ${hm(a.durationSec)}`).join(' + ') || null,
+  ]);
+  doc.h(3, 'Jour par jour');
+  doc.table(['Jour', 'Prévu', 'Fait'], rows);
+  if (!rows.length) doc.p('Aucune séance prévue ni sortie sur ces quatre semaines.');
+  doc.p('Le rapprochement est fait par jour seulement : une séance faite un autre jour apparaît comme manquée puis comme sortie en plus.');
+
+  athleteSection(doc, input, opts);
+  healthSection(doc, input, opts, input.today);
+
+  const prompt = [
+    `Ajuste mon plan à partir d'aujourd'hui (${todayIso})${opts.reason ? ` : motif « ${opts.reason.toLowerCase()} »` : ''}. Tiens compte de ce que j'ai vraiment fait ces quatre dernières semaines, pas seulement de ce qui était prévu, et de ma question s'il y en a une.`,
+    'Explique en quelques lignes ce que tu changes et pourquoi, jour par jour. Garde la logique du plan (phases, séances clés, affûtage) et ne change que ce qui est utile ; ne touche pas aux jours passés.',
+    'Si je suis malade ou blessé, ne programme pas de qualité tant que je ne suis pas rétabli et reprends progressivement ; si je dois alléger ou décaler une semaine, rends le volume ensuite sans rattraper d\'un coup.',
+    'Termine OBLIGATOIREMENT par un bloc de code `runstat-plan-update` qui contient SEULEMENT les jours que tu modifies : pour chaque jour modifié, une ligne par séance (mêmes colonnes que le plan : date AAAA-MM-JJ | type (facile, qualité, longue, course, renfo, autre) | nom court | durée (« 45 min », « 1 h 40 ») | distance (« 11 km » ou « - ») | étapes | phase), ou une ligne « date | repos » pour vider un jour. Les jours que tu ne cites pas restent comme dans mon plan. Ne renvoie pas le plan entier. Ce bloc sera relu par RunStat : respecte exactement ce format, par exemple :',
+  ];
+  const out = finish(doc, `Ajuster mon plan : ${inline(name)}`, `ajuster-${slug(name)}`, input, prompt, opts);
+  const markdown = out.markdown.includes('### Ma question')
+    ? out.markdown.replace('### Ma question', `${PLAN_UPDATE_FORMAT}\n\n### Ma question`)
+    : out.markdown.trimEnd() + '\n\n' + PLAN_UPDATE_FORMAT + '\n';
+  return { ...out, markdown, tokens: Math.round(markdown.length / 3.5) };
 }
 
 // ---------------------------------------------------------------------------
