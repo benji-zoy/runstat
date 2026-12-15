@@ -92,7 +92,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
               </div>
             }
           </div>
-          <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance compte comme faite s'il y a une sortie le même jour</p>
+          <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance est faite quand une sortie de la semaine la réalise, même un autre jour (Journal › Plan)</p>
         }
       </section>
 

@@ -2,6 +2,8 @@ import { Activity, Cycle, CycleFocus, Goal } from './models';
 import { LoadRates, cycleLastDay, cycleRelay, cycleSessions, toPlanned } from './plan';
 import { SessionType, acwr, efficiency, isComparableEasy, references } from './science';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
+import { sessionKey } from '../../engine/plan/links';
+import type { SessionState } from '../../engine/plan/match';
 
 /**
  * Cycles d'entraînement sans course (cycles.json) : un but, 4 à 16 semaines (comme un plan COROS), un test chronométré
@@ -117,14 +119,30 @@ const median = (xs: number[]) => {
   return s[Math.floor(s.length / 2)];
 };
 
-/** Suivi d'un cycle : prévu face à fait, semaine par semaine, charge, efficacité et niveau */
-export function cycleTracking(c: Cycle, goals: Goal[], acts: Activity[], types: Map<string, SessionType>, rates: LoadRates, today: Date): CycleTracking {
+/**
+ * Suivi d'un cycle : prévu face à fait, semaine par semaine, charge, efficacité et niveau. `states` : états du rapprochement
+ * (src/engine/plan/match.ts, par clé de séance) ; une séance qu'il ne connaît pas (semaine reprise par le calendrier COROS)
+ * compte comme faite s'il y a une sortie le même jour.
+ */
+export function cycleTracking(
+  c: Cycle,
+  goals: Goal[],
+  acts: Activity[],
+  types: Map<string, SessionType>,
+  rates: LoadRates,
+  today: Date,
+  states?: Map<string, SessionState>,
+): CycleTracking {
   const { end } = cycleState(c, goals, today);
   const yesterday = isoDay(addDays(today, -1));
   const stop = end < yesterday ? end : yesterday;
   const sessions = cycleSessions(c, goals).filter((s) => s.kind !== 'strength' && s.date <= end);
   const runs = acts.filter((a) => a.date >= c.start && a.date <= end);
   const runDays = new Set(runs.map((a) => a.date));
+  const isDone = (s: { date: string; name: string }) => {
+    const st = states?.get(sessionKey(s.date, s.name));
+    return st ? st === 'done' || st === 'adapted' : runDays.has(s.date);
+  };
   const weeks: CycleWeek[] = [];
   for (let w = startOfWeek(parseDay(c.start)); isoDay(w) <= end; w = addDays(w, 7)) {
     const from = isoDay(w);
@@ -137,7 +155,7 @@ export function cycleTracking(c: Cycle, goals: Goal[], acts: Activity[], types: 
       plannedKm: planned.reduce((sum, s) => sum + (toPlanned(s, rates).distanceKm ?? 0), 0),
       doneCount: done.length,
       doneKm: done.reduce((sum, a) => sum + a.distanceKm, 0),
-      matched: planned.filter((s) => s.date <= stop && runDays.has(s.date)).length,
+      matched: planned.filter((s) => s.date <= stop && isDone(s)).length,
       future: from > isoDay(today),
     });
   }
@@ -165,7 +183,7 @@ export function cycleTracking(c: Cycle, goals: Goal[], acts: Activity[], types: 
   return {
     weeks,
     plannedToDate: past.length,
-    doneToDate: past.filter((s) => runDays.has(s.date)).length,
+    doneToDate: past.filter(isDone).length,
     plannedKmToDate: kmOf(past),
     doneKmToDate: runs.filter((a) => a.date <= stop).reduce((sum, a) => sum + a.distanceKm, 0),
     acwr: ratio,

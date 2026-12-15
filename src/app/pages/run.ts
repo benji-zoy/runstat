@@ -15,13 +15,16 @@ import { EntriesService } from '../core/entries.service';
 import { ScienceService } from '../core/science.service';
 import { CountUpDirective } from '../ui/count-up';
 import { MotionService } from '../ui/motion';
+import { LinkDialogComponent } from '../ui/forms/link-dialog';
+import { sessionLink } from '../core/plan-view';
+import { weekOf } from '../../engine/plan/match';
 
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Fiche d'une sortie, avec sa propre adresse : liens depuis Aujourd'hui, le journal, les records */
 @Component({
   selector: 'app-run',
-  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective],
+  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     @if (activity(); as a) {
@@ -37,6 +40,26 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
           <div><span class="v" [appCountUp]="'' + a.avgHr"></span><span class="muted">FC moy.</span></div>
         }
       </div>
+      @if (planInfo(); as pi) {
+        <section class="card plan-link">
+          @if (pi.session; as ps) {
+            <a class="pl-main" [routerLink]="pi.route">
+              <span class="label">Séance du plan{{ ps.origin === 'manual' ? ' · choisie par toi' : '' }}</span>
+              <b>{{ ps.name }}</b>
+              <span class="muted small">{{ ps.completion?.global != null ? ps.completion!.global + ' % de la séance prévue' : 'réalisée' }}{{ ps.moved ? ' · un autre jour que prévu' : '' }}</span>
+            </a>
+          } @else {
+            <div class="pl-main">
+              <span class="label">Séance du plan</span>
+              <span class="muted small">Sortie non prévue par le plan.</span>
+            </div>
+          }
+          @if (entries.available()) {
+            <button type="button" class="btn small" (click)="linkDialog.openRun(a.id)"><app-icon name="link" />{{ pi.session ? 'Changer' : 'Associer à une séance' }}</button>
+          }
+        </section>
+        <app-link-dialog #linkDialog />
+      }
       @if (a.result; as r) {
         <section class="card official">
           <div class="o-head">
@@ -105,6 +128,8 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     }
   `,
   styles: `
+    .plan-link { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+    .pl-main { display: grid; gap: 0.1rem; color: inherit; text-decoration: none; min-width: 0; }
     :host { display: grid; gap: 1.25rem; }
     .back {
       justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem;
@@ -149,6 +174,17 @@ export class RunPage {
   protected readonly activity = computed(() => {
     const id = this.params()?.get('id');
     return this.store.activities().find((a) => a.id === id) ?? null;
+  });
+
+  /** Séance du plan réalisée par cette sortie (rapprochement), seulement pendant un plan */
+  protected readonly planInfo = computed(() => {
+    const a = this.activity();
+    const m = this.sci.planMatch();
+    if (!a || !m) return null;
+    const key = m.byRun.get(a.id);
+    if (key) return { session: m.sessions.find((s) => s.key === key) ?? null, route: sessionLink(m, key) };
+    const week = weekOf(a.date);
+    return m.sessions.some((s) => weekOf(s.date) === week) ? { session: null, route: null } : null;
   });
 
   constructor() {
