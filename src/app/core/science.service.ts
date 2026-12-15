@@ -90,6 +90,7 @@ export class ScienceService {
       distanceKm: a.distanceKm,
       type: types.get(a.id) ?? 'easy',
       zones5: a.fit?.zones5 ?? null,
+      blocks: a.fit?.blocks ?? null,
     }));
   });
 

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, output, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { PLAN_KINDS, PlanKind, PlanSession, parseSteps } from '../../../engine/plan/plan';
 import { sessionKey } from '../../../engine/plan/links';
@@ -164,6 +164,9 @@ export class SessionFormComponent {
     };
   }
 
+  /** Séance enregistrée : sa clé (nouvelle si la date ou le nom ont changé), null si elle a été supprimée */
+  readonly saved = output<string | null>();
+
   protected async save(): Promise<void> {
     const r = this.read();
     if ('errors' in r) return this.errors.set(r.errors);
@@ -183,6 +186,7 @@ export class SessionFormComponent {
         await this.entries.addPlanSession(t.id, r.session);
       }
       this.dialog().close();
+      this.saved.emit(newKey);
     } catch (e) {
       this.errors.set(errorList(e));
     }
@@ -192,6 +196,7 @@ export class SessionFormComponent {
     try {
       await this.entries.editPlanSession(this.target!.id, this.editKey()!, null);
       this.dialog().close();
+      this.saved.emit(null);
     } catch (e) {
       this.errors.set(errorList(e));
       this.confirming.set(false);
