@@ -1,9 +1,10 @@
-import { InvalidEntry, validateCycles, validateGoals, validatePlan } from '../entries.ts';
+import { InvalidEntry, validateCycles, validateGoals, validatePlan, validatePlanLinks } from '../entries.ts';
 import { MemoryStore } from '../storage/memory.ts';
 import { corosClient, WRITE_TOOLS, READ_TOOLS } from '../sync/coros.ts';
 import { fileTokenStore } from '../sync/http.ts';
 import { corosCreateArgs, corosDraft, corosSections, corosUpdateArgs, parsePlanLibrary, phaseType, pushPlanToCoros } from './coros-plan.ts';
-import { mergePlan, mergePlanDays, parseDurationText, parsePlanMarkdown, parseSteps, type PlanSession, type TrainingPlan } from './plan.ts';
+import { remapPlanLinks, sessionKey } from './links.ts';
+import { addSession, editSession, mergePlan, mergePlanDays, parseDurationText, parsePlanMarkdown, parseSteps, type PlanSession, type TrainingPlan } from './plan.ts';
 
 const AI_ANSWER = `
 Voici ton plan. Logique : trois phases…
@@ -283,5 +284,66 @@ Plans on this page: 2
     await expect(c.callTool('createTrainingPlan', {})).rejects.toThrow(/non autorisé/);
     await expect(c.callWriteTool('createScheduledWorkout', {})).rejects.toThrow(/non autorisé/);
     expect(called).toBe(0);
+  });
+});
+
+describe('édition à la main d\'une séance', () => {
+  const base = (coros?: TrainingPlan['coros']): TrainingPlan => ({
+    goalId: 'semi',
+    importedAt: '2026-11-01T00:00:00Z',
+    sessions: [session('2026-11-17', 'easy', { name: 'Footing', phase: 'Foncier' }), session('2026-11-19', 'quality', { name: 'Seuil' })],
+    ...(coros ? { coros } : {}),
+  });
+  const now = new Date('2026-11-10T08:00:00Z');
+  const key = sessionKey('2026-11-17', 'Footing');
+
+  it('modifie une séance sur place et retire un champ effacé', () => {
+    const { plan, moved } = editSession(base(), key, { durationMin: 50, phase: undefined, distanceKm: 9 }, now);
+    expect(plan.sessions[0]).toEqual({ date: '2026-11-17', kind: 'easy', name: 'Footing', durationMin: 50, distanceKm: 9 });
+    expect(moved).toBeNull();
+    expect(validatePlan('semi', plan).sessions).toHaveLength(2);
+  });
+
+  it('changer la date déplace la séance, remet le plan en ordre et donne la nouvelle clé', () => {
+    const { plan, moved } = editSession(base(), key, { date: '2026-11-21' }, now);
+    expect(plan.sessions.map((s) => s.date)).toEqual(['2026-11-19', '2026-11-21']);
+    expect(moved).toEqual({ from: key, to: sessionKey('2026-11-21', 'Footing') });
+    expect(editSession(base(), key, { name: '  FOOTING ' }, now).moved).toBeNull();
+    expect(editSession(base(), key, { name: 'Footing lent' }, now).moved?.to).toBe('2026-11-17|footing lent');
+  });
+
+  it('supprime, ou ne change rien si la clé est inconnue', () => {
+    const r = editSession(base(), key, null, now);
+    expect(r.plan.sessions.map((s) => s.name)).toEqual(['Seuil']);
+    expect(r.moved).toEqual({ from: key, to: null });
+    const same = base();
+    expect(editSession(same, 'x|y', { durationMin: 1 }, now).plan).toBe(same);
+  });
+
+  it('ajoute une séance, dans l\'ordre, et refuse au-delà de 400', () => {
+    const p = addSession(base(), session('2026-11-18', 'strength', { name: 'Renfo' }), now);
+    expect(p.sessions.map((s) => s.date)).toEqual(['2026-11-17', '2026-11-18', '2026-11-19']);
+    const full = { ...base(), sessions: Array.from({ length: 400 }, (_, i) => session('2026-11-17', 'easy', { name: `S${i}` })) };
+    expect(() => addSession(full, session('2026-11-18'), now)).toThrow(/400/);
+  });
+
+  it('pose coros.editedAt seulement si le plan a été envoyé, et validatePlan l\'accepte', () => {
+    expect(editSession(base(), key, { durationMin: 50 }, now).plan.coros).toBeUndefined();
+    const sent = { sentAt: '2026-11-05T08:00:00Z', weeks: 4, sessions: 10 };
+    const edited = editSession(base(sent), key, { durationMin: 50 }, now).plan;
+    expect(edited.coros).toEqual({ ...sent, editedAt: now.toISOString() });
+    expect(validatePlan('semi', edited).coros?.editedAt).toBe(now.toISOString());
+    expect(addSession(base(sent), session('2026-11-20'), now).coros?.editedAt).toBe(now.toISOString());
+  });
+
+  it('les liens manuels suivent la séance ou disparaissent avec elle', () => {
+    const file = { v: 1 as const, links: [{ session: key, activities: ['1'], at: '2026-11-18T08:00:00Z' }, { session: '2026-11-19|seuil', missed: true, at: '2026-11-20T08:00:00Z' }] };
+    const moved = remapPlanLinks(file, key, '2026-11-21|footing');
+    expect(moved.links.map((l) => l.session)).toEqual(['2026-11-21|footing', '2026-11-19|seuil']);
+    expect(remapPlanLinks(file, key, null).links.map((l) => l.session)).toEqual(['2026-11-19|seuil']);
+    // Clé d'arrivée déjà liée : le lien de la séance déplacée est abandonné
+    expect(remapPlanLinks(file, key, '2026-11-19|seuil').links).toHaveLength(1);
+    expect(remapPlanLinks(file, 'autre|clé', null)).toBe(file);
+    expect(validatePlanLinks(moved)).toBeTruthy();
   });
 });

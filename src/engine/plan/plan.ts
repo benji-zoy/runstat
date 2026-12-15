@@ -2,6 +2,8 @@
 // (sinon d'un tableau Markdown de même forme), étapes des séances, fusion avec le plan déjà enregistré.
 // Fonctions pures, partagées par le NAS (validation, envoi à COROS) et l'appli (import, aperçu).
 
+import { sessionKey } from './links.ts';
+
 /** Nature d'une séance, telle que l'IA l'écrit dans la colonne « type » */
 export type PlanKind = 'easy' | 'quality' | 'long' | 'race' | 'strength' | 'other';
 export const PLAN_KINDS: readonly PlanKind[] = ['easy', 'quality', 'long', 'race', 'strength', 'other'];
@@ -31,6 +33,8 @@ export interface CorosPlanStatus {
   /** Dernier envoi en échec */
   error?: string;
   errorAt?: string;
+  /** Plan modifié à la main depuis le dernier envoi : à renvoyer dans COROS */
+  editedAt?: string;
 }
 
 /** data-raw/plans/<goalId>.json */
@@ -282,4 +286,50 @@ export function mergePlanDays(previous: TrainingPlan | null, goalId: string, ses
   const kept = (previous?.sessions ?? []).filter((s) => !touched.has(s.date));
   const merged = [...kept, ...incoming].sort((a, b) => a.date.localeCompare(b.date)).slice(0, PLAN_MAX_SESSIONS);
   return { goalId, importedAt: now.toISOString(), sessions: merged, ...(previous?.coros ? { coros: previous.coros } : {}) };
+}
+
+/** Séance modifiable : les champs facultatifs à `undefined` sont retirés */
+export type SessionPatch = Partial<PlanSession>;
+
+export interface EditResult {
+  plan: TrainingPlan;
+  /** Ancienne clé (`sessionKey`) → nouvelle, quand la séance a changé de jour ou de nom ; `null` : supprimée */
+  moved: { from: string; to: string | null } | null;
+}
+
+const cleanSession = (s: PlanSession): PlanSession => {
+  const out: any = {};
+  for (const [k, v] of Object.entries(s)) if (v !== undefined && v !== null && v !== '') out[k] = v;
+  return out;
+};
+
+const sortSessions = (list: PlanSession[]) => [...list].sort((a, b) => a.date.localeCompare(b.date));
+
+/** Un plan déjà envoyé à COROS devient « à renvoyer » dès qu'on y touche */
+function touched(plan: TrainingPlan, sessions: PlanSession[], now: Date): TrainingPlan {
+  const coros = plan.coros?.sentAt ? { ...plan.coros, editedAt: now.toISOString() } : plan.coros;
+  const { coros: _, ...rest } = plan;
+  return { ...rest, sessions: sortSessions(sessions), ...(coros ? { coros } : {}) };
+}
+
+/**
+ * Modifie (`patch`) ou supprime (`null`) la séance de clé `key` (`sessionKey(date, nom)`) ; changer la date la déplace.
+ * `moved` dit comment la clé a changé, pour garder les liens manuels cohérents. Sans séance de cette clé : plan inchangé.
+ */
+export function editSession(plan: TrainingPlan, key: string, patch: SessionPatch | null, now = new Date()): EditResult {
+  const i = plan.sessions.findIndex((s) => sessionKey(s.date, s.name) === key);
+  if (i < 0) return { plan, moved: null };
+  if (patch === null) return { plan: touched(plan, plan.sessions.filter((_, j) => j !== i), now), moved: { from: key, to: null } };
+  const next = cleanSession({ ...plan.sessions[i], ...patch });
+  // Un champ effacé dans le formulaire (undefined explicite) disparaît
+  for (const [k, v] of Object.entries(patch)) if (v === undefined) delete (next as any)[k];
+  const to = sessionKey(next.date, next.name);
+  const sessions = plan.sessions.map((s, j) => (j === i ? next : s));
+  return { plan: touched(plan, sessions, now), moved: to === key ? null : { from: key, to } };
+}
+
+/** Ajoute une séance au plan (400 au plus : `RangeError` au-delà) */
+export function addSession(plan: TrainingPlan, session: PlanSession, now = new Date()): TrainingPlan {
+  if (plan.sessions.length >= PLAN_MAX_SESSIONS) throw new RangeError(`${PLAN_MAX_SESSIONS} séances au plus`);
+  return touched(plan, [...plan.sessions, cleanSession(session)], now);
 }

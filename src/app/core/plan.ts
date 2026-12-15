@@ -80,17 +80,20 @@ export function mergeCalendars(
   imported: PlanSession[],
   rates: LoadRates,
   ref: Date,
-  { strength = false } = {},
+  { strength = false, edited }: { strength?: boolean; edited?: ReadonlySet<string> } = {},
 ): PlannedCalendar | null {
   const coros = corosFresh(planned, ref) ? planned! : null;
   const own = imported.filter((s) => strength || s.kind !== 'strength');
   if (!own.length) return coros;
   const corosWeeks = new Set((coros?.sessions ?? []).map((s) => weekKey(s.date)));
-  const kept = own.filter((s) => !corosWeeks.has(weekKey(s.date))).map((s) => toPlanned(s, rates));
+  // `edited` : clés des séances d'un plan modifié depuis son envoi dans COROS. Tant que l'envoi n'est pas refait, la version
+  // du plan l'emporte sur la séance COROS qui en vient (même jour, même nom), même dans une semaine qui suit COROS.
+  const isEdited = (s: PlanSession) => !!edited?.has(sessionKey(s.date, s.name));
+  const kept = own.filter((s) => !corosWeeks.has(weekKey(s.date)) || isEdited(s)).map((s) => toPlanned(s, rates));
   // Séances envoyées dans COROS depuis ce plan (même jour, même nom) : COROS ne renvoie pas les étapes, reprises du plan
-  const key = (date: string, name: string) => `${date}|${name.replace(/\s+/g, ' ').trim().toLowerCase()}`;
+  const key = sessionKey;
   const byKey = new Map(own.map((s) => [key(s.date, s.name), s]));
-  const fromCoros = (coros?.sessions ?? []).map((c) => {
+  const fromCoros = (coros?.sessions ?? []).filter((c) => !edited?.has(key(c.date, c.name))).map((c) => {
     const s = c.steps ? null : byKey.get(key(c.date, c.name));
     return s?.steps ? { ...c, steps: s.steps, kind: c.kind ?? s.kind } : c;
   });
@@ -105,6 +108,15 @@ export function mergeCalendars(
     sessions,
   };
 }
+
+/** Clés (`sessionKey`) des séances d'un plan déjà envoyé dans COROS puis modifié : voir `mergeCalendars` (option `edited`) */
+export function editedKeys(plans: (TrainingPlan | undefined | null)[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of plans) if (p?.coros?.sentAt && p.coros.editedAt) for (const s of p.sessions) out.add(sessionKey(s.date, s.name));
+  return out;
+}
+
+const editedOf = (goals: Goal[], cycles: Cycle[]) => editedKeys([...goals.map((g) => g.plan), ...cycles.map((c) => c.plan)]);
 
 /** Dernier jour prévu d'un cycle (dimanche de sa dernière semaine si le début est un lundi) */
 export const cycleLastDay = (c: Cycle) => isoDay(addDays(parseDay(c.start), c.weeks * 7 - 1));
@@ -145,7 +157,7 @@ export function planOf(goal: Goal, goals: Goal[], cycles: Cycle[] = []): PlanSes
 
 /** Calendrier projeté pour un objectif (indice de préparation) */
 export function goalPlanned(goal: Goal, goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedCalendar | null {
-  return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref);
+  return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref, { edited: editedOf(goals, cycles) });
 }
 
 /** Séances de plan de chaque objectif et cycle, sans doublon (même jour, même nom) ; `past` : aussi ceux déjà terminés */
@@ -171,7 +183,7 @@ function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: b
  */
 export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedSession[] {
   const imported = importedSessions(goals, cycles, isoDay(ref), false);
-  return mergeCalendars(planned, imported, rates, ref, { strength: true })?.sessions ?? [];
+  return mergeCalendars(planned, imported, rates, ref, { strength: true, edited: editedOf(goals, cycles) })?.sessions ?? [];
 }
 
 /**
@@ -197,7 +209,7 @@ export function planCalendar(data: Pick<CorosData, 'goals' | 'planned' | 'cycles
     coros = { ...p, sessions, from: first && first < p.from ? first : p.from, fetchedAt: fresh ? p.fetchedAt : ref.toISOString() };
   }
   const imported = importedSessions(data.goals ?? [], data.cycles ?? [], today, true);
-  return mergeCalendars(coros, imported, rates, ref, { strength: true })?.sessions ?? [];
+  return mergeCalendars(coros, imported, rates, ref, { strength: true, edited: editedOf(data.goals ?? [], data.cycles ?? []) })?.sessions ?? [];
 }
 
 /** Semaines d'un plan (lundi), avec volume et nombre de séances, pour la liste de la fiche */
@@ -300,3 +312,32 @@ export interface PlanTarget {
 
 export const goalTarget = (e: GoalEvaluation): PlanTarget => ({ id: e.goal.id, name: e.goal.name, end: e.goal.date, endLabel: 'la course', plan: e.goal.plan, ev: e, goal: e.goal });
 export const cycleTarget = (c: Cycle): PlanTarget => ({ id: c.id, name: c.name, end: cycleLastDay(c), endLabel: 'la fin du cycle', plan: c.plan, cycle: c });
+
+// ---------------------------------------------------------------------------
+// Modifier une séance à la main (ui/forms/session-form.ts)
+// ---------------------------------------------------------------------------
+
+/** Ce que disent les écrans d'une séance qui n'existe que dans le calendrier COROS */
+export const COROS_ONLY_NOTE = 'À modifier dans l’appli COROS';
+
+/** Séance du plan importé de cette cible, par sa clé (`sessionKey`) */
+export const planSessionByKey = (target: PlanTarget, key: string): PlanSession | undefined =>
+  target.plan?.sessions.find((s) => sessionKey(s.date, s.name) === key);
+
+/**
+ * La séance se modifie dans RunStat : elle est dans le plan importé de la cible. Une séance qui ne vient que du calendrier COROS
+ * (séance isolée, plan fait dans l'appli COROS) ne l'est pas : afficher `COROS_ONLY_NOTE`.
+ */
+export const isPlanSessionEditable = (target: PlanTarget, key: string): boolean => !!planSessionByKey(target, key);
+
+const HARD: PlanKind[] = ['quality', 'long', 'race'];
+
+/**
+ * Séance de qualité, longue ou course la veille ou le lendemain d'une séance de même genre : deux jours durs de suite.
+ * `ignoreKey` : la séance qu'on déplace, pour ne pas la compter avec elle-même.
+ */
+export function hardNeighbour(plan: PlanSession[], date: string, kind: PlanKind, ignoreKey?: string): PlanSession | null {
+  if (!HARD.includes(kind)) return null;
+  const near = [isoDay(addDays(parseDay(date), -1)), isoDay(addDays(parseDay(date), 1))];
+  return plan.find((s) => near.includes(s.date) && HARD.includes(s.kind) && sessionKey(s.date, s.name) !== ignoreKey) ?? null;
+}

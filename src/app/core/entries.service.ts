@@ -6,7 +6,8 @@ import { DataService } from './data.service';
 import { SyncService } from './sync.service';
 import { DeviceSyncService } from './device-sync.service';
 import { Activity, ActivitySource, Athlete, CorosData, Goal, HealthSource, RaceResult, TrainingPlan, Cycle } from './models';
-import type { PlanLinksFile } from '../../engine/plan/links';
+import { remapPlanLinks, type PlanLinksFile } from '../../engine/plan/links';
+import { addSession, editSession, type PlanSession, type SessionPatch } from '../../engine/plan/plan';
 
 export { EntryError } from './entry-error';
 
@@ -146,6 +147,35 @@ export class EntriesService {
       goals: (d.goals ?? []).map((g) => (g.id === plan.goalId ? { ...g, plan: saved } : g)),
       cycles: (d.cycles ?? []).map((c) => (c.id === plan.goalId ? { ...c, plan: saved } : c)),
     }));
+  }
+
+  /**
+   * Modifie (`patch`) ou supprime (`null`) une séance du plan, à la main. Les liens manuels suivent la séance (nouvelle clé) ou
+   * disparaissent avec elle ; un plan déjà envoyé dans COROS est marqué « à renvoyer » (`coros.editedAt`).
+   */
+  async editPlanSession(goalId: string, key: string, patch: SessionPatch | null): Promise<void> {
+    const plan = this.planFor(goalId);
+    if (!plan) throw new EntryError(['aucun plan pour cet objectif']);
+    const { plan: next, moved } = editSession(plan, key, patch);
+    if (next === plan) throw new EntryError(['séance introuvable : le plan a changé']);
+    await this.savePlan(next);
+    const links = this.store.data()?.planLinks;
+    if (moved && links) {
+      const remapped = remapPlanLinks(links, moved.from, moved.to);
+      if (remapped !== links) await this.savePlanLinks(remapped);
+    }
+  }
+
+  /** Ajoute une séance au plan (même effet sur COROS que `editPlanSession`) */
+  async addPlanSession(goalId: string, session: PlanSession): Promise<void> {
+    const plan = this.planFor(goalId);
+    if (!plan) throw new EntryError(['aucun plan pour cet objectif']);
+    try {
+      await this.savePlan(addSession(plan, session));
+    } catch (e) {
+      if (e instanceof RangeError) throw new EntryError([e.message]);
+      throw e;
+    }
   }
 
   async deletePlan(goalId: string): Promise<void> {

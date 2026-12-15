@@ -303,7 +303,7 @@ export function validatePlan(goalId: string, obj: unknown): TrainingPlan {
   let coros: any;
   if (r.has('coros')) {
     const cr = reader(r.raw('coros'), 'coros.', errors);
-    cr.unknown(['sentAt', 'start', 'weeks', 'sessions', 'until', 'error', 'errorAt']);
+    cr.unknown(['sentAt', 'start', 'weeks', 'sessions', 'until', 'error', 'errorAt', 'editedAt']);
     coros = clean({
       sentAt: cr.str('sentAt', { max: 40 }),
       start: cr.str('start', { pattern: DATE }),
@@ -312,6 +312,7 @@ export function validatePlan(goalId: string, obj: unknown): TrainingPlan {
       until: cr.str('until', { pattern: DATE }),
       error: cr.str('error', { max: 500 }),
       errorAt: cr.str('errorAt', { max: 40 }),
+      editedAt: cr.str('editedAt', { max: 40 }),
     });
   }
   if (errors.length) throw new InvalidEntry(errors);
