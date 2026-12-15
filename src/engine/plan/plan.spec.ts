@@ -3,7 +3,7 @@ import { MemoryStore } from '../storage/memory.ts';
 import { corosClient, WRITE_TOOLS, READ_TOOLS } from '../sync/coros.ts';
 import { fileTokenStore } from '../sync/http.ts';
 import { corosCreateArgs, corosDraft, corosSections, corosUpdateArgs, parsePlanLibrary, phaseType, pushPlanToCoros } from './coros-plan.ts';
-import { mergePlan, parseDurationText, parsePlanMarkdown, parseSteps, type PlanSession, type TrainingPlan } from './plan.ts';
+import { mergePlan, mergePlanDays, parseDurationText, parsePlanMarkdown, parseSteps, type PlanSession, type TrainingPlan } from './plan.ts';
 
 const AI_ANSWER = `
 Voici ton plan. Logique : trois phases…
@@ -78,6 +78,43 @@ describe('plan importé', () => {
     expect(m.sessions.map((s) => s.date)).toEqual(['2026-11-10', '2026-11-15', '2026-11-30', '2026-12-20']);
     expect(m.coros?.weeks).toBe(4);
     expect(m.importedAt).toBe('2026-11-12T08:00:00.000Z');
+  });
+
+  it('lit un bloc de mise à jour : séances et jours de repos', () => {
+    const p = parsePlanMarkdown(`Voici les ajustements.
+\`\`\`runstat-plan-update
+date | type | nom | durée | distance | étapes | phase
+2026-11-19 | facile | Footing léger | 30 min | 5 km | 30' Z1 | Foncier
+2026-11-20 | repos | Repos | - | - | - | Foncier
+2026-11-21 | repos
+\`\`\`
+puis le plan complet :
+\`\`\`runstat-plan
+2026-12-01 | facile | Autre | 30 min | - | - | -
+\`\`\``);
+    expect(p.update).toBe(true);
+    expect(p.fenced).toBe(true);
+    expect(p.sessions.map((s) => s.date)).toEqual(['2026-11-19']);
+    expect(p.restDays).toEqual(['2026-11-20', '2026-11-21']);
+    // Un bloc de plan ordinaire n'est pas une mise à jour
+    const full = parsePlanMarkdown(AI_ANSWER);
+    expect(full.update).toBe(false);
+    expect(full.restDays).toEqual([]);
+    expect(full.sessions.length).toBeGreaterThan(3);
+  });
+
+  it('mergePlanDays ne remplace que les jours cités, vide les repos, garde COROS et le passé', () => {
+    const old: TrainingPlan = {
+      goalId: 'g', importedAt: '2026-11-01T10:00:00.000Z', coros: { sentAt: '2026-11-02T10:00:00.000Z', weeks: 4 },
+      sessions: [session('2026-11-10'), session('2026-11-20'), session('2026-11-20', 'strength'), session('2026-11-22', 'long'), session('2026-11-25'), session('2026-12-20')],
+    };
+    const now = new Date('2026-11-12T08:00:00');
+    const m = mergePlanDays(old, 'g', [session('2026-11-20', 'quality', { name: 'Neuf' }), session('2026-11-05', 'easy', { name: 'Passé' })], ['2026-11-22', '2026-11-09'], now);
+    expect(m.sessions.map((s) => `${s.date} ${s.name}`)).toEqual(['2026-11-10 S 2026-11-10', '2026-11-20 Neuf', '2026-11-25 S 2026-11-25', '2026-12-20 S 2026-12-20']);
+    expect(m.coros?.weeks).toBe(4);
+    expect(m.importedAt).toBe(now.toISOString());
+    // Sans plan : seulement les séances nouvelles
+    expect(mergePlanDays(null, 'g', [session('2026-11-20')], ['2026-11-21'], now).sessions).toHaveLength(1);
   });
 
   it('valide le plan et les objectifs secondaires', () => {

@@ -9,6 +9,7 @@ import { SyncService } from '../core/sync.service';
 import { isoDay, parseDay } from '../core/stats';
 import { duration, num } from '../core/format';
 import { IconComponent } from '../ui/icon';
+import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { PlanImportComponent } from '../ui/forms/plan-import';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 import { errorList } from '../ui/forms/form-dialog';
@@ -23,15 +24,19 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
  */
 @Component({
   selector: 'app-training-plan',
-  imports: [IconComponent, PlanImportComponent, PlanWizardComponent],
+  imports: [IconComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent],
   template: `
     <app-plan-wizard #wizard />
     <app-plan-import #importer />
+    <app-ai-export-dialog #adjuster />
     @let t = target();
     <div class="head">
       <h3>{{ t.cycle ? 'Plan du cycle' : 'Mon plan d’entraînement' }}</h3>
       <div class="actions">
         <button type="button" class="btn small" (click)="prepare(wizard)"><app-icon name="chat" />{{ t.cycle ? 'Préparer le cycle avec une IA' : 'Préparer mon plan avec une IA' }}</button>
+        @if (own().length) {
+          <button type="button" class="btn small" (click)="adjuster.open({ adjust: t }, 'adjust')"><app-icon name="chat" />Ajuster avec une IA</button>
+        }
         @if (entries.available()) {
           <button type="button" class="btn small" (click)="importer.open(t)"><app-icon name="list" />{{ own().length ? 'Mettre à jour le plan' : t.cycle ? 'Importer le cycle' : 'Importer le plan' }}</button>
         }

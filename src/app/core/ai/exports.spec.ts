@@ -8,8 +8,8 @@ import { conditionsCost, personalCoefficients } from '../conditions';
 import { CAPABILITIES } from '../sources';
 import { parseDay } from '../stats';
 import { AiInput, AiOptions, age, trainingPaces } from './context';
-import { PlanRequest, cycleExport, terrainPrompt, debriefExport, goalExport, planExport, profileExport, runExport, scrubNames, volumeRule } from './exports';
-import { parsePlanMarkdown, parseSteps } from '../../../engine/plan/plan';
+import { PlanRequest, cycleExport, terrainPrompt, debriefExport, goalExport, planAdjustExport, planExport, profileExport, runExport, scrubNames, volumeRule } from './exports';
+import { PlanSession, TrainingPlan, mergePlanDays, parsePlanMarkdown, parseSteps } from '../../../engine/plan/plan';
 
 const data = snapshot as unknown as CorosData;
 const today = parseDay('2026-03-11');
@@ -157,6 +157,50 @@ describe('export pour une IA', () => {
     expect(parsed.sessions.map((s) => s.kind)).toEqual(['easy', 'quality', 'strength', 'long']);
     expect(parsed.ignored).toEqual([]);
     for (const s of parsed.sessions.filter((x) => x.steps)) expect(parseSteps(s.steps!)).not.toBeNull();
+    expectPrivate(md);
+  });
+
+  it('prépare « Ajuster mon plan » : plan à venir, prévu face au fait, motif, format relu par l\'import', () => {
+    const mk = (date: string, kind: PlanSession['kind'], name: string, extra: Partial<PlanSession> = {}): PlanSession => ({ date, kind, name, ...extra });
+    const plan: TrainingPlan = {
+      goalId: 'g', importedAt: '2026-03-01T10:00:00.000Z',
+      sessions: [
+        mk('2026-03-03', 'easy', 'Footing', { durationMin: 45, distanceKm: 8 }),
+        mk('2026-03-12', 'quality', 'Fractionné 6 × 1000 m', { durationMin: 65, distanceKm: 11, steps: "15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1", phase: 'Foncier' }),
+        mk('2026-03-13', 'strength', 'Renfo', { durationMin: 30 }),
+        mk('2026-03-15', 'long', 'Sortie longue', { durationMin: 100, distanceKm: 18, steps: "1h40 @ FC 135-145" }),
+      ],
+    };
+    const doc = planAdjustExport('Marathon de Testville', plan, input, { ...summary, reason: 'Malade', question: 'Je suis alité jusqu\'à jeudi' });
+    const md = doc.markdown;
+    expect(md.startsWith('# Ajuster mon plan')).toBe(true);
+    expect(md).toContain('Motif de la mise à jour : malade');
+    expect(md).toContain('Je suis alité jusqu\'à jeudi');
+    expect(md).toContain('## Prévu et fait, 4 dernières semaines');
+    expect(md).toContain('### Jour par jour');
+    // Le futur est au format des lignes du plan, le passé n'y est pas
+    expect(md).toContain('2026-03-12 | qualité | Fractionné 6 × 1000 m | 1 h 05 | 11 km');
+    expect(md).not.toContain('2026-03-03 | facile');
+    expect(md).toContain('## Santé et récupération');
+    expect(md).toContain('SEULEMENT les jours que tu modifies');
+    expect(md.indexOf('```runstat-plan-update')).toBeLessThan(md.indexOf('### Ma question'));
+    // L'exemple demandé à l'IA est relu par l'import comme une mise à jour
+    const parsed = parsePlanMarkdown(md);
+    expect(parsed.update).toBe(true);
+    expect(parsed.ignored).toEqual([]);
+    expect(parsed.sessions.map((s) => s.kind)).toEqual(['easy', 'quality']);
+    expect(parsed.restDays).toEqual(['2026-11-20']);
+    for (const s of parsed.sessions.filter((x) => x.steps)) expect(parseSteps(s.steps!)).not.toBeNull();
+    // Les lignes du plan réexportées se relisent à l'identique
+    const lines = md.split('\n').filter((l) => /^2026-03-1[2-5] \|/.test(l)).join('\n');
+    const again = parsePlanMarkdown('```runstat-plan\n' + lines + '\n```').sessions;
+    expect(again).toEqual(plan.sessions.slice(1));
+    // La mise à jour de l'exemple (dates futures) change le plan sans toucher au reste
+    const merged = mergePlanDays(plan, 'g', parsed.sessions.map((s) => ({ ...s, date: '2026-03-14' })), ['2026-03-15'], new Date(2026, 2, 11));
+    expect(merged.sessions.map((s) => s.date)).toEqual(['2026-03-03', '2026-03-12', '2026-03-13', '2026-03-14', '2026-03-14']);
+    // Sans la santé : rien de santé, et aucun nom de sortie
+    const noHealth = planAdjustExport('X', plan, input, { ...summary, health: false }).markdown;
+    expect(noHealth).not.toContain('## Santé et récupération');
     expectPrivate(md);
   });
 

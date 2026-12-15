@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { AiExportService, AiSubject, KIND_LABELS } from '../../core/ai-export.service';
 import { AiDetail } from '../../core/ai/context';
-import { AiExportKind } from '../../core/ai/exports';
+import { ADJUST_REASONS, AiExportKind } from '../../core/ai/exports';
 import { IconComponent } from '../icon';
 import { canCopy, canShare, copyDoc, downloadDoc, shareDoc } from './md-delivery';
 
@@ -51,8 +51,19 @@ function remember(key: string, value: string): void {
             </div>
           }
 
+          @if (kind() === 'adjust') {
+            <div class="field">
+              Pourquoi ajuster le plan ?
+              <div class="chips" role="group" aria-label="Motif">
+                @for (r of reasons; track r) {
+                  <button type="button" class="chip" [class.active]="reason() === r" [attr.aria-pressed]="reason() === r" (click)="reason.set(reason() === r ? null : r)">{{ r }}</button>
+                }
+              </div>
+            </div>
+          }
+
           <label class="field">
-            Ta question <span class="hint">(facultatif)</span>
+            {{ kind() === 'adjust' ? 'Précise (facultatif)' : 'Ta question' }} @if (kind() !== 'adjust') {<span class="hint">(facultatif)</span>}
             <textarea rows="3" maxlength="2000" [placeholder]="placeholder()" [value]="question()" (input)="question.set(textOf($event))"></textarea>
             <span class="hint">Sans question, l'IA suit la consigne prévue pour {{ labels[kind()].toLowerCase() }}.</span>
           </label>
@@ -129,6 +140,8 @@ export class AiExportDialogComponent {
   protected readonly detail = signal<AiDetail>(remembered(DETAIL_KEY) === 'full' ? 'full' : 'summary');
   protected readonly health = signal(remembered(HEALTH_KEY) !== '0');
   protected readonly question = signal('');
+  protected readonly reasons = ADJUST_REASONS;
+  protected readonly reason = signal<string | null>(null);
   protected readonly copied = signal(false);
   protected readonly status = signal<string | null>(null);
 
@@ -136,13 +149,14 @@ export class AiExportDialogComponent {
   protected readonly doc = computed(() => {
     const s = this.subject();
     if (!s || !this.kinds().includes(this.kind())) return null;
-    return this.ai.build(s, this.kind(), { detail: this.detail(), health: this.health(), question: this.question() });
+    return this.ai.build(s, this.kind(), { detail: this.detail(), health: this.health(), question: this.question(), reason: this.kind() === 'adjust' ? this.reason() : null });
   });
 
   protected readonly placeholder = computed(() => ({
     run: 'Ex. pourquoi ma FC a-t-elle autant dérivé après le 10e km ?',
     goal: 'Ex. est-ce que je peux viser 3 h 25 ?',
     plan: 'Ex. je préfère deux séances de qualité par semaine.',
+    adjust: 'Ex. je pars 4 jours en voyage du 20 au 23, sans pouvoir courir.',
     debrief: 'Ex. qu\'est-ce qui m\'a fait perdre du temps dans la seconde moitié ?',
     profile: 'Ex. suis-je plutôt fait pour le trail ou pour la route ?',
   })[this.kind()]);
@@ -153,6 +167,7 @@ export class AiExportDialogComponent {
     const kinds = this.ai.kinds(subject);
     this.kind.set(kind && kinds.includes(kind) ? kind : kinds[0] ?? 'run');
     this.question.set('');
+    this.reason.set(null);
     this.status.set(null);
     this.copied.set(false);
     const d = this.dlg().nativeElement;

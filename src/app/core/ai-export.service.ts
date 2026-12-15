@@ -4,16 +4,18 @@ import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
 import { Activity } from './models';
 import { GoalEvaluation } from './goals';
+import { PlanTarget } from './plan';
 import { AiInput, AiOptions } from './ai/context';
-import { AiDoc, AiExportKind, CycleRequest, PlanRequest, cycleExport, debriefExport, goalExport, planExport, profileExport, runExport } from './ai/exports';
+import { AiDoc, AiExportKind, CycleRequest, PlanRequest, cycleExport, debriefExport, goalExport, planAdjustExport, planExport, profileExport, runExport } from './ai/exports';
 
 /** Ce dont on veut discuter : une sortie, un objectif (à venir ou passé) ou le profil */
-export type AiSubject = { run: Activity } | { goal: GoalEvaluation } | { profile: true };
+export type AiSubject = { run: Activity } | { goal: GoalEvaluation } | { profile: true } | { adjust: PlanTarget };
 
 export const KIND_LABELS: Record<AiExportKind, string> = {
   run: 'Cette sortie',
   goal: 'L\'objectif',
   plan: 'Plan d\'entraînement',
+  adjust: 'Ajuster mon plan',
   debrief: 'Bilan de course',
   profile: 'Mon profil',
 };
@@ -45,6 +47,7 @@ export class AiExportService {
   kinds(subject: AiSubject): AiExportKind[] {
     if ('run' in subject) return ['run'];
     if ('profile' in subject) return ['profile'];
+    if ('adjust' in subject) return subject.adjust.plan?.sessions.length ? ['adjust'] : [];
     const e = subject.goal;
     if (e.daysLeft < 0 || e.result) return this.sci.debriefs().has(e.goal.id) ? ['debrief'] : [];
     // Le plan d'entraînement a son propre assistant (ui/forms/plan-wizard.ts)
@@ -65,6 +68,10 @@ export class AiExportService {
     const input = this.input();
     const o = { ...opts, health: opts.health && this.hasHealth() };
     if ('run' in subject) return runExport(subject.run, input, o, this.sci.conditions(subject.run));
+    if ('adjust' in subject) {
+      const t = subject.adjust;
+      return t.plan ? planAdjustExport(t.name, t.plan, input, o) : null;
+    }
     if ('profile' in subject) return profileExport(input, o, this.sci.matrix(), this.sci.goals());
     const e = subject.goal;
     if (kind === 'debrief') {

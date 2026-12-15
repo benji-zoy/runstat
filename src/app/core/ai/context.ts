@@ -35,6 +35,8 @@ export interface AiOptions {
   health: boolean;
   /** Question libre de la personne, ajoutée à la consigne */
   question?: string;
+  /** Export « Ajuster mon plan » : ce qui motive la mise à jour */
+  reason?: string | null;
 }
 
 export const KIND_LABEL: Record<Activity['kind'], string> = { road: 'route', indoor: 'tapis / virtuel', trail: 'trail', track: 'piste', other: 'autre' };
