@@ -1,6 +1,6 @@
 import { Goal, PlanSession, PlannedCalendar } from './models';
 import { GoalEvaluation } from './goals';
-import { bandOf, goalPlanned, mergeCalendars, planCalendar, recommendedSessions, recommendedVolume, toPlanned, upcomingPlanned, volumeBands } from './plan';
+import { bandOf, editedKeys, goalPlanned, mergeCalendars, planCalendar, recommendedSessions, recommendedVolume, toPlanned, upcomingPlanned, volumeBands } from './plan';
 import { recoveryDays, secondaryChecks } from './plan-checks';
 import { parseDay } from './stats';
 
@@ -35,6 +35,22 @@ describe('plan importé et calendrier COROS', () => {
     // Sans plan : COROS tel quel
     expect(mergeCalendars(coros(['2026-11-13']), [], rates, ref)!.fetchedAt).toBe('2026-11-10T06:00:00Z');
     expect(mergeCalendars(null, [], rates, ref)).toBeNull();
+  });
+
+  it('un plan modifié après son envoi l\'emporte sur la séance COROS qui en vient', () => {
+    const plan = [{ ...s('2026-11-13', 'easy'), durationMin: 70 }, s('2026-11-14')];
+    const c = { ...coros([]), sessions: plan.map((x) => ({ date: x.date, name: x.name, distanceKm: 10, durationSec: 3000, load: 60, fromPlan: true })) };
+    // Sans modification : COROS tel quel
+    expect(mergeCalendars(c, plan, rates, ref)!.sessions.map((x) => x.durationSec)).toEqual([3000, 3000]);
+    const edited = new Set(['2026-11-13|easy 2026-11-13']);
+    const m = mergeCalendars(c, plan, rates, ref, { edited })!.sessions;
+    expect(m.map((x) => x.name)).toEqual(['easy 2026-11-13', 'easy 2026-11-14']);
+    expect(m[0]).toMatchObject({ durationSec: 4200, imported: true });
+    expect(m[1].durationSec).toBe(3000);
+    // editedKeys : seulement un plan envoyé puis modifié
+    const mk = (coros: any) => ({ goalId: 'g', importedAt: '', sessions: plan, coros }) as any;
+    expect(editedKeys([mk({ sentAt: 'a', editedAt: 'b' })]).size).toBe(2);
+    expect(editedKeys([mk({ sentAt: 'a' }), mk(undefined), undefined]).size).toBe(0);
   });
 
   it('reprend les étapes du plan pour les séances envoyées dans COROS', () => {

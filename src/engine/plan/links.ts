@@ -34,3 +34,14 @@ export const normalizeName = (name: string) => name.replace(/\s+/g, ' ').trim().
 
 /** Identité d'une séance prévue : ni COROS ni le plan importé n'en donnent une stable */
 export const sessionKey = (date: string, name: string) => `${date}|${normalizeName(name)}`;
+
+/**
+ * Liens après qu'une séance a changé de clé (`to`) ou disparu (`to` null). Le lien suit la séance ; si la nouvelle clé a déjà
+ * un lien, celui de la séance modifiée est abandonné (une séance n'apparaît que dans un seul lien). Même fichier si rien ne change.
+ */
+export function remapPlanLinks(file: PlanLinksFile, from: string, to: string | null): PlanLinksFile {
+  if (!file.links.some((l) => l.session === from)) return file;
+  const taken = to !== null && file.links.some((l) => l.session === to);
+  const links = file.links.flatMap((l) => (l.session !== from ? [l] : to === null || taken ? [] : [{ ...l, session: to }]));
+  return { ...file, links };
+}

@@ -191,6 +191,19 @@ describe('EntriesService (NAS)', () => {
       expect(data().cycles[0].plan).toBeUndefined();
     });
 
+    it('modifier une séance enregistre le plan puis déplace son lien manuel', async () => {
+      const p = { goalId: 'semi', importedAt: '2026-11-01T00:00:00Z', sessions: [{ date: '2026-12-09', kind: 'easy', name: 'Footing' }], coros: { sentAt: '2026-11-02T08:00:00Z' } } as any;
+      const links = { v: 1, links: [{ session: '2026-12-09|footing', activities: ['1'], at: '2026-12-12T08:10:00Z' }] } as any;
+      data.set({ activities: [], goals: [{ id: 'semi', plan: p }], planLinks: links });
+      respond = (url: string) => json({ saved: url.endsWith('plan-links') ? { ...links, links: [{ ...links.links[0], session: '2026-12-11|footing' }] } : { ...p, sessions: [{ ...p.sessions[0], date: '2026-12-11' }], coros: { ...p.coros, editedAt: 'x' } } });
+      await service().editPlanSession('semi', '2026-12-09|footing', { date: '2026-12-11' });
+      expect(calls[0]).toMatchObject({ url: 'api/plans/semi', method: 'PUT' });
+      expect(calls[0].body.sessions[0].date).toBe('2026-12-11');
+      expect(calls[0].body.coros.editedAt).toBeTruthy();
+      expect(calls[1]).toMatchObject({ url: 'api/plan-links', method: 'PUT' });
+      expect(calls[1].body.links[0].session).toBe('2026-12-11|footing');
+    });
+
     it('suppression : seul le plan de l’objectif visé disparaît', async () => {
       data.set({ activities: [], goals: [{ id: 'semi', plan }, { id: 'autre', plan }], cycles: [] });
       await service().deletePlan('semi');

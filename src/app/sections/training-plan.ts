@@ -12,6 +12,8 @@ import { IconComponent } from '../ui/icon';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { PlanImportComponent } from '../ui/forms/plan-import';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
+import { SessionFormComponent } from '../ui/forms/session-form';
+import { sessionKey } from '../../engine/plan/links';
 import { errorList } from '../ui/forms/form-dialog';
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -24,11 +26,12 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
  */
 @Component({
   selector: 'app-training-plan',
-  imports: [IconComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent],
+  imports: [IconComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent, SessionFormComponent],
   template: `
     <app-plan-wizard #wizard />
     <app-plan-import #importer />
     <app-ai-export-dialog #adjuster />
+    <app-session-form #editor />
     @let t = target();
     <div class="head">
       <h3>{{ t.cycle ? 'Plan du cycle' : 'Mon plan d’entraînement' }}</h3>
@@ -57,6 +60,9 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
 
       @if (entries.available() && corosReady()) {
         <div class="coros">
+          @if (coros()?.sentAt && coros()?.editedAt) {
+            <p class="edited small" role="status"><app-icon name="warning" />Modifications à renvoyer dans COROS : le plan a changé depuis l'envoi du {{ stamp(coros()!.sentAt!) }}.</p>
+          }
           <button type="button" class="btn small" [disabled]="entries.saving()" (click)="toCoros()"><app-icon name="sync" />{{ coros()?.sentAt ? 'Renvoyer dans COROS' : 'Envoyer dans COROS' }}</button>
           @if (confirming()) {
             <div class="confirm" role="alertdialog" aria-label="Envoyer dans COROS">
@@ -101,6 +107,9 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
                       <small class="steps">{{ s.steps }}</small>
                     }
                   </span>
+                  @if (entries.available()) {
+                    <button type="button" class="btn small edit" (click)="editor.open(t, key(s))" [attr.aria-label]="'Modifier ' + s.name">Modifier</button>
+                  }
                 </li>
               }
             </ul>
@@ -108,6 +117,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
         }
       </div>
       @if (entries.available()) {
+        <button type="button" class="btn small add" (click)="editor.open(t, null, today)"><app-icon name="plus" />Ajouter une séance</button>
         <button type="button" class="btn small danger del" (click)="remove()"><app-icon name="close" />Supprimer le plan</button>
       }
     } @else if (!inherited()) {
@@ -130,7 +140,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
     .w-title { font-weight: 700; }
     .w-meta { font-size: 0.82rem; }
     .week ul { list-style: none; margin: 0; padding: 0 0.8rem 0.7rem; display: grid; gap: 0.45rem; }
-    .week li { display: grid; grid-template-columns: 6.5rem 5.5rem 1fr; gap: 0.5rem; align-items: baseline; font-size: 0.86rem; }
+    .week li { display: grid; grid-template-columns: 6.5rem 5.5rem 1fr auto; gap: 0.5rem; align-items: baseline; font-size: 0.86rem; }
     .week li.done { opacity: 0.6; }
     .d { color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .k { font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); }
@@ -138,7 +148,9 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
     .n { display: grid; gap: 0.1rem; }
     .n small { font-size: 0.78rem; }
     .steps { font-family: var(--font-mono); font-size: 0.72rem !important; color: var(--text-secondary); overflow-wrap: anywhere; }
-    .del { justify-self: start; }
+    .del, .add { justify-self: start; }
+    .edited { display: flex; gap: 0.4rem; align-items: center; padding: 0.5rem 0.7rem; border-radius: var(--radius); border: 1px solid var(--warning); color: var(--warning); }
+    .edit { align-self: start; }
     @media (max-width: 600px) {
       .week li { grid-template-columns: 1fr; gap: 0.1rem; }
     }
@@ -189,6 +201,7 @@ export class TrainingPlanComponent {
     else if (t.cycle) wizard.openCycle(t.cycle);
   }
 
+  protected readonly key = (s: { date: string; name: string }) => sessionKey(s.date, s.name);
   protected runs = (s: { kind: string }[]) => s.filter((x) => x.kind !== 'strength').length;
 
   protected toCoros(): void {
