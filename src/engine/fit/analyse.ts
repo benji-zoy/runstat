@@ -1,13 +1,13 @@
 // Analyse d'une sortie seconde par seconde (FIT, ou tracé sans FIT ramené à la même structure par fit/track.ts) :
 // meilleurs efforts, courbe d'allure, zones de FC, découplage, durabilité, TRIMP, allure ajustée à la pente
 // (Minetti), montée / descente par durée et par tranche de pente (Runner Matrix), trace GPS simplifiée, altitude
-// moyenne et caps (coût des conditions). Fonction pure : le cache (data-raw/fit-derived/) est géré par
+// moyenne et caps (coût des conditions), blocs de travail (rapprochement avec le plan). Fonction pure : le cache (data-raw/fit-derived/) est géré par
 // pipeline/build-fit.ts.
 import type { FitAthlete, FitData, FitDerived } from './types.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 6;
+export const FIT_VERSION = 7;
 
 export const EFFORT_DISTANCES = [400, 800, 1000, 1609, 3000, 5000, 10000, 15000, 21097, 30000, 42195];
 export const CURVE_DURATIONS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800];
@@ -99,6 +99,174 @@ export function firstPoint(poly: string): [number, number] | null {
     vals.push((n & 1 ? ~(n >> 1) : n >> 1) / 1e5);
   }
   return vals.length === 2 ? [vals[0], vals[1]] : null;
+}
+
+/** Blocs de travail : au plus 40 */
+export const MAX_BLOCKS = 40;
+/** Tours : séance découpée si le coefficient de variation de leur vitesse ajustée dépasse 0,12 et que leurs deux groupes s'écartent de 8 % */
+export const LAP_CV_MIN = 0.12;
+export const LAP_FAST = 1.08;
+/**
+ * Sans tours : vitesse ajustée à la pente lissée sur 15 s (±7,5 s ; 30 s étalait les arrêts et faisait des blocs dans les
+ * sorties faciles) ; bloc d'au moins 45 s ou 150 m ; trous de moins de 15 s recollés
+ */
+export const BLOCK_SMOOTH_S = 7.5;
+export const BLOCK_MIN_S = 45;
+export const BLOCK_MIN_M = 150;
+export const BLOCK_GAP_S = 15;
+/**
+ * Sortie régulière (aucun bloc) : centres du k-means à moins de 15 % l'un de l'autre (le bruit seul en donne 8 à 15 %),
+ * séparation d'Ashman sous 3 (groupes qui se chevauchent : sortie vallonnée ou progressive), ou groupe rapide sur plus de
+ * 80 % du temps (le groupe lent n'est fait que de pauses)
+ */
+export const BLOCK_SPLIT_MIN = 0.15;
+export const BLOCK_ASHMAN_MIN = 3;
+export const BLOCK_FAST_MAX = 0.8;
+
+/** Quantile pondéré d'une liste [valeur, poids] triée par valeur */
+function weightedQuantile(list: number[][], q: number): number {
+  const tw = list.reduce((s, p) => s + p[1], 0);
+  let acc = 0;
+  for (const [v, wk] of list) if ((acc += wk) >= q * tw) return v;
+  return list[list.length - 1][0];
+}
+
+/** K-means pondéré à deux centres sur des valeurs [valeur, poids] : [centre bas, centre haut] */
+export function twoMeans(points: number[][]): [number, number] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0]);
+  let c1 = weightedQuantile(sorted, 0.25), c2 = weightedQuantile(sorted, 0.75);
+  for (let it = 0; it < 50; it++) {
+    const cut = (c1 + c2) / 2;
+    let s1 = 0, w1 = 0, s2 = 0, w2 = 0;
+    for (const [v, wk] of sorted) v <= cut ? ((s1 += v * wk), (w1 += wk)) : ((s2 += v * wk), (w2 += wk));
+    const n1 = w1 ? s1 / w1 : c1, n2 = w2 ? s2 / w2 : c2;
+    if (Math.abs(n1 - c1) < 1e-6 && Math.abs(n2 - c2) < 1e-6) break;
+    (c1 = n1), (c2 = n2);
+  }
+  return [c1, c2];
+}
+
+/** Tour d'une sortie, pour detectBlocks : distance et chrono du tour */
+export interface BlockLap {
+  distance: number;
+  timer: number;
+}
+
+/**
+ * Blocs de travail d'une sortie : [début m, distance m, durée s, vitesse m/s réelle, FC moyenne | null], 40 au plus.
+ * 1. Au moins 3 tours de 200 m et plus dont la vitesse ajustée à la pente varie (CV > 0,12 : séance découpée par la
+ *    montre) : k-means à deux centres sur ces vitesses, chaque tour au-dessus du milieu est un bloc (un seuil « médiane
+ *    + 8 % » ne trouvait rien quand les récupérations sont arrêtées : la médiane tombe alors sur les répétitions).
+ * 2. Sinon, vitesse ajustée à la pente lissée : k-means à deux centres (pondéré par le temps, arrêts et marche écartés),
+ *    seuil au milieu ; un bloc = au moins 45 s ou 150 m au-dessus, trous de moins de 15 s recollés. Sortie régulière
+ *    (BLOCK_SPLIT_MIN, BLOCK_ASHMAN_MIN, BLOCK_FAST_MAX) : aucun bloc.
+ */
+export function detectBlocks(
+  time: number[],
+  dist: number[],
+  gapDist: number[],
+  hr: (number | null)[],
+  laps: BlockLap[],
+): (number | null)[][] {
+  const n = time.length;
+  if (n < 2) return [];
+  /** FC moyenne pondérée par le temps entre deux indices */
+  const hrBetween = (k0: number, k1: number) => {
+    let s = 0, c = 0;
+    for (let q = k0 + 1; q <= k1; q++) {
+      const dt = Math.min(10, time[q] - time[q - 1]);
+      const h = hr[q];
+      if (h && dt > 0) (s += h * dt), (c += dt);
+    }
+    return c ? Math.round(s / c) : null;
+  };
+  /** Premier indice dont le chrono atteint t */
+  const indexAt = (t: number) => {
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (time[mid] < t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const block = (start: number, d: number, t: number, h: number | null): (number | null)[] => [
+    Math.round(start), Math.round(d), Math.round(t), Math.round((d / t) * 100) / 100, h,
+  ];
+
+  // 1. Tours de la montre (même filtre que lapCv), vitesse ajustée à la pente de chaque tour
+  let t0 = time[0];
+  const timed = laps.map((l) => {
+    const r = { ...l, t0 };
+    t0 += l.timer;
+    return r;
+  }).filter((l) => l.distance >= 200 && l.timer > 0).map((l) => {
+    const k0 = indexAt(l.t0), k1 = Math.max(k0, indexAt(l.t0 + l.timer));
+    const raw = dist[k1] - dist[k0];
+    const gap = raw <= 0 ? l.distance : (l.distance * (gapDist[k1] - gapDist[k0])) / raw;
+    return { ...l, k0, k1, speed: gap / l.timer };
+  });
+  if (timed.length >= 3) {
+    const speeds = timed.map((l) => l.speed);
+    const m = speeds.reduce((a, b) => a + b, 0) / speeds.length;
+    const cv = Math.sqrt(speeds.reduce((a, b) => a + (b - m) ** 2, 0) / speeds.length) / m;
+    if (cv > LAP_CV_MIN) {
+      const [c1, c2] = twoMeans(speeds.map((v) => [v, 1]));
+      if (c2 >= c1 * LAP_FAST) {
+        const cut = (c1 + c2) / 2;
+        return timed
+          .filter((l) => l.speed > cut)
+          .slice(0, MAX_BLOCKS)
+          .map((l) => block(dist[l.k0], l.distance, l.timer, hrBetween(l.k0, l.k1)));
+      }
+    }
+  }
+
+  // 2. Vitesse ajustée à la pente lissée
+  const half = BLOCK_SMOOTH_S;
+  const speed = new Array<number>(n).fill(0);
+  let lo = 0, hi = 0;
+  for (let k = 0; k < n; k++) {
+    while (time[k] - time[lo] > half) lo++;
+    while (hi + 1 < n && time[hi + 1] - time[k] <= half) hi++;
+    const dt = time[hi] - time[lo];
+    speed[k] = dt > 0 ? (gapDist[hi] - gapDist[lo]) / dt : 0;
+  }
+  // Points pondérés par le temps ; arrêts et marche (moins de la moitié de la vitesse médiane) écartés du k-means
+  const pts = speed
+    .map((v, k) => [v, k ? Math.min(10, Math.max(0, time[k] - time[k - 1])) : 0])
+    .filter(([, wk]) => wk > 0)
+    .sort((a, b) => a[0] - b[0]);
+  if (pts.length < 2) return [];
+  const moving = pts.filter(([v]) => v >= 0.5 * weightedQuantile(pts, 0.5));
+  if (moving.length < 2) return [];
+  const [c1, c2] = twoMeans(moving);
+  const cut = (c1 + c2) / 2;
+  let v1 = 0, w1 = 0, v2 = 0, w2 = 0;
+  for (const [v, wk] of moving) v <= cut ? ((v1 += (v - c1) ** 2 * wk), (w1 += wk)) : ((v2 += (v - c2) ** 2 * wk), (w2 += wk));
+  const ashman = w1 && w2 ? (Math.SQRT2 * (c2 - c1)) / Math.sqrt(v1 / w1 + v2 / w2 || 1e-9) : 0;
+  if (!(c2 > 0) || (c2 - c1) / c2 < BLOCK_SPLIT_MIN || ashman < BLOCK_ASHMAN_MIN || w2 / (w1 + w2) > BLOCK_FAST_MAX) return [];
+  // Passages au-dessus du seuil, recollés quand le trou dure moins de 15 s
+  const runs: [number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    if (speed[k] <= cut) continue;
+    let e = k;
+    while (e + 1 < n && speed[e + 1] > cut) e++;
+    const last = runs[runs.length - 1];
+    if (last && time[k] - time[last[1]] < BLOCK_GAP_S) last[1] = e;
+    else runs.push([k, e]);
+    k = e;
+  }
+  const out: (number | null)[][] = [];
+  for (const [a, b] of runs) {
+    // Le bloc commence au dernier point sous le seuil (sinon le premier intervalle serait perdu)
+    const k0 = Math.max(0, a - 1);
+    const d = dist[b] - dist[k0], t = time[b] - time[k0];
+    if (t <= 0 || d <= 0 || (t < BLOCK_MIN_S && d < BLOCK_MIN_M)) continue;
+    out.push(block(dist[k0], d, t, hrBetween(k0, b)));
+    if (out.length >= MAX_BLOCKS) break;
+  }
+  return out;
 }
 
 /** Enregistrement retenu : distance et chronomètre présents */
@@ -268,6 +436,12 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
     lapCv = Math.round((sd / m) * 1000) / 1000;
   }
 
+  // Blocs de travail (séance fractionnée), d'après les tours de la montre ou la vitesse ajustée à la pente
+  const blocks = detectBlocks(
+    time, dist, gapDist, hr,
+    (data.laps ?? []).map((l) => ({ distance: l.total_distance ?? 0, timer: l.total_timer_time ?? 0 })),
+  );
+
   // Temps de chaque kilomètre complet (interpolé au passage de chaque borne)
   const splits: number[] = [];
   let nextKm = 1000, lastT = time[0];
@@ -405,6 +579,7 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
     durability,
     lapCount: laps.length,
     lapCv,
+    blocks,
     sensorTemp: temps.length ? Math.round(temps.reduce((a, b) => a + b, 0) / temps.length) : null,
     avgPower: session.avg_power ?? null,
     splits,
