@@ -28,6 +28,11 @@ export interface AlignRange {
   refTo: number;
   /** Début correspondant sur l'autre sortie (m, distance de sa chronologie) */
   otherFrom: number;
+  /**
+   * Fin correspondante sur l'autre sortie (facultative) : ses points au-delà (plus 200 m) sont ignorés, sans quoi la
+   * suite de la sortie, hors du parcours, gonfle la distance moyenne au tracé et fait écarter le passage.
+   */
+  otherTo?: number;
 }
 
 const located = (p: TimelinePoint) => p[2] != null && p[3] != null;
@@ -44,7 +49,7 @@ export const selfSeries = (ref: TimelinePoint[]): Series => ({ t: ref.map((p) =>
 export function portionRange(p: Portion, ref: TimelinePoint[], other: TimelinePoint[]): AlignRange {
   const kr = p.refLength > 0 ? ref[ref.length - 1][0] / p.refLength : 1;
   const ko = p.otherLength > 0 ? other[other.length - 1][0] / p.otherLength : 1;
-  return { refFrom: p.refFrom * kr, refTo: p.refTo * kr, otherFrom: p.otherFrom * ko };
+  return { refFrom: p.refFrom * kr, refTo: p.refTo * kr, otherFrom: p.otherFrom * ko, otherTo: p.otherTo * ko };
 }
 
 /** Indice du premier point dont la distance atteint `d` */
@@ -66,7 +71,8 @@ export function align(ref: TimelinePoint[], other: TimelinePoint[], range?: Alig
   const frame = frameAt(ref[0][2]!, ref[0][3]!);
   const path = toPath(frame, ref.map((p) => [p[2]!, p[3]!]), ref.map((p) => p[0]));
   const start = range ? indexAt(other, range.otherFrom) : 0;
-  const pts = other.slice(start).filter(located);
+  const end = range?.otherTo != null ? indexAt(other, range.otherTo + 200) + 1 : other.length;
+  const pts = other.slice(start, end).filter(located);
   if (pts.length < 2) return empty;
   const xs = pts.map((p) => (p[3]! - frame.lon0) * frame.kx);
   const ys = pts.map((p) => (p[2]! - frame.lat0) * frame.ky);
