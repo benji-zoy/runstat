@@ -38,6 +38,25 @@ describe('structure', () => {
     expect(r.b).toBeLessThan(1);
   });
 
+  it('échauffement compté comme un bloc : écarté, les répétitions restent appariées (seuil 3 × 8\')', () => {
+    const seuil = plannedWork("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2")!;
+    const done = doneBlocks([[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1821, 480, 3.79, 176, 1500], [6961, 1842, 480, 3.84, 177, 2100], [8998, 2005, 690, 2.91, 157, 2700]])!;
+    const r = compareStructure(seuil, done);
+    expect(r.checks.map((c) => c.done?.startM)).toEqual([2866, 4925, 6961]);
+    expect(r.checks.every((c) => c.status !== 'missing')).toBe(true);
+    expect(r.structure).toBe(100);
+    // Échauffement et retour au calme, plus lents que les répétitions : ni en trop, ni pénalisés
+    expect(r.extra).toBe(0);
+    expect(r.b).toBe(1);
+  });
+
+  it('lignes droites de 100 m : la tolérance tient compte de la seconde de chrono (11 déc.)', () => {
+    const strides = plannedWork("34' @ FC 140-152 + 6×(100 m @ 3:45-3:55 / 1' Z1)")!;
+    const done = doneBlocks([[5957, 100, 24, 4.12, 164, 2040], [6207, 100, 23, 4.34, 163, 2124], [6454, 100, 22, 4.45, 163, 2207], [6705, 100, 22, 4.57, 162, 2290], [6920, 100, 23, 4.35, 147, 2372], [7141, 100, 21, 4.75, 153, 2455]])!;
+    const r = compareStructure(strides, done);
+    expect(r.checks.filter((c) => c.planned.m === 100).every((c) => c.status === 'ok')).toBe(true);
+  });
+
   it('footing face à une sortie régulière ou fractionnée', () => {
     expect(compareStructure([], []).b).toBe(1);
     expect(compareStructure([], doneBlocks(reps(252))!).b).toBe(0.2);

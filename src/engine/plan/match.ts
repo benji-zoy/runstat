@@ -153,6 +153,8 @@ export const STRUCTURE_DOUBT = 0.5;
 export const MIN_SCORE = 0.35;
 export const SURE_SCORE = 0.5;
 export const SURE_MARGIN = 0.15;
+/** Structure qui tranche un doute à elle seule, face à une autre séance sous `STRUCTURE_DOUBT` */
+export const STRUCTURE_SURE = 0.8;
 export const KEY_WEIGHT = 1.5;
 /** Doutes posés seulement sur les sorties récentes */
 export const DOUBT_DAYS = 14;
@@ -161,6 +163,8 @@ export const GROUP_GAP_SEC = 3 * 3600;
 export const DONE_THRESHOLD = 80;
 /** Footing : au-delà de 10 % du temps à 80 % de FCmax ou plus, la note d'intensité baisse */
 export const EASY_HARD_SHARE = 0.1;
+/** Temps (s) où la FC reste haute après un bloc de travail prévu dans un footing */
+export const STRIDE_HR_SEC = 60;
 /** Qualité : 15 % du temps à 80 % de FCmax ou plus suffit à la juger faite à l'intensité */
 export const QUALITY_HARD_SHARE = 0.15;
 const CANDIDATES_PER_SESSION = 5;
@@ -371,11 +375,15 @@ export function completion(s: MatchSession, runs: MatchRun[]): Completion {
   const work = workOf(s);
   const done = doneBlocks(joinedBlocks(runs));
   const st = work && done && kind === 'quality' ? compareStructure(work, done) : null;
+  // Footing avec du travail prévu (lignes droites, accélérations) : chaque bloc et la minute de récupération qui le suit font
+  // monter la FC, ce temps-là est permis en plus en zones 4 et 5
+  const plannedHardSec = (work ?? []).reduce((t, b) => t + (b.sec ?? (b.m ? (b.m / 1000) * (b.pace?.[1] ?? 240) : 0)) + STRIDE_HR_SEC, 0);
+  const easyAllowance = EASY_HARD_SHARE + (durationSec > 0 ? Math.min(0.3, plannedHardSec / durationSec) : 0);
   let intensity: number | null = st?.intensity ?? null;
   if (intensity === null && hard !== null && isMatchable(kind) && kind !== 'race') {
     intensity = kind === 'quality'
       ? Math.round(Math.min(1, hard / QUALITY_HARD_SHARE) * 100)
-      : hard <= EASY_HARD_SHARE ? 100 : Math.max(0, Math.round(100 - (hard - EASY_HARD_SHARE) * 300));
+      : hard <= easyAllowance ? 100 : Math.max(0, Math.round(100 - (hard - easyAllowance) * 300));
   }
   const w = isMatchable(kind) ? COMPLETION_WEIGHTS[kind] : { volume: 1, intensity: 0, structure: 0 };
   const parts = [
@@ -484,7 +492,10 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
       // est cochée, l'ordre est libre ; la question n'est posée que si la réponse change quelque chose
       const kind = kindOf(sessions[i]);
       const interchangeable = elsewhere >= 0 && kind !== 'quality' && kindOf(sessions[idx[elsewhere]]) === kind;
-      const sure = o.pair.score >= SURE_SCORE && structureOk && (margin >= SURE_MARGIN || interchangeable);
+      // La structure tranche : les blocs collent à cette séance et pas du tout à l'autre (seuil 3 × 8' face à 8 × 120 m en côte)
+      const alt = elsewhere >= 0 ? options[elsewhere][without.choice[elsewhere]].pair.structure : null;
+      const decisive = elsewhere >= 0 && o.pair.structure !== null && o.pair.structure >= STRUCTURE_SURE && alt !== null && alt < STRUCTURE_DOUBT;
+      const sure = o.pair.score >= SURE_SCORE && structureOk && (margin >= SURE_MARGIN || interchangeable || decisive);
       slots[i] = { runs: o.cand.runs, origin: 'auto', score: o.pair.score, confidence: sure ? 'sure' : 'doubt' };
       o.cand.runs.forEach((r) => consumed.add(r.id));
       const last = o.cand.runs.at(-1)!.date;

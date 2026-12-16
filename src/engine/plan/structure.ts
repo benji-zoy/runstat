@@ -13,9 +13,11 @@ export interface PlannedWork {
   label: string;
 }
 
-/** Bloc fait, tel que l'écrit l'analyse FIT : [début m, distance m, durée s, vitesse m/s, FC moyenne | null] */
+/** Bloc fait, tel que l'écrit l'analyse FIT : [début m, distance m, durée s, vitesse m/s, FC moyenne | null, début s] */
 export interface DoneBlock {
   startM: number;
+  /** Chrono au début du bloc (s depuis le départ) ; null pour une analyse d'avant FIT_VERSION 9 */
+  startSec: number | null;
   m: number;
   sec: number;
   /** Allure (s/km) */
@@ -94,16 +96,23 @@ export function doneBlocks(raw: (number | null)[][] | null | undefined): DoneBlo
   if (!Array.isArray(raw)) return null;
   return raw
     .filter((b) => typeof b[1] === 'number' && typeof b[2] === 'number' && typeof b[3] === 'number' && b[3]! > 0)
-    .map((b) => ({ startM: b[0] ?? 0, m: b[1]!, sec: b[2]!, pace: 1000 / b[3]!, hr: b[4] ?? null }));
+    .map((b) => ({ startM: b[0] ?? 0, startSec: typeof b[5] === 'number' ? b[5] : null, m: b[1]!, sec: b[2]!, pace: 1000 / b[3]!, hr: b[4] ?? null }));
 }
 
 /** Ressemblance de deux volumes : 1 à l'identique, 0 à moitié ou au double (même formule que le volume, § 5.2) */
 const likeness = (done: number, planned: number) => (done > 0 && planned > 0 ? Math.max(0, 1 - Math.abs(Math.log(done / planned)) / Math.LN2) : 0);
 
+/**
+ * Tolérance d'allure d'un bloc (s/km) : 5 s/km, plus l'erreur de mesure d'un bloc court (la montre compte le tour à la
+ * seconde, le GPS se trompe de quelques mètres) : ±1,5 s sur le bloc, soit 15 s/km sur une ligne droite de 100 m.
+ */
+export const paceTolerance = (m: number) => Math.max(PACE_TOLERANCE, m > 0 ? 1500 / m : PACE_TOLERANCE);
+
 function statusOf(p: PlannedWork, d: DoneBlock): BlockStatus {
   if (p.pace) {
-    if (d.pace < p.pace[0] - PACE_TOLERANCE) return 'fast';
-    if (d.pace > p.pace[1] + PACE_TOLERANCE) return 'slow';
+    const tol = paceTolerance(d.m);
+    if (d.pace < p.pace[0] - tol) return 'fast';
+    if (d.pace > p.pace[1] + tol) return 'slow';
     return 'ok';
   }
   if (p.hr && d.hr !== null) {
@@ -123,31 +132,69 @@ function hitOf(c: BlockCheck): number | null {
   return c.planned.pace && c.done!.pace < c.planned.pace[0] - TOO_FAST ? 0.5 : 0.75;
 }
 
-/** Compare les blocs prévus et les blocs faits, appariés dans l'ordre */
+/** Un bloc fait de plus 10 % plus lent que la plus lente des répétitions appariées : échauffement ou retour au calme */
+const WARMUP_SLOWER = 1.1;
+
+/** Gain d'un appariement : toujours positif (apparier vaut mieux que sauter), plus fort quand durée ou distance se ressemblent */
+const PAIR_BASE = 0.1;
+const pairGain = (p: PlannedWork, d: DoneBlock) => PAIR_BASE + (p.sec ? likeness(d.sec, p.sec) : p.m ? likeness(d.m, p.m) : 1);
+
+/**
+ * Appariement dans l'ordre, avec des blocs sautés de part et d'autre (alignement pondéré) : un bloc fait en trop
+ * (échauffement trop vif, relance) ne décale pas toutes les répétitions, un bloc prévu non fait reste « manquant ».
+ * `pairs[i]` = indice du bloc fait apparié au bloc prévu i, ou −1.
+ */
+function align(planned: PlannedWork[], done: DoneBlock[]): number[] {
+  const P = planned.length, D = done.length;
+  const dp = Array.from({ length: P + 1 }, () => new Array<number>(D + 1).fill(0));
+  for (let i = 1; i <= P; i++) {
+    for (let j = 1; j <= D; j++) {
+      dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1] + pairGain(planned[i - 1], done[j - 1]));
+    }
+  }
+  const pairs = new Array<number>(P).fill(-1);
+  // En remontant, à égalité : sauter d'abord ce qui est en fin de séance (le manque ou l'excès est plutôt à la fin)
+  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  for (let i = P, j = D; i > 0 && j > 0; ) {
+    if (eq(dp[i][j], dp[i - 1][j])) i--;
+    else if (eq(dp[i][j], dp[i][j - 1])) j--;
+    else (pairs[i - 1] = j - 1), i--, j--;
+  }
+  return pairs;
+}
+
+/** Compare les blocs prévus et les blocs faits, appariés dans l'ordre (alignement : voir `align`) */
 export function compareStructure(planned: PlannedWork[], done: DoneBlock[]): StructureResult {
   if (!planned.length) {
     return { b: done.length ? EASY_WITH_BLOCKS : 1, intensity: null, structure: 100, checks: [], extra: done.length };
   }
-  const n = Math.max(planned.length, done.length);
-  const bn = 1 - Math.abs(done.length - planned.length) / n;
-  const paired = Math.min(planned.length, done.length);
+  const pairs = align(planned, done);
+  const paired = pairs.filter((j) => j >= 0).length;
+  // Bloc fait non apparié nettement plus lent que les répétitions (échauffement, retour au calme lus comme un bloc) :
+  // ni compté en trop, ni pénalisé
+  const pairedSet = new Set(pairs.filter((j) => j >= 0));
+  const slowest = Math.max(...[...pairedSet].map((j) => done[j].pace));
+  const ignored = done.filter((d, j) => !pairedSet.has(j) && paired > 0 && d.pace > slowest * WARMUP_SLOWER).length;
+  const doneCount = done.length - ignored;
+  const n = Math.max(planned.length, doneCount);
+  const bn = 1 - Math.abs(doneCount - planned.length) / n;
   let bd = 0;
-  for (let i = 0; i < paired; i++) {
-    const p = planned[i];
-    bd += p.sec ? likeness(done[i].sec, p.sec) : p.m ? likeness(done[i].m, p.m) : 1;
-  }
+  pairs.forEach((j, i) => {
+    if (j >= 0) bd += pairGain(planned[i], done[j]) - PAIR_BASE;
+  });
   bd = paired ? bd / paired : 0;
   const checks: BlockCheck[] = planned.map((p, i) => {
-    const d = done[i] ?? null;
+    const d = pairs[i] >= 0 ? done[pairs[i]] : null;
     return { planned: p, done: d, status: d ? statusOf(p, d) : 'missing' };
   });
   const hits = checks.map(hitOf).filter((h): h is number => h !== null);
   const measurable = checks.some((c) => c.status !== 'missing' && c.status !== 'free');
   return {
-    b: Math.round((0.6 * bn + 0.4 * bd) * 1000) / 1000,
+    // Le bon nombre de blocs ne vaut que s'ils ressemblent à ceux prévus : 5 blocs de 1,8 km face à 8 × 120 m ne font pas une côte
+    b: Math.round(bn * (0.4 + 0.6 * bd) * 1000) / 1000,
     intensity: measurable ? Math.round((100 * hits.reduce((a, b) => a + b, 0)) / hits.length) : null,
     structure: Math.round((100 * paired) / planned.length),
     checks,
-    extra: Math.max(0, done.length - planned.length),
+    extra: Math.max(0, doneCount - paired),
   };
 }
