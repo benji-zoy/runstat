@@ -1,23 +1,34 @@
-import { Component, DestroyRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { IconComponent } from '../ui/icon';
+import { CountUpDirective } from '../ui/count-up';
 import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
-import { summarize, parseDay } from '../core/stats';
+import { ProfileService } from '../core/profile.service';
+import { isoDay, summarize, parseDay } from '../core/stats';
 import { activeDays, paceOf, runnerProfile, topN, weekStreaks } from '../core/insights';
 import { BADGES } from '../core/badges';
-import { rhythm } from '../core/recap-stats';
+import { defaultRecapYear, rhythm, weekdayCounts, yearDots } from '../core/recap-stats';
 import { headlineHeight, tripFor } from '../core/equivalences';
 import { clock, day, duration, km, num, pace, smart } from '../core/format';
+import { canShareImage, downloadFile, snapshotPng } from '../ui/snapshot';
 
-const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const MONTH_SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
+const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MONTH_NAMES = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const SLIDES = 10;
+const WEEK_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+/** Couleur de fond de chaque carte (variables de recap.scss), dans l'ordre des diapositives */
+const TONES = ['volt', 'blue', 'coral', 'violet', 'teal', 'sky', 'volt', 'pink', 'amber', 'violet', 'coral', 'volt'];
+const SLIDES = TONES.length;
 /** Plein écran (téléphone) : chaque diapositive reste affichée 6 s, comme une story */
 const SLIDE_MS = 6000;
 
+/**
+ * Récap annuel façon story (Year in Sport de Strava, Wrapped de Spotify) : une carte par diapositive sur un fond de
+ * couleur, chacune partageable en image 1080 × 1920 (story) ou en autocollant à fond transparent (à poser sur sa photo).
+ */
 @Component({
   selector: 'app-recap',
-  imports: [IconComponent],
+  imports: [IconComponent, CountUpDirective],
   template: `
     <div class="years">
       @for (y of years(); track y) {
@@ -28,162 +39,257 @@ const SLIDE_MS = 6000;
     @if (r(); as r) {
       @if (phone() && !full()) {
         <!-- Téléphone : le récap s'ouvre en plein écran, comme une story -->
-        <button type="button" class="launch" (click)="open()">
-          <span class="kicker">Ton année {{ year() }}{{ r.partial ? ' (en cours)' : '' }}</span>
-          <span class="mega display">{{ num(r.s.km) }}<small>km</small></span>
-          <span class="lead">{{ r.s.count }} sorties · {{ r.days }} jours à courir</span>
-          <span class="play">Voir mon récap</span>
+        <button type="button" class="launch" data-tone="volt" (click)="open()">
+          <span class="tag"><span>RUN<b>STAT</b></span><span>Récap {{ year() }}</span></span>
+          <span class="launch-year display">{{ year() }}</span>
+          <span class="launch-lead">{{ num(r.s.km) }} km · {{ r.s.count }} sorties · {{ r.days }} jours</span>
+          <span class="play"><app-icon name="arrow" /> Voir mon récap</span>
         </button>
       } @else {
-      <div class="story" [class.full]="full()" [attr.data-slide]="index()" [attr.role]="full() ? 'dialog' : null"
+      <div #stage class="stage" [class.full]="full()" [attr.data-tone]="tones[index()]" [attr.role]="full() ? 'dialog' : null"
         [attr.aria-modal]="full() ? 'true' : null" [attr.aria-label]="'Récap ' + year()"
         (touchstart)="touchStart($event)" (touchend)="touchEnd($event)">
-        <div class="bars">
+        <svg class="lanes" viewBox="0 0 400 400" aria-hidden="true">
+          @for (l of lanes; track l) {
+            <rect [attr.x]="l" [attr.y]="l" [attr.width]="400 - 2 * l" [attr.height]="400 - 2 * l" [attr.rx]="200 - l" />
+          }
+        </svg>
+        <div class="bars" data-noexport>
           @for (s of slides; track s) {
-            <span [class.done]="s < index() || (!full() && s === index())" [class.current]="full() && s === index()"></span>
+            <span [class.done]="s < index() || (!full() && s === index())" [class.current]="full() && !paused() && s === index()"></span>
           }
         </div>
         @if (full()) {
-          <button type="button" class="close" (click)="close()" aria-label="Fermer le récap">
+          <button type="button" class="close" data-noexport (click)="close()" aria-label="Fermer le récap">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
           </button>
         }
-        <button type="button" class="zone prev" (click)="go(-1)" aria-label="Précédent"></button>
-        <button type="button" class="zone next" (click)="go(1)" aria-label="Suivant"></button>
+        <button type="button" class="zone prev" data-noexport (click)="go(-1)" aria-label="Précédent"></button>
+        <button type="button" class="zone next" data-noexport (click)="go(1)" aria-label="Suivant"></button>
 
-        <div class="slide">
+        <article #card class="card" [attr.data-slide]="index()">
+          <header class="tag"><span>RUN<b>STAT</b></span><span>Récap {{ year() }}</span></header>
+          <div class="body">
           @switch (index()) {
             @case (0) {
-              <p class="kicker">Ton année {{ year() }}{{ r.partial ? ' (en cours)' : '' }} en course</p>
-              <p class="mega display">{{ r.days }}</p>
-              <p class="lead">jours à courir</p>
-              <div class="trio">
-                <div><b class="display">{{ r.s.count }}</b><span>sorties</span></div>
-                <div><b class="display">{{ duration(r.s.sec) }}</b><span>de course</span></div>
-                <div><b class="display">{{ r.weeks }}</b><span>semaines d'affilée max</span></div>
-              </div>
-              @if (r.prevCount) {
-                <p class="sub">{{ r.s.count >= r.prevCount ? '+' : '−' }}{{ Math.abs(r.s.count - r.prevCount) }} sorties par rapport à {{ year() - 1 }}</p>
+              <p class="eyebrow">{{ name() ? name() + ', voici' : 'Voici' }} ton année en course</p>
+              <p class="year display" aria-hidden="true"><span>{{ year() }}</span><span>{{ year() }}</span><span>{{ year() }}</span></p>
+              <p class="cover-lead display">{{ num(r.s.km) }} km <i>·</i> {{ r.s.count }} sorties</p>
+              @if (r.partial) {
+                <p class="note">Arrêté au {{ fmt(r.today) }}</p>
               }
             }
             @case (1) {
-              <p class="kicker">Distance parcourue</p>
-              <p class="mega display">{{ num(r.s.km) }}<small>km</small></p>
-              @if (r.trip.done; as t) {
-                <p class="lead">Assez pour relier <b>{{ t.from }}</b> à <b>{{ t.to }}</b> à vol d'oiseau{{ r.s.km / t.km >= 2 ? ', ' + smart(r.s.km / t.km) + ' fois' : '' }}.</p>
-              }
-              @if (r.prevKm) {
-                <p class="sub">{{ r.s.km >= r.prevKm ? '+' : '−' }}{{ num(Math.abs(r.s.km - r.prevKm)) }} km par rapport à {{ year() - 1 }}</p>
-              }
+              <h2 class="headline display">Tu as couru<br><em [appCountUp]="num(r.days)"></em> jours</h2>
+              <p class="lead">Soit 1 jour sur {{ smart(r.ratio) }}{{ r.partial ? ' depuis le 1er janvier' : '' }}.</p>
+              <div class="dots" aria-hidden="true">
+                @for (m of r.dots; track $index) {
+                  <span class="dlab">{{ monthLetters[$index] }}</span>
+                  @for (d of m; track d.date) {
+                    <span class="dot" [attr.data-l]="d.level" [class.future]="d.future"></span>
+                  }
+                  @for (x of pad(m.length); track x) {
+                    <span></span>
+                  }
+                }
+              </div>
+              <div class="tiles three">
+                <div class="tile"><b class="display">{{ r.s.count }}</b><span>sorties</span></div>
+                <div class="tile"><b class="display">{{ r.rhythm.dayStreak }}</b><span>jours d'affilée max</span></div>
+                <div class="tile"><b class="display">{{ r.weeks }}</b><span>semaines d'affilée</span></div>
+              </div>
             }
             @case (2) {
-              <p class="kicker">Mois par mois</p>
-              <div class="months">
+              <h2 class="headline display">Distance<br>parcourue</h2>
+              <p class="mega display"><span [appCountUp]="num(r.s.km)"></span><small>km</small></p>
+              @if (r.trip.done; as t) {
+                <p class="lead">De quoi relier <b>{{ t.from }}</b> à <b>{{ t.to }}</b> à vol d'oiseau{{ r.s.km / t.km >= 2 ? ', ' + smart(r.s.km / t.km) + ' fois' : '' }}.</p>
+              }
+              @if (r.kmDelta !== null) {
+                <p class="pill" [class.up]="r.kmDelta >= 0">{{ r.kmDelta >= 0 ? '+' : '−' }}{{ num(Math.abs(r.kmDelta)) }} % par rapport à {{ r.prevYear }}</p>
+              }
+              <div class="tiles">
+                <div class="tile"><b class="display">{{ duration(r.s.sec) }}</b><span>de course</span></div>
+                <div class="tile"><b class="display">{{ num(r.s.km / Math.max(1, r.s.count), 1) }}</b><span>km par sortie</span></div>
+              </div>
+            }
+            @case (3) {
+              <h2 class="headline display"><span class="nw"><em>{{ monthNames[r.bestMonth] }}</em>,</span><br>ton mois en feu</h2>
+              <div class="hbars">
                 @for (m of r.months; track $index) {
-                  <div class="mcol" [class.best]="$index === r.bestMonth">
-                    <span class="mval">{{ m ? num(m) : '' }}</span>
-                    <span class="mbar" [style.height.%]="(m / r.maxMonth) * 100"></span>
-                    <span class="mlab">{{ monthLetters[$index] }}</span>
+                  <div class="hrow" [class.best]="$index === r.bestMonth">
+                    <span class="hlab">{{ monthShort[$index] }}</span>
+                    <span class="htrack"><span class="hbar" [style.width.%]="(m / r.maxMonth) * 100"></span></span>
+                    <span class="hval">{{ m ? num(m) : '·' }}</span>
                   </div>
                 }
               </div>
-              <p class="lead">Ton meilleur mois : <b>{{ monthNames[r.bestMonth] }}</b> avec {{ km(r.months[r.bestMonth]) }}.</p>
-            }
-            @case (3) {
-              <p class="kicker">Ta plus longue sortie</p>
-              @if (r.longest; as l) {
-                <p class="mega display">{{ num(l.distanceKm, 1) }}<small>km</small></p>
-                <p class="lead">{{ l.name }} · {{ fmt(l.date) }} · {{ clock(l.durationSec) }}</p>
-              }
-              @if (r.hilliest; as h) {
-                <p class="sub">La plus vallonnée : {{ h.name }}, {{ num(h.elevGain ?? 0) }} m de D+</p>
-              }
+              <p class="note">km par mois · {{ km(r.months[r.bestMonth]) }} en {{ monthNames[r.bestMonth] }}</p>
             }
             @case (4) {
-              <p class="kicker">Dénivelé positif</p>
-              <p class="mega display">{{ num(r.s.elev) }}<small>m</small></p>
-              <p class="lead">{{ smart(r.s.elev / r.height.value) }} fois {{ r.height.name }} {{ r.height.icon }}</p>
-              <p class="sub">soit {{ num(r.s.elev / 330) }} tours Eiffel 🗼</p>
+              <h2 class="headline display">Ta plus<br>longue sortie</h2>
+              @if (r.longest; as l) {
+                <p class="mega display"><span [appCountUp]="num(l.distanceKm, 1)"></span><small>km</small></p>
+                <p class="lead">{{ l.name }}<br><span class="dim">{{ fmt(l.date) }} · {{ clock(l.durationSec) }}</span></p>
+              }
+              <div class="tiles">
+                @if (r.hilliest; as h) {
+                  <div class="tile"><b class="display">{{ num(h.elevGain ?? 0) }} m</b><span>la plus vallonnée : {{ h.name }}</span></div>
+                }
+                @if (r.rhythm.bestDay; as d) {
+                  <div class="tile"><b class="display">{{ num(d.km) }} km</b><span>ta plus grosse journée, le {{ fmt(d.date) }}</span></div>
+                }
+              </div>
             }
             @case (5) {
-              <p class="kicker">Ton profil</p>
-              <p class="big display accent">{{ r.profile.title }}</p>
+              <h2 class="headline display">Tu as grimpé</h2>
+              <p class="mega display"><span [appCountUp]="num(r.s.elev)"></span><small>m D+</small></p>
+              <p class="lead">{{ smart(r.s.elev / r.height.value) }} fois {{ r.height.name }} {{ r.height.icon }}</p>
+              <div class="tiles">
+                <div class="tile"><b class="display">{{ num(r.s.elev / 330) }}</b><span>tours Eiffel 🗼</span></div>
+                @if (r.height.value >= 8000) {
+                  <div class="tile"><b class="display">{{ num(r.s.elev / 4806, 1) }}</b><span>fois le Mont Blanc 🏔️</span></div>
+                } @else {
+                  <div class="tile"><b class="display">{{ num(r.s.elev / 8849, 1) }}</b><span>Everest 🏔️</span></div>
+                }
+              </div>
+            }
+            @case (6) {
+              <h2 class="headline display">Côté<br>vitesse</h2>
+              <p class="mega display">{{ pace(r.s.avgPaceSec) }}<small>/km</small></p>
+              <p class="lead">d'allure moyenne sur l'année</p>
+              <div class="tiles">
+                @if (r.fast10; as f) {
+                  <div class="tile"><b class="display">{{ pace(paceOf(f)) }}</b><span>meilleure allure sur 10 km et plus</span></div>
+                }
+                @if (r.bestKm; as b) {
+                  <div class="tile"><b class="display">{{ pace(b.bestKmSec) }}</b><span>ton kilomètre le plus rapide</span></div>
+                }
+                @if (r.s.avgHr) {
+                  <div class="tile"><b class="display">{{ num(r.s.avgHr) }}</b><span>bpm de FC moyenne</span></div>
+                }
+                @if (r.rhythm.bestWeek; as w) {
+                  <div class="tile"><b class="display">{{ num(w.km) }} km</b><span>ta plus grosse semaine</span></div>
+                }
+              </div>
+            }
+            @case (7) {
+              @if (r.rhythm.favDay; as d) {
+                <h2 class="headline display"><span class="nw">Le <em>{{ d.name.toLowerCase() }}</em>,</span><br>c'est sacré</h2>
+                <p class="lead">{{ d.count }} sorties ce jour-là{{ r.rhythm.slot ? ', surtout ' + r.rhythm.slot.label : '' }}.</p>
+              }
+              <div class="vbars" aria-hidden="true">
+                @for (c of r.weekdays; track $index) {
+                  <div class="vcol" [class.best]="c === r.maxWeekday">
+                    <span class="vval">{{ c }}</span>
+                    <span class="vbar" [style.height.%]="(c / r.maxWeekday) * 100"></span>
+                    <span class="vlab">{{ weekLetters[$index] }}</span>
+                  </div>
+                }
+              </div>
+            }
+            @case (8) {
+              <h2 class="headline display">En calories,<br>ça donne…</h2>
+              <p class="mega display"><span [appCountUp]="num(r.s.calories / 850)"></span> <span class="emoji">🍕</span></p>
+              <p class="lead">pizzas margherita entières</p>
+              <div class="tiles three">
+                <div class="tile"><b class="display">{{ big(r.s.calories / 280) }}</b><span>chocolatines 🥐</span></div>
+                <div class="tile"><b class="display">{{ big(r.s.km / 0.00065) }}</b><span>baguettes bout à bout 🥖</span></div>
+                <div class="tile"><b class="display">{{ num(r.s.sec / 60 / 194) }}</b><span>fois Titanic 🎬</span></div>
+              </div>
+            }
+            @case (9) {
+              <p class="eyebrow">Cette année, tu étais</p>
+              <svg class="persona" viewBox="0 0 200 200" aria-hidden="true">
+                <path class="p1" d="M100 100 L100 10 A90 90 0 0 0 10 100 Z" />
+                <path class="p2" d="M110 100 L200 100 A90 90 0 0 0 110 10 Z" />
+                <path class="p3" d="M100 110 L10 110 A90 90 0 0 0 100 200 Z" />
+                <circle class="p4" cx="150" cy="155" r="42" />
+              </svg>
+              <h2 class="headline display persona-title"><em>{{ r.profile.title }}</em></h2>
               <ul class="traits">
                 @for (t of r.profile.traits; track t) {
                   <li>{{ t }}</li>
                 }
               </ul>
             }
-            @case (6) {
-              <p class="kicker">Vitesse</p>
-              <p class="mega display">{{ pace(r.s.avgPaceSec) }}<small>/km</small></p>
-              <p class="lead">d'allure moyenne sur l'année</p>
-              <div class="trio">
-                @if (r.fast10; as f) {
-                  <div><b class="display">{{ pace(paceOf(f)) }}</b><span>meilleure allure ≥ 10 km</span></div>
-                }
-                @if (r.bestKm; as b) {
-                  <div><b class="display">{{ pace(b.bestKmSec) }}</b><span>kilomètre le plus rapide</span></div>
-                }
-                @if (r.s.avgHr) {
-                  <div><b class="display">{{ num(r.s.avgHr) }}</b><span>bpm de FC moyenne</span></div>
-                }
-              </div>
-            }
-            @case (7) {
-              <p class="kicker">En calories, ça donne…</p>
-              <p class="mega display">{{ num(r.s.calories / 850) }} <span class="emoji">🍕</span></p>
-              <p class="lead">pizzas margherita entières brûlées</p>
-              <div class="trio">
-                <div><b class="display">{{ num(r.s.calories / 280) }}</b><span>chocolatines 🥐</span></div>
-                <div><b class="display">{{ num(r.s.km / 0.00065) }}</b><span>baguettes bout à bout 🥖</span></div>
-                <div><b class="display">{{ num(r.s.sec / 60 / 194) }}</b><span>fois Titanic 🎬</span></div>
-              </div>
-            }
-            @case (8) {
-              <p class="kicker">Ton rythme</p>
-              @if (r.rhythm.favDay; as d) {
-                <p class="big display accent">{{ d.name }}</p>
-                <p class="lead">ton jour de course favori ({{ d.count }} sorties){{ r.rhythm.slot ? ', surtout ' + r.rhythm.slot.label : '' }}.</p>
-              }
-              <div class="trio">
-                <div><b class="display">{{ r.rhythm.dayStreak }}</b><span>jour{{ r.rhythm.dayStreak > 1 ? 's' : '' }} d'affilée max</span></div>
-                @if (r.rhythm.bestWeek; as w) {
-                  <div><b class="display">{{ num(w.km) }}</b><span>km la semaine du {{ fmt(w.start) }}</span></div>
-                }
-                @if (r.rhythm.bestDay; as d) {
-                  <div><b class="display">{{ num(d.km) }}</b><span>km le {{ fmt(d.date) }}</span></div>
-                }
-              </div>
-            }
-            @case (9) {
-              <p class="kicker">Badges gagnés en {{ year() }}</p>
+            @case (10) {
               @if (r.badges.length) {
+                <h2 class="headline display"><em [appCountUp]="num(r.badges.length)"></em> badge{{ r.badges.length > 1 ? 's' : '' }}<br>débloqué{{ r.badges.length > 1 ? 's' : '' }}</h2>
                 <div class="badges">
-                  @for (b of r.badges; track b.id) {
+                  @for (b of r.badges.slice(0, 12); track b.id) {
                     <div class="b"><span class="b-ico"><app-icon [name]="b.icon" /></span><span>{{ b.name }}</span></div>
                   }
                 </div>
+                @if (r.badges.length > 12) {
+                  <p class="note">et {{ r.badges.length - 12 }} autres</p>
+                }
               } @else {
-                <p class="lead">Pas de nouveau badge cette année… l'an prochain !</p>
+                <h2 class="headline display">Pas de<br>nouveau badge</h2>
+                <p class="lead">L'an prochain, ils sont pour toi.</p>
               }
-              <div class="summary">
-                <span class="display">RUN<b>STAT</b> {{ year() }}</span>
-                <span>{{ km(r.s.km) }} · {{ r.s.count }} sorties · {{ num(r.s.elev) }} m D+ · {{ duration(r.s.sec) }}</span>
+            }
+            @case (11) {
+              <div class="who">
+                <span class="avatar display">{{ initial() }}</span>
+                <span><b>{{ name() || 'Mon année ' + year() }}</b><span class="dim">{{ name() ? 'Mon année ' + year() : 'En course à pied' }}{{ r.partial ? ' · au ' + fmt(r.today) : '' }}</span></span>
+              </div>
+              <div class="tiles summary">
+                <div class="tile"><b class="display">{{ num(r.s.km) }}</b><span>km</span></div>
+                <div class="tile"><b class="display">{{ r.s.count }}</b><span>sorties</span></div>
+                <div class="tile"><b class="display">{{ num(r.s.sec / 3600) }}</b><span>heures</span></div>
+                <div class="tile"><b class="display">{{ num(r.s.elev) }}</b><span>m D+</span></div>
+                <div class="tile"><b class="display">{{ r.days }}</b><span>jours</span></div>
+                <div class="tile"><b class="display">{{ r.longest ? num(r.longest.distanceKm, 1) : '–' }}</b><span>km au plus long</span></div>
+              </div>
+              <div class="dots small" aria-hidden="true">
+                @for (m of r.dots; track $index) {
+                  <span class="dlab">{{ monthLetters[$index] }}</span>
+                  @for (d of m; track d.date) {
+                    <span class="dot" [attr.data-l]="d.level" [class.future]="d.future"></span>
+                  }
+                  @for (x of pad(m.length); track x) {
+                    <span></span>
+                  }
+                }
               </div>
             }
           }
+          </div>
+          @if (index() === 5) {
+            <svg class="ridge" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true">
+              <path class="far" d="M0 90 L0 60 L40 38 L70 52 L115 18 L150 44 L190 26 L230 50 L265 34 L300 48 L300 90 Z" />
+              <path class="near" d="M0 90 L0 74 L50 58 L85 70 L130 44 L175 66 L215 52 L260 70 L300 60 L300 90 Z" />
+            </svg>
+          }
+          <footer class="foot"><span>{{ index() + 1 }}/{{ slides.length }}</span><span>runstat</span></footer>
+        </article>
+
+        <div class="share" data-noexport>
+          <button type="button" class="btn-share" (click)="share('story')" [disabled]="busy()">
+            <app-icon name="share" /> {{ busy() === 'story' ? 'Préparation…' : 'Partager' }}
+          </button>
+          <button type="button" class="btn-share ghost" (click)="share('sticker')" [disabled]="busy()"
+            title="Carte seule, fond transparent : à poser sur ta photo en story">
+            {{ busy() === 'sticker' ? 'Préparation…' : 'Autocollant' }}
+          </button>
         </div>
-        <p class="hint">← → ou clic à gauche / à droite pour naviguer</p>
       </div>
+      @if (message(); as m) {
+        <p class="msg" role="status">{{ m }}</p>
+      }
+      @if (!full()) {
+        <p class="hint">← → ou clic à gauche / à droite pour naviguer · « Partager » enregistre la carte en image</p>
+      }
       }
     }
   `,
-  styleUrl: './recap.scss',
+  styleUrls: ['./recap.scss', './recap-card.scss'],
 })
 export class RecapPage {
   private readonly store = inject(DataService);
   private readonly ps = inject(PeriodService);
+  private readonly profile = inject(ProfileService);
 
   protected readonly Math = Math;
   protected readonly num = num;
@@ -193,17 +299,30 @@ export class RecapPage {
   protected readonly smart = smart;
   protected readonly duration = duration;
   protected readonly paceOf = paceOf;
-  protected readonly monthLetters = MONTHS;
+  protected readonly monthLetters = MONTH_LETTERS;
+  protected readonly monthShort = MONTH_SHORT;
   protected readonly monthNames = MONTH_NAMES;
+  protected readonly weekLetters = WEEK_LETTERS;
+  protected readonly tones = TONES;
   protected readonly slides = Array.from({ length: SLIDES }, (_, i) => i);
+  protected readonly lanes = [8, 40, 72, 104, 136];
+  protected readonly name = computed(() => this.profile.name().split(' ')[0]);
+  protected readonly initial = this.profile.initial;
   protected fmt = (iso: string) => day(parseDay(iso));
+  /** Grand nombre en court : « 3,3 M » plutôt que « 3 283 800 » */
+  protected big = (n: number) => (n >= 1e6 ? `${num(n / 1e6, 1)} M` : num(n));
+  /** Cases vides en fin de ligne du calendrier en points (mois de moins de 31 jours) */
+  protected pad = (n: number) => Array.from({ length: 31 - n }, (_, i) => i);
+
+  private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
 
   protected readonly years = computed(() =>
     [...new Set(this.store.activities().map((a) => Number(a.date.slice(0, 4))))].sort((a, b) => b - a),
   );
   private readonly picked = signal<number | null>(null);
-  /** Par défaut : la dernière année complète, sinon l'année en cours */
-  protected readonly year = computed(() => this.picked() ?? this.years().find((y) => y < this.ps.today.getFullYear()) ?? this.years()[0]);
+  /** Par défaut : l'année en cours en décembre, sinon la dernière année complète (`defaultRecapYear`) */
+  protected readonly year = computed(() => this.picked() ?? defaultRecapYear(this.years(), this.ps.today));
   protected readonly index = signal(0);
 
   protected readonly r = computed(() => {
@@ -212,24 +331,36 @@ export class RecapPage {
     const all = this.store.activities();
     const acts = all.filter((a) => a.date.startsWith(String(y)));
     if (!acts.length) return null;
+    const today = this.ps.today;
     const s = summarize(acts);
     const months = new Array(12).fill(0);
     for (const a of acts) months[Number(a.date.slice(5, 7)) - 1] += a.distanceKm;
-    const maxMonth = Math.max(1, ...months);
     const prevKm = all.filter((a) => a.date.startsWith(String(y - 1))).reduce((t, a) => t + a.distanceKm, 0);
     const before = all.filter((a) => a.date < `${y}-01-01`);
     const upTo = all.filter((a) => a.date <= `${y}-12-31`);
+    const partial = y === today.getFullYear();
+    const yearStart = new Date(y, 0, 1);
+    const elapsed = partial
+      ? Math.round((today.getTime() - yearStart.getTime()) / 86_400_000) + 1
+      : Math.round((new Date(y + 1, 0, 1).getTime() - yearStart.getTime()) / 86_400_000);
+    const days = activeDays(acts);
+    const weekdays = weekdayCounts(acts);
     return {
       s,
-      partial: y === this.ps.today.getFullYear(),
-      days: activeDays(acts),
+      prevYear: y - 1,
+      partial,
+      today: isoDay(today),
+      days,
+      ratio: elapsed / Math.max(1, days),
       weeks: weekStreaks(acts, new Date(y, 11, 31)).longest,
       trip: tripFor(s.km, this.store.data()?.athlete?.homeCity),
-      prevKm,
-      prevCount: all.filter((a) => a.date.startsWith(String(y - 1))).length,
+      kmDelta: prevKm > 0 ? ((s.km - prevKm) / prevKm) * 100 : null,
       rhythm: rhythm(acts),
+      weekdays,
+      maxWeekday: Math.max(1, ...weekdays),
+      dots: yearDots(acts, y, today),
       months,
-      maxMonth,
+      maxMonth: Math.max(1, ...months),
       bestMonth: months.indexOf(Math.max(...months)),
       longest: topN(acts, (a) => a.distanceKm, 1)[0] ?? null,
       hilliest: topN(acts, (a) => a.elevGain ?? null, 1)[0] ?? null,
@@ -249,6 +380,12 @@ export class RecapPage {
   /** Téléphone : récap en plein écran */
   protected readonly phone = signal(matchMedia('(max-width: 600px)').matches);
   protected readonly full = signal(false);
+  /** Avance automatique suspendue (partage en cours ou fait) */
+  protected readonly paused = signal(false);
+  protected readonly busy = signal<'story' | 'sticker' | null>(null);
+  protected readonly message = signal<string | null>(null);
+  /** Image déjà prête : si le téléphone refuse le partage après la préparation, le toucher suivant la partage aussitôt */
+  private ready: { key: string; file: File } | null = null;
   private touch: { x: number; y: number } | null = null;
 
   constructor() {
@@ -262,7 +399,13 @@ export class RecapPage {
     effect(() => {
       clearTimeout(timer);
       const i = this.index();
-      if (this.full() && i < SLIDES - 1) timer = setTimeout(() => this.index.set(i + 1), SLIDE_MS);
+      if (this.full() && !this.paused() && i < SLIDES - 1) timer = setTimeout(() => this.index.set(i + 1), SLIDE_MS);
+    });
+    // Message de partage effacé en changeant de carte
+    effect(() => {
+      this.index();
+      this.year();
+      this.message.set(null);
     });
     // Pas de défilement de la page derrière la story
     effect(() => {
@@ -286,11 +429,53 @@ export class RecapPage {
 
   protected open(): void {
     this.index.set(0);
+    this.paused.set(false);
     this.full.set(true);
   }
 
   protected close(): void {
     this.full.set(false);
+  }
+
+  /**
+   * Carte en image : `story` = fond et carte (1080 px de large, format story), `sticker` = carte seule à fond
+   * transparent. Feuille de partage du téléphone s'il sait partager une image, sinon téléchargement.
+   */
+  protected async share(kind: 'story' | 'sticker'): Promise<void> {
+    const el = (kind === 'story' ? this.stage() : this.card())?.nativeElement;
+    if (!el || this.busy()) return;
+    this.paused.set(true);
+    const key = `${this.year()}-${this.index()}-${kind}`;
+    const name = `runstat-${this.year()}-${String(this.index() + 1).padStart(2, '0')}${kind === 'sticker' ? '-autocollant' : ''}.png`;
+    let file = this.ready?.key === key ? this.ready.file : null;
+    if (!file) {
+      this.busy.set(kind);
+      try {
+        // Laisse finir les chiffres qui défilent et les entrées animées avant la copie
+        await new Promise((r) => setTimeout(r, 50));
+        file = new File([await snapshotPng(el, kind === 'story' ? 1080 : 900)], name, { type: 'image/png' });
+        this.ready = { key, file };
+      } catch {
+        this.message.set('Image impossible sur cet appareil : fais une capture d\'écran de la carte.');
+        return;
+      } finally {
+        this.busy.set(null);
+      }
+    }
+    if (canShareImage(file)) {
+      try {
+        await navigator.share({ files: [file] });
+        this.message.set(null);
+      } catch (e) {
+        const err = e as Error;
+        if (err?.name === 'NotAllowedError') this.message.set('Image prête : touche encore « Partager ».');
+        else if (err?.name !== 'AbortError') this.message.set('Partage refusé par le téléphone : l\'image est téléchargée.');
+        if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') downloadFile(file);
+      }
+    } else {
+      downloadFile(file);
+      this.message.set(`${name} téléchargée${kind === 'sticker' ? ' : pose-la sur ta photo en story' : ''}.`);
+    }
   }
 
   /** Glisser vers le bas : fermer ; vers la gauche ou la droite : diapositive suivante ou précédente */

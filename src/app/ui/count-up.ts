@@ -19,7 +19,8 @@ interface Token {
  * puis transformation d'une valeur à l'autre seulement pour un chrono. Reçoit le texte déjà formaté et le réécrit tel quel à chaque image (mêmes séparateurs, mêmes
  * décimales) ; un chrono défile en secondes. `<span [appCountUp]="clock(e.predicted)"></span>`
  */
-@Directive({ selector: '[appCountUp]' })
+// `data-final` : valeur d'arrivée, lue par l'export en image (ui/snapshot.ts) même si le chiffre défile encore
+@Directive({ selector: '[appCountUp]', host: { '[attr.data-final]': 'appCountUp()' } })
 export class CountUpDirective {
   readonly appCountUp = input.required<string>();
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
