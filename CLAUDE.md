@@ -712,7 +712,7 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
   par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).
-- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Souvenirs (`pages/memories.ts` : Récap, Badges, Jalons, Équivalences),
+- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Souvenirs (`pages/memories.ts` : Récap, Badges, Jalons, Équivalences ; badges dans `core/badges.ts`, filtre Tous / Obtenus / À gagner, contexte facultatif `BadgeContext` : objectifs pour les courses déclarées (Dossard, Negative split) et « Objectif tenu », `routes.json` pour « Tourniquet » : tours de piste de n'importe quelle longueur repérés sur le tracé par `core/track-laps.ts`, boucles fermées de 150 à 450 m, de même longueur à ± 20 %, rondes (pas un aller-retour en côte), dans le même sens),
   réglages : athlète et sources, compte et sauvegarde, proches, apparence, confidentialité. Les fenêtres de saisie restent dans `app.html`
   et s'ouvrent par `ShellService.open('athlete' | 'users' | 'account')`.
 

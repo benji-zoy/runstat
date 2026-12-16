@@ -193,3 +193,83 @@ describe('vitesse et exploration', () => {
     expect(badge('trail10').eval(days('2026-01-01', 10)).earned).toBeNull();
   });
 });
+
+describe('météo', () => {
+  const w = (date: string, t: number, wind = 5) => act(date, { weather: { temp: t, dew: 0, rh: 50, wind } });
+  it('froid, chaud et vent', () => {
+    expect(badge('cold').eval([w('2026-01-01', 3)])).toMatchObject({ earned: null, hint: 'Record : 3 °C / 0 °C' });
+    expect(badge('cold').eval([w('2026-01-01', 3), w('2026-01-02', -2)]).earned).toBe('2026-01-02');
+    expect(badge('hot').eval([w('2026-07-01', 29)]).earned).toBe('2026-07-01');
+    expect(badge('storm').eval([w('2026-03-01', 10, 45)]).earned).toBe('2026-03-01');
+  });
+  it('quatre saisons : le froid et le chaud la même année', () => {
+    expect(badge('seasons').eval([w('2025-01-10', 2), w('2026-07-10', 30)]).earned).toBeNull();
+    expect(badge('seasons').eval([w('2026-01-10', 2), w('2026-07-10', 30)]).earned).toBe('2026-07-10');
+  });
+});
+
+describe('clins d’œil', () => {
+  it('palindrome, π, la réponse, pile poil', () => {
+    expect(badge('palin').eval([act('2026-01-01', { durationSec: 45 * 60 + 54 })]).earned).toBe('2026-01-01');
+    expect(badge('palin').eval([act('2026-01-01', { durationSec: 3600 + 23 * 60 + 21 })]).earned).toBe('2026-01-01');
+    expect(badge('palin').eval([act('2026-01-01', { durationSec: 45 * 60 + 55 })]).earned).toBeNull();
+    expect(badge('pi').eval([act('2026-03-14', { distanceKm: 3.135 })]).earned).toBe('2026-03-14');
+    expect(badge('answer').eval([act('2026-01-01', { durationSec: 42 * 60 + 59 })]).earned).toBe('2026-01-01');
+    expect(badge('answer').eval([act('2026-01-01', { durationSec: 43 * 60 })]).earned).toBeNull();
+    expect(badge('round').eval([act('2026-01-01', { distanceKm: 10.003 })]).earned).toBe('2026-01-01');
+    expect(badge('round').eval([act('2026-01-01', { distanceKm: 10.02 })]).earned).toBeNull();
+  });
+  it('vendredi 13 et 29 février', () => {
+    expect(badge('fri13').eval([act('2026-03-13'), act('2026-02-13')]).earned).toBe('2026-03-13');
+    expect(badge('leap').eval([act('2028-02-29')]).earned).toBe('2028-02-29');
+  });
+  it('chouette et alouette, sept sur sept', () => {
+    expect(badge('owl').eval([at('2026-01-05', 5), at('2026-01-12', 22)]).earned).toBeNull();
+    expect(badge('owl').eval([at('2026-01-05', 5), at('2026-01-09', 22)]).earned).toBe('2026-01-09');
+    expect(badge('week7').eval(days('2026-03-02', 7)).earned).toBe('2026-03-08');
+    expect(badge('week7').eval(days('2026-03-02', 6))).toMatchObject({ earned: null, hint: 'Record : 6 / 7 jours' });
+  });
+});
+
+describe('progrès', () => {
+  it('negative split et métronome', () => {
+    const splits = [300, 300, 300, 300, 300, 290, 290, 290, 290, 290];
+    const neg = act('2026-01-01', { splits });
+    // Seulement sur une course déclarée
+    expect(badge('negsplit').eval([neg], { goals: [] }).earned).toBeNull();
+    const race = act('2026-01-04', { splits, result: { event: 'Corrida' } as unknown as Activity['result'] });
+    expect(badge('negsplit').eval([race], { goals: [] }).earned).toBe('2026-01-04');
+    expect(badge('negsplit').eval([{ ...race, kind: 'trail' }], { goals: [] }).earned).toBeNull();
+    expect(badge('metronome').eval([neg]).earned).toBe('2026-01-01');
+    const loose = act('2026-01-02', { splits: [300, 320, 300, 300, 300, 300, 300, 300, 300, 280] });
+    expect(badge('metronome').eval([loose])).toMatchObject({ earned: null });
+  });
+  it('sub 20 et record battu, d’après les meilleurs efforts', () => {
+    const f = (date: string, t5: number) => act(date, { distanceKm: 8, fit: { efforts: { '5000': t5 } } as unknown as Activity['fit'] });
+    expect(badge('sub20').eval([f('2026-01-01', 1250)])).toMatchObject({ earned: null, hint: 'Meilleur : 20:50 / 20:00' });
+    expect(badge('sub20').eval([f('2026-01-01', 1250), f('2026-02-01', 1190)]).earned).toBe('2026-02-01');
+    expect(badge('pr').eval([f('2026-01-01', 1250)]).earned).toBeNull();
+    expect(badge('pr').eval([f('2026-01-01', 1250), f('2026-02-01', 1260), f('2026-03-01', 1240)])).toMatchObject({ earned: '2026-03-01', times: 1 });
+  });
+});
+
+describe('courses', () => {
+  const res = (extra: object) => ({ event: 'Corrida', rank: 50, finishers: 100, catRank: 10, ...extra }) as unknown as Activity['result'];
+  it('dossards : courses déclarées seulement', () => {
+    expect(badge('bib1').eval([act('2026-01-01', { name: 'Corrida 2026' })], { goals: [] }).earned).toBeNull();
+    expect(badge('bib1').eval([act('2026-01-01', { result: res({}) })], { goals: [] }).earned).toBe('2026-01-01');
+  });
+  it('podium caté et premier quart', () => {
+    expect(badge('podium').eval([act('2026-01-01', { result: res({ catRank: 3 }) })]).earned).toBe('2026-01-01');
+    expect(badge('quarter').eval([act('2026-01-01', { result: res({}) })]).earned).toBeNull();
+    expect(badge('quarter').eval([act('2026-01-01', { result: res({ rank: 25 }) })]).earned).toBe('2026-01-01');
+  });
+});
+
+describe('exploration', () => {
+  it('tourniquet : sorties piste, sinon attente des tracés', () => {
+    expect(badge('track10').eval(days('2026-01-01', 10, { kind: 'track' as Activity['kind'] })).earned).toBe('2026-01-10');
+    expect(badge('track10').eval(days('2026-01-01', 3)).hint).toBe('Lecture des tracés…');
+    expect(badge('track10').eval(days('2026-01-01', 3), { routes: {} }).hint).toBe('0 / 10 sorties sur piste');
+  });
+});
