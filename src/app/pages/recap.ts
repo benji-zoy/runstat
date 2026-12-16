@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { IconComponent } from '../ui/icon';
 import { CountUpDirective } from '../ui/count-up';
 import { DataService } from '../core/data.service';
@@ -6,8 +7,7 @@ import { PeriodService } from '../core/period.service';
 import { ProfileService } from '../core/profile.service';
 import { isoDay, summarize, parseDay } from '../core/stats';
 import { activeDays, paceOf, runnerProfile, topN, weekStreaks } from '../core/insights';
-import { BADGES } from '../core/badges';
-import { defaultRecapYear, rhythm, weekdayCounts, yearDots } from '../core/recap-stats';
+import { defaultRecapYear, highlightBadges, rhythm, summaryRecords, weekdayCounts, yearBadges, yearDots, yearRecords } from '../core/recap-stats';
 import { headlineHeight, tripFor } from '../core/equivalences';
 import { clock, day, duration, km, num, pace, smart } from '../core/format';
 import { canShareImage, downloadFile, snapshotPng } from '../ui/snapshot';
@@ -17,7 +17,7 @@ const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D
 const MONTH_NAMES = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const WEEK_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 /** Couleur de fond de chaque carte (variables de recap.scss), dans l'ordre des diapositives */
-const TONES = ['volt', 'blue', 'coral', 'violet', 'teal', 'sky', 'volt', 'pink', 'amber', 'violet', 'coral', 'volt'];
+const TONES = ['volt', 'blue', 'coral', 'violet', 'teal', 'sky', 'volt', 'amber', 'pink', 'coral', 'violet', 'blue', 'volt'];
 const SLIDES = TONES.length;
 /** Plein écran (téléphone) : chaque diapositive reste affichée 6 s, comme une story */
 const SLIDE_MS = 6000;
@@ -28,7 +28,7 @@ const SLIDE_MS = 6000;
  */
 @Component({
   selector: 'app-recap',
-  imports: [IconComponent, CountUpDirective],
+  imports: [IconComponent, CountUpDirective, NgTemplateOutlet],
   template: `
     <div class="years">
       @for (y of years(); track y) {
@@ -174,6 +174,32 @@ const SLIDE_MS = 6000;
               </div>
             }
             @case (7) {
+              @if (r.records.length) {
+                @if (r.prCount) {
+                  <h2 class="headline display"><em [appCountUp]="num(r.prCount)"></em> record{{ r.prCount > 1 ? 's' : '' }}<br>personnel{{ r.prCount > 1 ? 's' : '' }} battu{{ r.prCount > 1 ? 's' : '' }}</h2>
+                } @else {
+                  <h2 class="headline display">Tes meilleurs<br>chronos</h2>
+                }
+                <div class="recs">
+                  @for (rec of r.records; track rec.key) {
+                    <div class="rec" [class.pr]="rec.pr">
+                      <span class="rec-dist display">{{ rec.label }}</span>
+                      <span class="rec-time display">{{ clock(rec.time) }}</span>
+                      @if (rec.pr) {
+                        <span class="rec-flag">PR</span>
+                      } @else {
+                        <span class="rec-prev">record {{ clock(rec.previous!) }}</span>
+                      }
+                    </div>
+                  }
+                </div>
+                <p class="note">Meilleurs passages de l'année · PR = record personnel battu en {{ year() }}</p>
+              } @else {
+                <h2 class="headline display">Pas de<br>chrono mesuré</h2>
+                <p class="lead">Les records viennent des fichiers FIT de tes sorties.</p>
+              }
+            }
+            @case (8) {
               @if (r.rhythm.favDay; as d) {
                 <h2 class="headline display"><span class="nw">Le <em>{{ d.name.toLowerCase() }}</em>,</span><br>c'est sacré</h2>
                 <p class="lead">{{ d.count }} sorties ce jour-là{{ r.rhythm.slot ? ', surtout ' + r.rhythm.slot.label : '' }}.</p>
@@ -188,7 +214,7 @@ const SLIDE_MS = 6000;
                 }
               </div>
             }
-            @case (8) {
+            @case (9) {
               <h2 class="headline display">En calories,<br>ça donne…</h2>
               <p class="mega display"><span [appCountUp]="num(r.s.calories / 850)"></span> <span class="emoji">🍕</span></p>
               <p class="lead">pizzas margherita entières</p>
@@ -198,7 +224,7 @@ const SLIDE_MS = 6000;
                 <div class="tile"><b class="display">{{ num(r.s.sec / 60 / 194) }}</b><span>fois Titanic 🎬</span></div>
               </div>
             }
-            @case (9) {
+            @case (10) {
               <p class="eyebrow">Cette année, tu étais</p>
               <svg class="persona" viewBox="0 0 200 200" aria-hidden="true">
                 <path class="p1" d="M100 100 L100 10 A90 90 0 0 0 10 100 Z" />
@@ -213,23 +239,33 @@ const SLIDE_MS = 6000;
                 }
               </ul>
             }
-            @case (10) {
+            @case (11) {
               @if (r.badges.length) {
-                <h2 class="headline display"><em [appCountUp]="num(r.badges.length)"></em> badge{{ r.badges.length > 1 ? 's' : '' }}<br>débloqué{{ r.badges.length > 1 ? 's' : '' }}</h2>
-                <div class="badges">
-                  @for (b of r.badges.slice(0, 12); track b.id) {
-                    <div class="b"><span class="b-ico"><app-icon [name]="b.icon" /></span><span>{{ b.name }}</span></div>
+                <h2 class="headline display"><em [appCountUp]="num(r.badges.length)"></em> badge{{ r.badges.length > 1 ? 's' : '' }}<br>remporté{{ r.badges.length > 1 ? 's' : '' }}</h2>
+                @if (r.newBadges) {
+                  <p class="lead">dont <b>{{ r.newBadges }} pour la première fois</b>.</p>
+                }
+                <div class="medals">
+                  @for (b of r.topBadges; track b.badge.id) {
+                    <div class="medal" [class.new]="b.isNew">
+                      <ng-container *ngTemplateOutlet="medal; context: { $implicit: b }" />
+                      <span class="m-name">{{ b.badge.name }}</span>
+                      <span class="m-desc">{{ b.badge.description }}</span>
+                      @if (b.isNew) {
+                        <span class="m-new">Nouveau</span>
+                      }
+                    </div>
                   }
                 </div>
-                @if (r.badges.length > 12) {
-                  <p class="note">et {{ r.badges.length - 12 }} autres</p>
+                @if (r.badges.length > r.topBadges.length) {
+                  <p class="note">Et {{ r.badges.length - r.topBadges.length }} autre{{ r.badges.length - r.topBadges.length > 1 ? 's' : '' }} cette année</p>
                 }
               } @else {
-                <h2 class="headline display">Pas de<br>nouveau badge</h2>
+                <h2 class="headline display">Pas de<br>badge</h2>
                 <p class="lead">L'an prochain, ils sont pour toi.</p>
               }
             }
-            @case (11) {
+            @case (12) {
               <div class="who">
                 <span class="avatar display">{{ initial() }}</span>
                 <span><b>{{ name() || 'Mon année ' + year() }}</b><span class="dim">{{ name() ? 'Mon année ' + year() : 'En course à pied' }}{{ r.partial ? ' · au ' + fmt(r.today) : '' }}</span></span>
@@ -242,17 +278,22 @@ const SLIDE_MS = 6000;
                 <div class="tile"><b class="display">{{ r.days }}</b><span>jours</span></div>
                 <div class="tile"><b class="display">{{ r.longest ? num(r.longest.distanceKm, 1) : '–' }}</b><span>km au plus long</span></div>
               </div>
-              <div class="dots small" aria-hidden="true">
-                @for (m of r.dots; track $index) {
-                  <span class="dlab">{{ monthLetters[$index] }}</span>
-                  @for (d of m; track d.date) {
-                    <span class="dot" [attr.data-l]="d.level" [class.future]="d.future"></span>
+              @if (r.sumRecords.length) {
+                <p class="eyebrow">Record{{ r.sumRecords.length > 1 ? 's' : '' }} personnel{{ r.sumRecords.length > 1 ? 's' : '' }} battu{{ r.sumRecords.length > 1 ? 's' : '' }}</p>
+                <div class="sum-recs">
+                  @for (rec of r.sumRecords; track rec.key) {
+                    <span class="sum-rec"><b>{{ rec.label }}</b> {{ clock(rec.time) }}</span>
                   }
-                  @for (x of pad(m.length); track x) {
-                    <span></span>
+                </div>
+              }
+              @if (r.badges.length) {
+                <p class="eyebrow">{{ r.badges.length }} badge{{ r.badges.length > 1 ? 's' : '' }}{{ r.newBadges ? ' · ' + r.newBadges + ' nouveau' + (r.newBadges > 1 ? 'x' : '') : '' }}</p>
+                <div class="sum-badges">
+                  @for (b of r.topBadges.slice(0, 4); track b.badge.id) {
+                    <span class="sum-badge"><ng-container *ngTemplateOutlet="medal; context: { $implicit: b }" />{{ b.badge.name }}</span>
                   }
-                }
-              </div>
+                </div>
+              }
             }
           }
           </div>
@@ -283,6 +324,22 @@ const SLIDE_MS = 6000;
       }
       }
     }
+
+    <!-- Badge façon écusson : hexagone à double bord, deux rubans, icône au centre ; plein si obtenu pour la première fois -->
+    <ng-template #medal let-b>
+        <span class="m-badge" [class.new]="b.isNew">
+          <svg viewBox="0 0 100 118" aria-hidden="true">
+            <path class="m-tail" d="M30 70 L19 116 L34 108 L43 118 L51 84 Z" />
+            <path class="m-tail" d="M70 70 L81 116 L66 108 L57 118 L49 84 Z" />
+            <polygon class="m-rim" points="50,2 93,27 93,77 50,102 7,77 7,27" />
+            <polygon class="m-face" points="50,11 85,31.5 85,72.5 50,93 15,72.5 15,31.5" />
+          </svg>
+          <span class="m-glyph"><app-icon [name]="b.badge.icon" /></span>
+          @if (b.times > 1) {
+            <i class="m-times">×{{ b.times }}</i>
+          }
+        </span>
+    </ng-template>
   `,
   styleUrls: ['./recap.scss', './recap-card.scss'],
 })
@@ -336,8 +393,9 @@ export class RecapPage {
     const months = new Array(12).fill(0);
     for (const a of acts) months[Number(a.date.slice(5, 7)) - 1] += a.distanceKm;
     const prevKm = all.filter((a) => a.date.startsWith(String(y - 1))).reduce((t, a) => t + a.distanceKm, 0);
-    const before = all.filter((a) => a.date < `${y}-01-01`);
-    const upTo = all.filter((a) => a.date <= `${y}-12-31`);
+    const records = yearRecords(all, y);
+    // Contexte des badges : objectifs (courses déclarées), tracés (Tourniquet, chargés par le constructeur)
+    const badges = yearBadges(all, y, { goals: this.store.data()?.goals ?? [], routes: this.store.routes() });
     const partial = y === today.getFullYear();
     const yearStart = new Date(y, 0, 1);
     const elapsed = partial
@@ -368,12 +426,12 @@ export class RecapPage {
       profile: runnerProfile(acts),
       fast10: topN(acts, (a) => (a.distanceKm >= 10 && a.kind !== 'indoor' ? -paceOf(a) : null), 1)[0] ?? null,
       bestKm: topN(acts, (a) => (a.bestKmSec ? -a.bestKmSec : null), 1)[0] ?? null,
-      // Badges obtenus pour la première fois cette année
-      badges: BADGES.filter((b) => {
-        const ctx = { goals: this.store.data()?.goals ?? [], routes: this.store.routes() };
-        const now = b.eval(upTo, ctx).earned;
-        return now && now.startsWith(String(y)) && !b.eval(before, ctx).earned;
-      }),
+      records,
+      prCount: records.filter((x) => x.pr).length,
+      sumRecords: summaryRecords(records),
+      badges,
+      newBadges: badges.filter((b) => b.isNew).length,
+      topBadges: highlightBadges(badges),
     };
   });
 
