@@ -1,7 +1,6 @@
 import { Activity, Goal } from './models';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
 import { eddington, effortIn, startHour, startPlaces } from './insights';
-import { declaredRace } from './shared-trace';
 import { goalResult } from './goals';
 import { trackLaps, type TrackLaps } from './track-laps';
 import { C } from '../ui/palette';
@@ -317,6 +316,23 @@ export function palindromeTime(sec: number): boolean {
   return digits === [...digits].reverse().join('');
 }
 
+/**
+ * Identifiants des courses déclarées (classement saisi ou sortie d'un objectif passé, comme `declaredRace`), calculés une fois par
+ * liste de sorties : `goalResult` parcourt toutes les sorties, l'appeler pour chaque sortie et chaque badge prenait des secondes.
+ */
+const racesCache = new WeakMap<Activity[], { goals: Goal[]; ids: Set<string> }>();
+function declaredRaceIds(acts: Activity[], goals: Goal[]): Set<string> {
+  const hit = racesCache.get(acts);
+  if (hit && hit.goals === goals) return hit.ids;
+  const ids = new Set(acts.filter((a) => a.result).map((a) => a.id));
+  for (const g of goals) {
+    const a = goalResult(g, acts);
+    if (a) ids.add(a.id);
+  }
+  racesCache.set(acts, { goals, ids });
+  return ids;
+}
+
 /** Tours de piste par sortie, gardés tant que routes.json ne change pas */
 const lapsCache = new WeakMap<object, Map<string, TrackLaps | null>>();
 function lapsOf(a: Activity, routes: Record<string, string>): TrackLaps | null {
@@ -331,6 +347,8 @@ const m = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} m`;
 const h = (n: number) => `${Math.floor(n / 3600).toLocaleString('fr-FR')} h`;
 const weekKey = (a: Activity) => isoDay(startOfWeek(parseDay(a.date)));
 const monthKey = (a: Activity) => a.date.slice(0, 7);
+/** Même tableau vide d'un appel à l'autre, pour que le cache des courses déclarées serve */
+const NO_GOALS: Goal[] = [];
 const yearKey = (a: Activity) => a.date.slice(0, 4);
 const hourIn = (from: number, to: number) => (a: Activity) => {
   const hr = startHour(a);
@@ -463,15 +481,17 @@ export const BADGES: Badge[] = [
     ) },
 
   // Progrès
-  { id: 'negsplit', family: 'Progrès', icon: 'trend', name: 'Negative split', description: 'Seconde moitié plus rapide que la première sur une course déclarée sur route (5 km ou plus)', eval: (acts, ctx) =>
-      whenever((a) => {
+  { id: 'negsplit', family: 'Progrès', icon: 'trend', name: 'Negative split', description: 'Seconde moitié plus rapide que la première sur une course déclarée sur route (5 km ou plus)', eval: (acts, ctx) => {
+      const races = declaredRaceIds(acts, ctx?.goals ?? NO_GOALS);
+      return whenever((a) => {
         const t = kmTimes(a);
         // Courses seulement : à l'entraînement, fractionné et sorties progressives finissent souvent plus vite ; trail exclu (le dénivelé fausse les moitiés)
-        if (a.distanceKm < 5 || t.length < 5 || a.kind === 'trail' || !declaredRace(a, ctx?.goals ?? [], acts)) return false;
+        if (a.distanceKm < 5 || t.length < 5 || a.kind === 'trail' || !races.has(a.id)) return false;
         const half = Math.floor(t.length / 2);
         const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
         return sum(t.slice(t.length - half)) < sum(t.slice(0, half));
-      }, 'Pas encore sur une course')(acts) },
+      }, 'Pas encore sur une course')(acts);
+    } },
   { id: 'metronome', family: 'Progrès', icon: 'clock', name: 'Métronome', description: '10 km ou plus avec chaque kilomètre à 5 s près de l\'allure moyenne', eval: (acts) => {
       const spread = (a: Activity) => {
         const t = kmTimes(a);
@@ -514,7 +534,10 @@ export const BADGES: Badge[] = [
   ...([1, 5, 10] as const).map((n): Badge => ({
     id: `bib${n}`, family: 'Courses', icon: n === 1 ? 'flag' : 'medal', name: n === 1 ? 'Dossard' : `${n} dossards`,
     description: n === 1 ? 'Première course déclarée (classement saisi ou objectif couru)' : `${n} courses déclarées`,
-    eval: (acts, ctx) => countOf(n, (a) => !!declaredRace(a, ctx?.goals ?? [], acts), 'courses')(acts),
+    eval: (acts, ctx) => {
+      const races = declaredRaceIds(acts, ctx?.goals ?? NO_GOALS);
+      return countOf(n, (a) => races.has(a.id), 'courses')(acts);
+    },
   })),
   { id: 'podium', family: 'Courses', icon: 'trophy', name: 'Podium caté', description: 'Finir dans les 3 premiers de sa catégorie', eval: whenever((a) => !!a.result?.catRank && a.result.catRank <= 3) },
   { id: 'quarter', family: 'Courses', icon: 'target', name: 'Premier quart', description: 'Finir dans le premier quart du classement général', eval: whenever((a) => !!a.result?.rank && !!a.result.finishers && a.result.rank <= a.result.finishers / 4) },
