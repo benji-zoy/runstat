@@ -227,7 +227,22 @@ const read = (k: string) => {
                   </div>
                   <span class="hint">Elle sert aussi aux répétitions plus courtes : sur une côte de 300 m, des sprints de 100 m sont possibles.</span>
                 </div>
-                @if (hill() === 'medium' || hill() === 'long') {
+                @if (hill() && hill() !== 'none') {
+                  <div class="field">Mesures exactes <span class="hint">(facultatif : la longueur choisit la tranche ci-dessus, le dénivelé précise la pente)</span>
+                    <div class="chips">
+                      <label>Longueur (m)
+                        <input type="number" inputmode="numeric" min="50" max="20000" step="10" [value]="hillLength() ?? ''" (input)="setHillLength(posInt($any($event.target).value))" />
+                      </label>
+                      <label>Dénivelé + (m)
+                        <input type="number" inputmode="numeric" min="5" max="3000" step="5" [value]="hillGain() ?? ''" (input)="hillGain.set(posInt($any($event.target).value))" />
+                      </label>
+                    </div>
+                    @if (hillGradePct(); as g) {
+                      <span class="hint">Pente moyenne : environ {{ g }} %.</span>
+                    }
+                  </div>
+                }
+                @if ((hill() === 'medium' || hill() === 'long') && !hillGradePct()) {
                   <div class="field">Sa pente <span class="hint">(facultatif)</span>
                     <div class="chips" role="group" aria-label="Pente">
                       @for (p of slopes; track p) {
@@ -497,13 +512,30 @@ export class PlanWizardComponent {
   })();
   protected readonly hill = signal<HillLength | null>(this.savedTerrain.hill ?? null);
   protected readonly slope = signal<HillSlope | null>(this.savedTerrain.slope ?? null);
+  protected readonly hillLength = signal<number | null>(this.savedTerrain.hillLengthM ?? null);
+  protected readonly hillGain = signal<number | null>(this.savedTerrain.hillGainM ?? null);
+  protected readonly hillGradePct = computed(() => {
+    const l = this.hillLength(), g = this.hillGain();
+    return l && g ? Math.round((g / l) * 100) : null;
+  });
+  /** La longueur saisie fixe la tranche (courte < 250 m, moyenne jusqu'à 900 m, longue au-delà) : plus besoin de la choisir */
+  protected setHillLength(n: number | null): void {
+    this.hillLength.set(n);
+    if (n) this.hill.set(n < 250 ? 'short' : n <= 900 ? 'medium' : 'long');
+  }
+  protected posInt(v: string): number | null {
+    const n = Number(String(v).replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  }
   protected readonly rolling = signal<RollingAccess | null>(this.savedTerrain.rolling ?? null);
   protected readonly mountain = signal<MountainAccess | null>(this.savedTerrain.mountain ?? null);
   /** Vallonné et montagne : seulement pour un trail (objectif trail, cycle « Trail ») */
   protected readonly trail = computed(() => (this.kind() === 'cycle' ? this.focus() === 'trail' : this.live()?.goal.kind === 'trail'));
   private readonly terrain = computed<PlanTerrain>(() => ({
     hill: this.hill(),
-    slope: this.hill() === 'medium' || this.hill() === 'long' ? this.slope() : null,
+    slope: (this.hill() === 'medium' || this.hill() === 'long') && !this.hillGradePct() ? this.slope() : null,
+    hillLengthM: this.hill() && this.hill() !== 'none' ? this.hillLength() : null,
+    hillGainM: this.hill() && this.hill() !== 'none' ? this.hillGain() : null,
     rolling: this.trail() ? this.rolling() : null,
     mountain: this.trail() ? this.mountain() : null,
   }));
@@ -605,7 +637,7 @@ export class PlanWizardComponent {
       r.sessions ? (r.sessions.min === r.sessions.max ? `${r.sessions.min} séances` : `${r.sessions.min} ou ${r.sessions.max} séances`) + ' par semaine' : null,
       r.longDays.length ? `sortie longue le ${r.longDays.map((d) => WEEKDAYS[d].toLowerCase()).join(' ou le ')}` : null,
       r.mode === 'ambitious' ? 'mode ambitieux' : 'mode normal',
-      r.terrain?.hill ? (r.terrain.hill === 'none' ? 'pas de côte' : `côte ${HILL_LABELS[r.terrain.hill].replace(/ \(.*\)/, '')}`) : null,
+      r.terrain?.hill ? (r.terrain.hill === 'none' ? 'pas de côte' : r.terrain.hillLengthM ? `côte ${r.terrain.hillLengthM} m${r.terrain.hillGainM ? ` / ${r.terrain.hillGainM} m D+` : ''}` : `côte ${HILL_LABELS[r.terrain.hill].replace(/ \(.*\)/, '')}`) : null,
       r.terrain?.rolling ? `vallonné ${ROLLING_LABELS[r.terrain.rolling]}` : null,
       r.terrain?.mountain ? `montagne ${MOUNTAIN_LABELS[r.terrain.mountain].replace(/,.*/, '')}` : null,
       r.strength?.length ? 'renfo ' + r.strength.map((x) => `${WEEKDAYS[x.day].toLowerCase()} (${STRENGTH_LABELS[x.focus]})`).join(', ') : 'sans renfo',
@@ -753,7 +785,7 @@ export class PlanWizardComponent {
 
   private save(): void {
     try {
-      localStorage.setItem(TERRAIN_KEY, JSON.stringify({ hill: this.hill(), slope: this.slope(), rolling: this.rolling(), mountain: this.mountain() }));
+      localStorage.setItem(TERRAIN_KEY, JSON.stringify({ hill: this.hill(), slope: this.slope(), hillLengthM: this.hillLength(), hillGainM: this.hillGain(), rolling: this.rolling(), mountain: this.mountain() }));
     } catch {
       /* navigation privée */
     }
