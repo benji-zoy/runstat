@@ -127,10 +127,10 @@
   }
 
   &.summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 
     b {
-      font-size: min(10.5cqw, 5.9cqh);
+      font-size: min(8cqw, 4.5cqh);
       color: var(--tone);
     }
   }
@@ -166,10 +166,6 @@
   grid-template-columns: 1.1em repeat(31, minmax(0, 1fr));
   gap: 2.5px;
   align-items: center;
-
-  &.small {
-    gap: 2px;
-  }
 
   .dlab {
     font: 600 0.55rem var(--font-mono);
@@ -321,32 +317,210 @@
   }
 }
 
-.badges {
+// Records de l'année : distance, chrono, PR (record personnel battu) ou ancien record
+.recs {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rec {
+  display: grid;
+  grid-template-columns: 1fr auto 4.6rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.06);
+
+  &.pr {
+    background: color-mix(in srgb, var(--tone) 14%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 60%, transparent);
+  }
+}
+
+.rec-dist {
+  font-size: min(6.2cqw, 3.5cqh);
+  text-transform: uppercase;
+}
+
+.rec-time {
+  font-size: min(8.4cqw, 4.7cqh);
+  color: var(--tone);
+}
+
+.rec-flag {
+  justify-self: end;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: var(--tone);
+  color: var(--ink);
+  font: 700 0.72rem var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.rec-prev {
+  justify-self: end;
+  text-align: right;
+  font: 500 0.62rem var(--font-mono);
+  line-height: 1.25;
+  color: rgb(255 255 255 / 0.5);
+}
+
+// Badges de l'année en médailles : ×N, « Nouveau » pour une première fois
+.medals {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.4rem;
+  gap: 0.7rem 0.5rem;
+}
 
-  .b {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.45rem 0.55rem;
-    border-radius: 12px;
-    background: rgb(255 255 255 / 0.06);
-    font-size: 0.76rem;
-    line-height: 1.2;
+.medal {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+// Écusson d'un badge (gabarit #medal de recap.ts)
+.m-badge {
+  position: relative;
+  display: block;
+  width: min(19cqw, 10.6cqh);
+  aspect-ratio: 100 / 118;
+  --icon: min(7.6cqw, 4.2cqh);
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
   }
 
-  .b-ico {
-    display: inline-grid;
-    place-items: center;
+  .m-tail {
+    fill: color-mix(in srgb, var(--tone) 55%, var(--card));
+  }
+
+  .m-rim {
+    fill: var(--card);
+    stroke: var(--tone);
+    stroke-width: 3;
+    stroke-linejoin: round;
+  }
+
+  .m-face {
+    fill: rgb(255 255 255 / 0.06);
+    stroke: color-mix(in srgb, var(--tone) 45%, transparent);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  &.new {
+    .m-rim {
+      fill: var(--tone);
+    }
+
+    .m-face {
+      fill: color-mix(in srgb, var(--paper) 22%, var(--tone));
+      stroke: var(--ink);
+      stroke-opacity: 0.25;
+    }
+
+    .m-glyph {
+      color: var(--ink);
+    }
+  }
+}
+
+.m-glyph {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 43%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+}
+
+.m-times {
+  position: absolute;
+  right: -0.4rem;
+  top: 0;
+  padding: 0.08rem 0.32rem;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 0.62rem var(--font-mono);
+  font-style: normal;
+}
+
+.m-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+  line-height: 1.15;
+}
+
+.m-desc {
+  font-size: 0.64rem;
+  line-height: 1.2;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.m-new {
+  font: 700 0.52rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tone);
+}
+
+// Carte bilan : records et badges sous les chiffres
+.sum-recs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.sum-rec {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.06);
+  font: 600 min(4.6cqw, 2.6cqh) var(--font-mono);
+  white-space: nowrap;
+
+  b {
+    font-family: var(--font-body);
+    font-size: 0.7rem;
+    color: rgb(255 255 255 / 0.65);
+  }
+
+}
+
+.sum-badges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.sum-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.15;
+
+  .m-badge {
     flex: none;
-    width: 1.8rem;
-    height: 1.8rem;
-    border-radius: 50%;
-    background: var(--tone);
-    color: var(--ink);
-    --icon: 1rem;
+    width: min(9.5cqw, 5.3cqh);
+    --icon: min(3.8cqw, 2.1cqh);
+  }
+
+  .m-times {
+    display: none;
   }
 }
 
