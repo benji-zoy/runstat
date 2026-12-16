@@ -39,23 +39,63 @@ describe('matchPlan', () => {
     expect(byKey(m, e).runs).toEqual([tue.id]);
   });
 
-  it('deux footings identiques, une sortie : le plus proche en jours, et un doute posé', () => {
+  it('deux footings identiques, une sortie : le plus proche en jours, sans question (interchangeables)', () => {
     const thu = ses('2026-12-10', 'easy', 40);
     const fri = ses('2026-12-11', 'easy', 40);
     const r = run('2026-12-10', 'easy', 41);
     const m = matchPlan([thu, fri], [r], [], '2026-12-12');
     expect(byKey(m, thu).runs).toEqual([r.id]);
-    expect(byKey(m, thu).confidence).toBe('doubt');
+    expect(byKey(m, thu).confidence).toBe('sure');
     expect(byKey(m, fri).state).toBe('late');
-    expect(m.doubts).toEqual([{ session: byKey(m, thu).key, runs: [r.id], altSession: byKey(m, fri).key, altRuns: null }]);
+    expect(m.doubts).toEqual([]);
+  });
+
+  it('deux séances de qualité semblables, une sortie : doute posé, l’autre proposée', () => {
+    const tue = ses('2026-12-08', 'quality', 60);
+    const thu = ses('2026-12-10', 'quality', 60);
+    const r = run('2026-12-08', 'interval', 60);
+    const m = matchPlan([tue, thu], [r], [], '2026-12-12');
+    expect(byKey(m, tue).runs).toEqual([r.id]);
+    expect(byKey(m, tue).confidence).toBe('doubt');
+    expect(m.doubts).toEqual([{ session: byKey(m, tue).key, runs: [r.id], altSession: byKey(m, thu).key, altRuns: null }]);
   });
 
   it('pas de doute posé sur une sortie ancienne', () => {
-    const thu = ses('2026-11-05', 'easy', 40);
-    const fri = ses('2026-11-06', 'easy', 40);
-    const m = matchPlan([thu, fri], [run('2026-11-05', 'easy', 41)], [], '2026-12-14');
-    expect(byKey(m, thu).confidence).toBe('doubt');
+    const tue = ses('2026-11-03', 'quality', 60);
+    const thu = ses('2026-11-05', 'quality', 60);
+    const m = matchPlan([tue, thu], [run('2026-11-03', 'interval', 60)], [], '2026-12-14');
+    expect(byKey(m, tue).confidence).toBe('doubt');
     expect(m.doubts).toEqual([]);
+  });
+
+  it('séance clé échangée dans la semaine (seuil du samedi fait le mardi) : reconnue par sa structure', () => {
+    const cote = { ...ses('2026-12-15', 'quality', 55, 'Côte 8 × 120 m'), steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
+    const seuil = { ...ses('2026-12-19', 'quality', 60, 'Seuil 3 × 8\''), steps: "15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2" };
+    const tue = run('2026-12-15', 'tempo', 57, { blocks: [[2900, 1800, 480, 3.77, 173], [4900, 1820, 480, 3.79, 176], [6950, 1840, 480, 3.84, 177]] });
+    const m = matchPlan([cote, seuil], [tue], [], '2026-12-16');
+    expect(byKey(m, seuil).runs).toEqual([tue.id]);
+    expect(byKey(m, seuil).moved).toBe(true);
+    expect(byKey(m, cote).state).toBe('late');
+  });
+
+  it('structure qui ne ressemble pas aux étapes : lien posé en doute', () => {
+    const cote = { ...ses('2026-12-15', 'quality', 55, 'Côte 8 × 120 m'), steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
+    const tue = run('2026-12-15', 'tempo', 57, { blocks: [[2900, 1800, 480, 3.77, 173], [4900, 1820, 480, 3.79, 176], [6950, 1840, 480, 3.84, 177]] });
+    const m = matchPlan([cote], [tue], [], '2026-12-16');
+    expect(byKey(m, cote).runs).toEqual([tue.id]);
+    expect(byKey(m, cote).confidence).toBe('doubt');
+    expect(m.doubts.map((d) => d.session)).toEqual([byKey(m, cote).key]);
+  });
+
+  it('ordre libre dans la semaine, 3 jours au plus d’une semaine à l’autre', () => {
+    // Lundi 14 face au jeudi 10 de la semaine d'avant : 4 jours, pas candidat
+    expect(rankCandidates(ses('2026-12-14', 'easy', 45), [run('2026-12-10', 'easy', 45)])).toEqual([]);
+    // Dimanche 13 face au lundi 7 : 6 jours, même semaine, pénalité minime
+    const p = rankCandidates(ses('2026-12-13', 'easy', 45), [run('2026-12-07', 'easy', 45)])[0].pair;
+    expect(p.shift).toBe(6);
+    expect(p.score).toBeCloseTo(1 - 6 * 0.02, 3);
+    // Lundi 14 face au dimanche 13 : 1 jour par-delà la semaine
+    expect(rankCandidates(ses('2026-12-14', 'easy', 45), [run('2026-12-13', 'easy', 45)])[0].pair.score).toBeCloseTo(0.95, 3);
   });
 
   it('séance coupée en deux : les deux sorties du même jour additionnées', () => {

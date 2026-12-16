@@ -1,7 +1,7 @@
 import { matchPlan } from '../../engine/plan/match';
 import { sessionKey } from '../../engine/plan/links';
 import { Activity, PlannedSession } from './models';
-import { doneSteps, planWeek, planWeekStarts, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
+import { doneSteps, planWeek, plannedBlocks, planWeekStarts, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
 
 const at = '2026-12-14T08:00:00Z';
 
@@ -73,7 +73,16 @@ describe('déroulé réalisé', () => {
     expect(d[1].level).toBe(4);
     expect(d[3].off).toBe(true);
     expect(Math.round(d.reduce((t, b) => t + b.sec, 0))).toBe(3000);
-    expect(doneSteps([{ distanceKm: 10, durationSec: 3000, fit: null }], 330)).toBeNull();
+    // Sans blocs lus : toute la sortie en un bloc estimé, à son allure moyenne
+    expect(doneSteps([{ distanceKm: 10, durationSec: 3000, fit: null }], 330)).toEqual([{ sec: 3000, level: 2, rest: false, label: '10000 m', estimated: true }]);
+    expect(doneSteps([], 330)).toBeNull();
+  });
+
+  it('séance prévue sans étapes : un bloc sur sa durée, à l’intensité de sa nature', () => {
+    expect(plannedBlocks({ kind: 'easy', durationSec: 2700, distanceKm: null }, 330, 190)).toEqual([{ sec: 2700, level: 2, rest: false, label: '45 min' }]);
+    expect(plannedBlocks({ kind: 'quality', durationSec: null, distanceKm: 10 }, 300, 190)![0]).toMatchObject({ sec: 2550, level: 3 });
+    expect(plannedBlocks({ kind: 'strength', durationSec: 1800, distanceKm: null }, 330, 190)).toBeNull();
+    expect(plannedBlocks({ kind: 'easy', durationSec: 3000, distanceKm: null, steps: "15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1" }, 330, 190)!.length).toBe(14);
   });
 });
 

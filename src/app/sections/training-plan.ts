@@ -1,19 +1,18 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { corosSessions } from '../../engine/plan/coros-plan';
 import { EntriesService } from '../core/entries.service';
 import { GoalEvaluation } from '../core/goals';
-import { PLAN_KIND_LABELS, PlanTarget, planOf, planWeeks } from '../core/plan';
+import { PlanTarget, planOf } from '../core/plan';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { SyncService } from '../core/sync.service';
 import { isoDay, parseDay } from '../core/stats';
-import { duration, num } from '../core/format';
 import { IconComponent } from '../ui/icon';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { PlanImportComponent } from '../ui/forms/plan-import';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 import { SessionFormComponent } from '../ui/forms/session-form';
-import { sessionKey } from '../../engine/plan/links';
 import { errorList } from '../ui/forms/form-dialog';
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -22,11 +21,11 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
 
 /**
  * Plan d'entraînement d'un objectif (partie Préparation de la fiche) : préparer le texte pour une IA (assistant), importer
- * sa réponse, l'envoyer dans COROS, le lire semaine par semaine.
+ * sa réponse, l'envoyer dans COROS. Le plan se lit et se suit semaine par semaine dans Journal › Plan.
  */
 @Component({
   selector: 'app-training-plan',
-  imports: [IconComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent, SessionFormComponent],
+  imports: [RouterLink, IconComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent, SessionFormComponent],
   template: `
     <app-plan-wizard #wizard />
     <app-plan-import #importer />
@@ -48,15 +47,14 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
 
     @if (inherited()) {
       <p class="muted small">{{ t.goal?.cycle ? 'Test de fin de cycle' : 'Course de préparation' }} : elle suit le plan de {{ mainName() }}.</p>
+      <a class="btn go" routerLink="/journal" [queryParams]="{ section: 'plan' }"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
     }
 
     @if (own().length) {
       <p class="muted small">
         {{ own().length }} séances, du {{ day(own()[0].date) }} au {{ day(own().at(-1)!.date) }} · importé le {{ stamp(t.plan!.importedAt) }}.
-        @if (corosShadowed()) {
-          Les semaines qui ont des séances dans le calendrier COROS suivent COROS.
-        }
       </p>
+      <a class="btn go" routerLink="/journal" [queryParams]="{ section: 'plan' }"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
 
       @if (entries.available() && corosReady()) {
         <div class="coros">
@@ -87,35 +85,6 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
         </div>
       }
 
-      <div class="weeks">
-        @for (w of weeks(); track w.start) {
-          <details class="week" [open]="w.start === thisWeek()">
-            <summary>
-              <span class="w-title">Semaine du {{ day(w.start) }}{{ w.phase ? ' · ' + w.phase : '' }}</span>
-              <span class="w-meta muted">{{ runs(w.sessions) }} séance{{ runs(w.sessions) > 1 ? 's' : '' }} · ≈ {{ num(w.km) }} km</span>
-            </summary>
-            <ul>
-              @for (s of w.sessions; track $index) {
-                <li [class.done]="s.date < today">
-                  <span class="d">{{ day(s.date) }}</span>
-                  <span class="k" [attr.data-kind]="s.kind">{{ kinds[s.kind] }}</span>
-                  <span class="n"><b>{{ s.name }}</b>
-                    @if (s.durationMin || s.distanceKm) {
-                      <small class="muted">{{ s.durationMin ? duration(s.durationMin * 60) : '' }}{{ s.durationMin && s.distanceKm ? ' · ' : '' }}{{ s.distanceKm ? num(s.distanceKm, 1) + ' km' : '' }}</small>
-                    }
-                    @if (s.steps) {
-                      <small class="steps">{{ s.steps }}</small>
-                    }
-                  </span>
-                  @if (entries.available()) {
-                    <button type="button" class="btn small edit" (click)="editor.open(t, key(s))" [attr.aria-label]="'Modifier ' + s.name">Modifier</button>
-                  }
-                </li>
-              }
-            </ul>
-          </details>
-        }
-      </div>
       @if (entries.available()) {
         <button type="button" class="btn small add" (click)="editor.open(t, null, today)"><app-icon name="plus" />Ajouter une séance</button>
         <button type="button" class="btn small danger del" (click)="remove()"><app-icon name="close" />Supprimer le plan</button>
@@ -134,26 +103,9 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
     .coros { display: grid; gap: 0.4rem; justify-items: start; }
     .confirm { display: grid; gap: 0.5rem; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); font-size: 0.88rem; }
     .confirm p { margin: 0; }
-    .weeks { display: grid; gap: 0.35rem; }
-    .week { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); }
-    .week summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 0.8rem; padding: 0.6rem 0.8rem; cursor: pointer; font-size: 0.9rem; }
-    .w-title { font-weight: 700; }
-    .w-meta { font-size: 0.82rem; }
-    .week ul { list-style: none; margin: 0; padding: 0 0.8rem 0.7rem; display: grid; gap: 0.45rem; }
-    .week li { display: grid; grid-template-columns: 6.5rem 5.5rem 1fr auto; gap: 0.5rem; align-items: baseline; font-size: 0.86rem; }
-    .week li.done { opacity: 0.6; }
-    .d { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-    .k { font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); }
-    .k[data-kind='quality'], .k[data-kind='race'] { color: var(--accent-text); }
-    .n { display: grid; gap: 0.1rem; }
-    .n small { font-size: 0.78rem; }
-    .steps { font-family: var(--font-mono); font-size: 0.72rem !important; color: var(--text-secondary); overflow-wrap: anywhere; }
     .del, .add { justify-self: start; }
     .edited { display: flex; gap: 0.4rem; align-items: center; padding: 0.5rem 0.7rem; border-radius: var(--radius); border: 1px solid var(--warning); color: var(--warning); }
-    .edit { align-self: start; }
-    @media (max-width: 600px) {
-      .week li { grid-template-columns: 1fr; gap: 0.1rem; }
-    }
+    .go { justify-self: start; }
   `,
 })
 export class TrainingPlanComponent {
@@ -163,9 +115,6 @@ export class TrainingPlanComponent {
   private readonly sync = inject(SyncService);
   private readonly ref = inject(PeriodService).today;
   protected readonly today = isoDay(this.ref);
-  protected readonly kinds = PLAN_KIND_LABELS;
-  protected readonly num = num;
-  protected readonly duration = duration;
   protected readonly day = day;
   protected readonly stamp = stamp;
   protected readonly confirming = signal(false);
@@ -182,11 +131,8 @@ export class TrainingPlanComponent {
     const g = this.target().goal;
     return this.goals().find((x) => x.id === g?.parent)?.name ?? this.sci.cycles().find((c) => c.id === g?.cycle)?.name ?? '';
   });
-  protected readonly weeks = computed(() => planWeeks(this.own(), this.sci.loadRates()));
-  protected readonly thisWeek = computed(() => this.weeks().filter((w) => w.start <= this.today).at(-1)?.start ?? this.weeks()[0]?.start ?? '');
   protected readonly coros = computed(() => this.target().plan?.coros ?? null);
   protected readonly corosReady = computed(() => !!this.sync.status()?.corosConnected);
-  protected readonly corosShadowed = computed(() => this.sci.upcomingPlanned().some((s) => !s.imported) && this.own().some((s) => s.date >= this.today));
   protected readonly corosSummary = computed(() => {
     const plan = this.target().plan;
     if (!plan) return '';
@@ -201,8 +147,6 @@ export class TrainingPlanComponent {
     else if (t.cycle) wizard.openCycle(t.cycle);
   }
 
-  protected readonly key = (s: { date: string; name: string }) => sessionKey(s.date, s.name);
-  protected runs = (s: { kind: string }[]) => s.filter((x) => x.kind !== 'strength').length;
 
   protected toCoros(): void {
     this.notice.set(null);

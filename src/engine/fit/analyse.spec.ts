@@ -48,7 +48,7 @@ describe('blocs de travail', () => {
     const data = await parseFit(fractionneFit);
     expect(data.laps?.length).toBe(14);
     const r = analyse(data, athlete)!;
-    expect(r.v).toBe(7);
+    expect(r.v).toBe(8);
     expect(r.lapCv).toBeGreaterThan(0.12);
     expect(r.blocks.length).toBe(6);
     for (const [start, d, t, v, hr] of r.blocks) {
@@ -61,6 +61,26 @@ describe('blocs de travail', () => {
     // Début des blocs croissant, une répétition toutes les ~625 m
     const starts = r.blocks.map((b) => b[0]!);
     expect(starts[1] - starts[0]).toBeCloseTo(625, -1);
+  });
+
+  it('lignes droites découpées par la montre (100 m en 22 s) : un bloc chacune ; dernier tour court ignoré', () => {
+    // 1 Hz : 30 min à 3 m/s, puis 6 × (22 s à 4,5 m/s / 60 s à 2,5 m/s), puis 5 min à 3 m/s
+    const speeds: number[] = [...Array(1800).fill(3)];
+    for (let r = 0; r < 6; r++) speeds.push(...Array(22).fill(4.5), ...Array(60).fill(2.5));
+    speeds.push(...Array(300).fill(3));
+    const time = speeds.map((_, k) => k);
+    const dist: number[] = [];
+    speeds.reduce((d, v, k) => ((dist[k] = d), d + v), 0);
+    const hr = speeds.map(() => 150);
+    const laps = [{ distance: 5400, timer: 1800 }, ...Array.from({ length: 6 }, () => [{ distance: 99, timer: 22 }, { distance: 150, timer: 60 }]).flat(), { distance: 900, timer: 300 }];
+    const blocks = detectBlocks(time, dist, dist, hr, laps);
+    expect(blocks.length).toBe(6);
+    for (const b of blocks) expect(b[1]).toBe(99);
+    // Sortie régulière découpée au km, plus un reste de 80 m plus rapide : aucun bloc
+    const even = Array.from({ length: 1700 }, (_, k) => k);
+    const evenDist = even.map((k) => k * 3);
+    const kmLaps = [...Array(5).fill({ distance: 1000, timer: 333 }), { distance: 80, timer: 15 }];
+    expect(detectBlocks(even, evenDist, evenDist, even.map(() => 150), kmLaps)).toEqual([]);
   });
 
   it('même séance sans tours (tracé) : retrouvée par la vitesse ajustée à la pente', async () => {

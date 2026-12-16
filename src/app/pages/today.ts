@@ -347,7 +347,7 @@ export class TodayPage {
     return `Semaine ${wk} · dernière sortie ${when} : ${last.name || 'sortie'}, ${km(last.distanceKm)}`;
   });
 
-  // Séance du jour : calendrier COROS prioritaire, sinon plan importé ; une fois faite, résumé de la sortie
+  // Séance du jour : plan importé prioritaire, sinon calendrier COROS ; une fois faite, résumé de la sortie
   protected readonly agenda = computed(() => {
     const planned = this.sci.upcomingPlanned();
     const today = isoDay(this.today);

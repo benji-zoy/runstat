@@ -70,7 +70,7 @@ export class ScienceService {
   /** Charge par minute de tes séances récentes : charge estimée des séances du plan importé */
   readonly loadRates = computed(() => loadRates(this.store.activities(), this.types(), this.today));
 
-  /** Séances prévues à venir (calendrier COROS prioritaire, plans importés), renfo compris */
+  /** Séances prévues à venir (plans importés prioritaires, calendrier COROS), renfo compris */
   readonly upcomingPlanned = computed(() => {
     const d = this.store.data();
     return upcomingPlanned(d?.goals ?? [], d?.planned, this.loadRates(), this.today, d?.cycles ?? []);

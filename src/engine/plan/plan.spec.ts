@@ -334,6 +334,8 @@ describe('édition à la main d\'une séance', () => {
     expect(edited.coros).toEqual({ ...sent, editedAt: now.toISOString() });
     expect(validatePlan('semi', edited).coros?.editedAt).toBe(now.toISOString());
     expect(addSession(base(sent), session('2026-11-20'), now).coros?.editedAt).toBe(now.toISOString());
+    // Du renfo ajouté : COROS ne le reçoit pas, le plan envoyé reste à jour
+    expect(addSession(base(sent), { ...session('2026-11-20'), kind: 'strength' }, now).coros?.editedAt).toBeUndefined();
   });
 
   it('les liens manuels suivent la séance ou disparaissent avec elle', () => {

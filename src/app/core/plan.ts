@@ -6,8 +6,8 @@ import { addDays, isoDay, parseDay, startOfWeek } from './stats';
 
 /**
  * Plan d'entraînement importé (rendu par une IA, voir src/engine/plan/plan.ts) et calendrier COROS réunis : c'est ce que
- * l'indice de préparation projette jusqu'au jour J et ce qu'affiche « Séance du jour ». Le calendrier COROS est prioritaire :
- * une semaine qui a au moins une séance COROS ne prend que celles-là ; les autres semaines prennent le plan importé.
+ * l'indice de préparation projette jusqu'au jour J et ce qu'affiche « Séance du jour ». Le plan importé est prioritaire :
+ * une semaine qui a au moins une séance de course du plan ne prend que le plan ; les autres prennent le calendrier COROS.
  */
 
 export interface LoadRates {
@@ -72,51 +72,35 @@ export const corosFresh = (planned: PlannedCalendar | null | undefined, ref: Dat
   !!planned?.sessions && (ref.getTime() - new Date(planned.fetchedAt).getTime()) / 86_400_000 <= 14;
 
 /**
- * Calendrier + plan importé : semaine par semaine, COROS d'abord. `strength` : garder le renfo (affichage ; l'indice ne
- * le compte pas). Null si ni l'un ni l'autre.
+ * Plan importé + calendrier COROS, semaine par semaine : **le plan de la course fait foi** (étapes, renfo, nom exact) ; COROS
+ * ne remplit que les semaines où le plan n'a aucune séance de course (plan fait dans l'appli COROS, séances d'avant le plan).
+ * `strength` : garder le renfo (affichage ; l'indice ne le compte pas). Null si ni l'un ni l'autre.
  */
 export function mergeCalendars(
   planned: PlannedCalendar | null | undefined,
   imported: PlanSession[],
   rates: LoadRates,
   ref: Date,
-  { strength = false, edited }: { strength?: boolean; edited?: ReadonlySet<string> } = {},
+  { strength = false }: { strength?: boolean } = {},
 ): PlannedCalendar | null {
   const coros = corosFresh(planned, ref) ? planned! : null;
   const own = imported.filter((s) => strength || s.kind !== 'strength');
   if (!own.length) return coros;
-  const corosWeeks = new Set((coros?.sessions ?? []).map((s) => weekKey(s.date)));
-  // `edited` : clés des séances d'un plan modifié depuis son envoi dans COROS. Tant que l'envoi n'est pas refait, la version
-  // du plan l'emporte sur la séance COROS qui en vient (même jour, même nom), même dans une semaine qui suit COROS.
-  const isEdited = (s: PlanSession) => !!edited?.has(sessionKey(s.date, s.name));
-  const kept = own.filter((s) => !corosWeeks.has(weekKey(s.date)) || isEdited(s)).map((s) => toPlanned(s, rates));
-  // Séances envoyées dans COROS depuis ce plan (même jour, même nom) : COROS ne renvoie pas les étapes, reprises du plan
-  const key = sessionKey;
-  const byKey = new Map(own.map((s) => [key(s.date, s.name), s]));
-  const fromCoros = (coros?.sessions ?? []).filter((c) => !edited?.has(key(c.date, c.name))).map((c) => {
-    const s = c.steps ? null : byKey.get(key(c.date, c.name));
-    return s?.steps ? { ...c, steps: s.steps, kind: c.kind ?? s.kind } : c;
-  });
+  // Semaines couvertes par le plan : celles où il prévoit au moins une séance de course
+  const planWeeks = new Set(imported.filter((s) => s.kind !== 'strength').map((s) => weekKey(s.date)));
+  const kept = own.map((s) => toPlanned(s, rates));
+  const fromCoros = (coros?.sessions ?? []).filter((c) => !planWeeks.has(weekKey(c.date)));
   const sessions = [...fromCoros, ...kept].sort((a, b) => a.date.localeCompare(b.date));
   const dates = sessions.map((s) => s.date);
   return {
-    source: coros ? 'coros' : 'import',
+    source: 'import',
     // Le plan importé ne se périme pas : la fraîcheur est celle du jour
-    fetchedAt: coros && !kept.length ? coros.fetchedAt : ref.toISOString(),
-    from: [coros?.from, dates[0]].filter(Boolean).sort()[0] as string,
-    to: [coros?.to, dates.at(-1)].filter(Boolean).sort().at(-1) as string,
+    fetchedAt: ref.toISOString(),
+    from: [fromCoros.length ? coros?.from : null, dates[0]].filter(Boolean).sort()[0] as string,
+    to: [fromCoros.length ? coros?.to : null, dates.at(-1)].filter(Boolean).sort().at(-1) as string,
     sessions,
   };
 }
-
-/** Clés (`sessionKey`) des séances d'un plan déjà envoyé dans COROS puis modifié : voir `mergeCalendars` (option `edited`) */
-export function editedKeys(plans: (TrainingPlan | undefined | null)[]): Set<string> {
-  const out = new Set<string>();
-  for (const p of plans) if (p?.coros?.sentAt && p.coros.editedAt) for (const s of p.sessions) out.add(sessionKey(s.date, s.name));
-  return out;
-}
-
-const editedOf = (goals: Goal[], cycles: Cycle[]) => editedKeys([...goals.map((g) => g.plan), ...cycles.map((c) => c.plan)]);
 
 /** Dernier jour prévu d'un cycle (dimanche de sa dernière semaine si le début est un lundi) */
 export const cycleLastDay = (c: Cycle) => isoDay(addDays(parseDay(c.start), c.weeks * 7 - 1));
@@ -157,7 +141,7 @@ export function planOf(goal: Goal, goals: Goal[], cycles: Cycle[] = []): PlanSes
 
 /** Calendrier projeté pour un objectif (indice de préparation) */
 export function goalPlanned(goal: Goal, goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedCalendar | null {
-  return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref, { edited: editedOf(goals, cycles) });
+  return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref);
 }
 
 /** Séances de plan de chaque objectif et cycle, sans doublon (même jour, même nom) ; `past` : aussi ceux déjà terminés */
@@ -183,13 +167,13 @@ function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: b
  */
 export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedSession[] {
   const imported = importedSessions(goals, cycles, isoDay(ref), false);
-  return mergeCalendars(planned, imported, rates, ref, { strength: true, edited: editedOf(goals, cycles) })?.sessions ?? [];
+  return mergeCalendars(planned, imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /**
  * Séances prévues passées et à venir, renfo compris : calendrier COROS (séances passées gardées d'une synchro à l'autre
  * dans `planned.history`, puis celles à venir), plans des objectifs passés et à venir, cycles. Même règle que
- * l'indice : COROS d'abord, semaine par semaine. Base du rapprochement avec les sorties faites.
+ * l'indice : le plan d'abord, semaine par semaine. Base du rapprochement avec les sorties faites.
  */
 export function planCalendar(data: Pick<CorosData, 'goals' | 'planned' | 'cycles'> | null | undefined, rates: LoadRates, ref: Date): PlannedSession[] {
   if (!data) return [];
@@ -209,7 +193,7 @@ export function planCalendar(data: Pick<CorosData, 'goals' | 'planned' | 'cycles
     coros = { ...p, sessions, from: first && first < p.from ? first : p.from, fetchedAt: fresh ? p.fetchedAt : ref.toISOString() };
   }
   const imported = importedSessions(data.goals ?? [], data.cycles ?? [], today, true);
-  return mergeCalendars(coros, imported, rates, ref, { strength: true, edited: editedOf(data.goals ?? [], data.cycles ?? []) })?.sessions ?? [];
+  return mergeCalendars(coros, imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /** Semaines d'un plan (lundi), avec volume et nombre de séances, pour la liste de la fiche */
