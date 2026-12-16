@@ -227,10 +227,10 @@ const read = (k: string) => {
                   <span class="hint">Elle sert aussi aux répétitions plus courtes : sur une côte de 300 m, des sprints de 100 m sont possibles.</span>
                 </div>
                 @if (hill() && hill() !== 'none') {
-                  <div class="field">Mesures exactes <span class="hint">(facultatif : plus précis pour dimensionner les séances)</span>
+                  <div class="field">Mesures exactes <span class="hint">(facultatif : la longueur choisit la tranche ci-dessus, le dénivelé précise la pente)</span>
                     <div class="chips">
                       <label>Longueur (m)
-                        <input type="number" inputmode="numeric" min="50" max="20000" step="10" [value]="hillLength() ?? ''" (input)="hillLength.set(posInt($any($event.target).value))" />
+                        <input type="number" inputmode="numeric" min="50" max="20000" step="10" [value]="hillLength() ?? ''" (input)="setHillLength(posInt($any($event.target).value))" />
                       </label>
                       <label>Dénivelé + (m)
                         <input type="number" inputmode="numeric" min="5" max="3000" step="5" [value]="hillGain() ?? ''" (input)="hillGain.set(posInt($any($event.target).value))" />
@@ -241,7 +241,7 @@ const read = (k: string) => {
                     }
                   </div>
                 }
-                @if (hill() === 'medium' || hill() === 'long') {
+                @if ((hill() === 'medium' || hill() === 'long') && !hillGradePct()) {
                   <div class="field">Sa pente <span class="hint">(facultatif)</span>
                     <div class="chips" role="group" aria-label="Pente">
                       @for (p of slopes; track p) {
@@ -514,6 +514,11 @@ export class PlanWizardComponent {
     const l = this.hillLength(), g = this.hillGain();
     return l && g ? Math.round((g / l) * 100) : null;
   });
+  /** La longueur saisie fixe la tranche (courte < 250 m, moyenne jusqu'à 900 m, longue au-delà) : plus besoin de la choisir */
+  protected setHillLength(n: number | null): void {
+    this.hillLength.set(n);
+    if (n) this.hill.set(n < 250 ? 'short' : n <= 900 ? 'medium' : 'long');
+  }
   protected posInt(v: string): number | null {
     const n = Number(String(v).replace(',', '.'));
     return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
@@ -524,7 +529,7 @@ export class PlanWizardComponent {
   protected readonly trail = computed(() => (this.kind() === 'cycle' ? this.focus() === 'trail' : this.live()?.goal.kind === 'trail'));
   private readonly terrain = computed<PlanTerrain>(() => ({
     hill: this.hill(),
-    slope: this.hill() === 'medium' || this.hill() === 'long' ? this.slope() : null,
+    slope: (this.hill() === 'medium' || this.hill() === 'long') && !this.hillGradePct() ? this.slope() : null,
     hillLengthM: this.hill() && this.hill() !== 'none' ? this.hillLength() : null,
     hillGainM: this.hill() && this.hill() !== 'none' ? this.hillGain() : null,
     rolling: this.trail() ? this.rolling() : null,
