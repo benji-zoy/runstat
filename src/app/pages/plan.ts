@@ -7,8 +7,7 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { STATE_LABELS, isRunning, scoreColor, planWeek, planWeekStarts, sessionLink, withLink, withoutLinks } from '../core/plan-view';
-import { PLAN_KIND_LABELS } from '../core/plan';
-import { cycleLastDay } from '../core/plan';
+import { PLAN_KIND_LABELS, PlanTarget, cycleLastDay, cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
 import { duration, num } from '../core/format';
 import { isoDay, parseDay } from '../core/stats';
 import { Activity, PlannedSession } from '../core/models';
@@ -107,6 +106,9 @@ const plusDays = (iso: string, n: number) => {
                   </a>
                 }
               }
+              @if (canAddStrength(d)) {
+                <button type="button" class="add-str" [disabled]="entries.saving()" (click)="addStrength(d.date)"><app-icon name="plus" />Renfo fait</button>
+              }
               @for (a of d.unplanned; track a.id) {
                 <div class="item extra">
                   <span class="txt">
@@ -169,6 +171,8 @@ const plusDays = (iso: string, n: number) => {
     .pill[data-state='late'] { color: var(--amber); }
     .pill[data-state='missed'] { color: var(--bad); }
     .extra .name { font-weight: 500; }
+    .add-str { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 32px; padding: 0 0.6rem; border: 1px dashed var(--border); border-radius: 99px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.78rem; cursor: pointer; }
+    .add-str:hover:not(:disabled) { color: var(--accent-text); border-color: var(--accent-text); }
     .doubt { display: grid; gap: 0.5rem; padding: 0.7rem; border-radius: var(--radius); border: 1px dashed var(--series-1); background: var(--surface-2); }
     .doubt p { margin: 0; font-size: 0.85rem; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -227,6 +231,31 @@ export class PlanPage {
   });
 
   protected readonly error = signal<string[]>([]);
+
+  /** Plan importé (objectif ou cycle) de la semaine affichée : celui qui contient ses séances */
+  private readonly weekTarget = computed<PlanTarget | null>(() => {
+    const w = this.week();
+    if (!w) return null;
+    const targets = [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)];
+    return targets.find((t) => w.sessions.some((s) => planSessionByKey(t, s.key))) ?? null;
+  });
+
+  /** Renfo fait un jour où le plan n'en prévoyait pas : jour passé ou aujourd'hui, sans renfo prévu */
+  protected canAddStrength = (d: { date: string; sessions: SessionMatch[] }) =>
+    this.entries.available() && !!this.weekTarget() && d.date <= this.today() && !d.sessions.some((s) => s.kind === 'strength');
+
+  protected async addStrength(date: string): Promise<void> {
+    const t = this.weekTarget();
+    if (!t) return;
+    const name = 'Renfo';
+    this.error.set([]);
+    try {
+      await this.entries.addPlanSession(t.id, { date, kind: 'strength', name, durationMin: 30 });
+      await this.entries.savePlanLinks(withLink(this.data.data()?.planLinks, { session: sessionKey(date, name), done: true, at: new Date().toISOString() }));
+    } catch (e) {
+      this.error.set(errorList(e));
+    }
+  }
 
   protected step(d: number): void {
     this.chosen.set(this.index() + d);

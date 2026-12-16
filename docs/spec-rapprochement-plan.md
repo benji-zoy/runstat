@@ -106,11 +106,13 @@ Une séance facile sans bloc face à une sortie sans bloc : `b = 1`. Une séance
 
 ### 5.5 Décalage
 
-| écart (jours) | 0 | 1 | 2 | 3 | 4 et plus |
-|---|---|---|---|---|---|
-| pénalité | 0 | 0,05 | 0,12 | 0,25 | pas candidat |
+| écart (jours) | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|
+| pénalité | 0 | 0,05 | 0,12 | 0,25 | 0,3 | 0,35 | 0,4 |
 
-Seulement dans la **même semaine**, plus un jour par-delà la limite (dimanche ↔ lundi). Une sortie **avant** la date prévue
+Seulement dans la **même semaine**, plus un jour par-delà la limite (dimanche ↔ lundi) jusqu'à 3 jours d'écart ; de 4 à 6 jours,
+la même semaine seulement (deux séances échangées : le seuil du samedi fait le mardi). Un lien dont le score de structure est
+sous 0,5 est toujours un doute : la question « C'était laquelle ? » propose l'autre séance. Une sortie **avant** la date prévue
 compte comme une sortie après (séance faite en avance).
 
 Score final `S = s − pénalité`. Couple candidat si `S ≥ 0,35`.

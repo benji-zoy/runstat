@@ -306,8 +306,9 @@ const cleanSession = (s: PlanSession): PlanSession => {
 const sortSessions = (list: PlanSession[]) => [...list].sort((a, b) => a.date.localeCompare(b.date));
 
 /** Un plan déjà envoyé à COROS devient « à renvoyer » dès qu'on y touche */
-function touched(plan: TrainingPlan, sessions: PlanSession[], now: Date): TrainingPlan {
-  const coros = plan.coros?.sentAt ? { ...plan.coros, editedAt: now.toISOString() } : plan.coros;
+/** `strengthOnly` : seul du renfo a changé, que COROS ne reçoit pas : le plan envoyé reste à jour */
+function touched(plan: TrainingPlan, sessions: PlanSession[], now: Date, strengthOnly = false): TrainingPlan {
+  const coros = plan.coros?.sentAt && !strengthOnly ? { ...plan.coros, editedAt: now.toISOString() } : plan.coros;
   const { coros: _, ...rest } = plan;
   return { ...rest, sessions: sortSessions(sessions), ...(coros ? { coros } : {}) };
 }
@@ -331,5 +332,5 @@ export function editSession(plan: TrainingPlan, key: string, patch: SessionPatch
 /** Ajoute une séance au plan (400 au plus : `RangeError` au-delà) */
 export function addSession(plan: TrainingPlan, session: PlanSession, now = new Date()): TrainingPlan {
   if (plan.sessions.length >= PLAN_MAX_SESSIONS) throw new RangeError(`${PLAN_MAX_SESSIONS} séances au plus`);
-  return touched(plan, [...plan.sessions, cleanSession(session)], now);
+  return touched(plan, [...plan.sessions, cleanSession(session)], now, session.kind === 'strength');
 }

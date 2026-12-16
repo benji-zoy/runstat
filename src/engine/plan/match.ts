@@ -37,7 +37,7 @@ export interface MatchRun {
   type: RunType;
   /** Secondes dans les zones < 60 / 60-70 / 70-80 / 80-90 / > 90 % FCmax (FIT) */
   zones5?: number[] | null;
-  /** fit.blocks de l'analyse FIT (version 7) ; absent : structure inconnue, [] : sortie régulière */
+  /** fit.blocks de l'analyse FIT (version 7 et plus) ; absent : structure inconnue, [] : sortie régulière */
   blocks?: (number | null)[][] | null;
 }
 
@@ -141,8 +141,15 @@ export const NATURE: Record<Matchable, Record<RunType, number>> = {
   easy: { interval: 0.2, tempo: 0.3, long: 0.6, easy: 1, recovery: 1, trail: 0.8, race: 0.2 },
   race: { interval: 0.5, tempo: 0.6, long: 0.4, easy: 0.1, recovery: 0.1, trail: 0.6, race: 1 },
 };
-/** Pénalité par jour d'écart ; au-delà, pas candidat */
+/**
+ * Pénalité de décalage. Dans la semaine, l'ordre des séances est libre (la semaine est un contrat) : n'importe quel jour,
+ * avec une pénalité minime par jour d'écart qui ne fait que départager deux séances semblables. D'une semaine à l'autre
+ * (séance de fin de semaine faite le lundi suivant…), 3 jours au plus, pénalité plus forte ; au-delà, pas candidat.
+ */
+export const SHIFT_PENALTY_WEEK = 0.02;
 export const SHIFT_PENALTY = [0, 0.05, 0.12, 0.25];
+/** Sous ce score de structure, le lien est un doute : la sortie ne ressemble pas aux étapes de la séance */
+export const STRUCTURE_DOUBT = 0.5;
 export const MIN_SCORE = 0.35;
 export const SURE_SCORE = 0.5;
 export const SURE_MARGIN = 0.15;
@@ -275,7 +282,9 @@ export function pairScore(
   const kind = kindOf(s);
   if (!isMatchable(kind)) return null;
   const shift = Math.abs(dayNum(c.date) - dayNum(s.date));
-  if (shift >= SHIFT_PENALTY.length) return null;
+  const sameWeek = mondayOf(c.date) === mondayOf(s.date);
+  if (!sameWeek && shift >= SHIFT_PENALTY.length) return null;
+  const penalty = sameWeek ? SHIFT_PENALTY_WEEK * shift : SHIFT_PENALTY[shift];
   const nature = NATURE[kind][c.type];
   const ratio = volumeRatio(s, c.durationSec, c.distanceKm);
   const volume = ratio === null ? null : Math.max(0, 1 - Math.abs(Math.log(ratio)) / Math.LN2);
@@ -288,7 +297,7 @@ export function pairScore(
       ? (W.nature * nature + W.structure * structure) / (W.nature + W.structure)
       : W.nature * nature + W.volume * volume + W.structure * structure
     : volume === null ? nature : 0.55 * nature + 0.45 * volume;
-  return { score: Math.round((base - SHIFT_PENALTY[shift]) * 1000) / 1000, nature, volume, ratio, shift, structure };
+  return { score: Math.round((base - penalty) * 1000) / 1000, nature, volume, ratio, shift, structure };
 }
 
 /** Sorties à proposer pour une séance (fenêtre « Quelle sortie correspond ? »), de la plus ressemblante à la moins */
@@ -468,13 +477,18 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
       const o = options[j][k];
       const without = solve(options, [j, k]);
       const margin = (best.total - without.total) / (o.value / o.pair.score);
-      const sure = margin >= SURE_MARGIN && o.pair.score >= SURE_SCORE;
+      const structureOk = o.pair.structure === null || o.pair.structure >= STRUCTURE_DOUBT;
+      const ids = new Set(o.cand.runs.map((r) => r.id));
+      const elsewhere = without.choice.findIndex((kk, jj) => jj !== j && kk >= 0 && options[jj][kk].cand.runs.some((r) => ids.has(r.id)));
+      // Deux séances interchangeables (même nature, hors qualité : deux footings de la semaine) : peu importe laquelle
+      // est cochée, l'ordre est libre ; la question n'est posée que si la réponse change quelque chose
+      const kind = kindOf(sessions[i]);
+      const interchangeable = elsewhere >= 0 && kind !== 'quality' && kindOf(sessions[idx[elsewhere]]) === kind;
+      const sure = o.pair.score >= SURE_SCORE && structureOk && (margin >= SURE_MARGIN || interchangeable);
       slots[i] = { runs: o.cand.runs, origin: 'auto', score: o.pair.score, confidence: sure ? 'sure' : 'doubt' };
       o.cand.runs.forEach((r) => consumed.add(r.id));
       const last = o.cand.runs.at(-1)!.date;
       if (!sure && tDay - dayNum(last) <= DOUBT_DAYS) {
-        const ids = new Set(o.cand.runs.map((r) => r.id));
-        const elsewhere = without.choice.findIndex((kk, jj) => jj !== j && kk >= 0 && options[jj][kk].cand.runs.some((r) => ids.has(r.id)));
         const other = without.choice[j] >= 0 ? options[j][without.choice[j]].cand.runs.map((r) => r.id) : null;
         doubts.push({
           session: keys[i],

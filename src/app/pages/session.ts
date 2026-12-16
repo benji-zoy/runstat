@@ -9,8 +9,8 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
-import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
-import { STATE_LABELS, doneSteps, planWeekStarts, scoreColor, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from '../core/plan-view';
+import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
+import { STATE_LABELS, doneSteps, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
 import { freshnessState, pmc } from '../core/insights';
 import { dataAge } from '../core/freshness';
@@ -99,10 +99,10 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
 
       @if (blocks(); as b) {
         <section class="card">
-          <span class="label">{{ done() ? 'Prévu et réalisé' : s.runs.length ? 'Prévu' : 'Déroulé' }}</span>
+          <span class="label">{{ done() ? 'Prévu et réalisé' : 'Déroulé' }}</span>
           <app-plan-blocks [blocks]="b" [done]="done()" />
-          @if (s.runs.length && !done()) {
-            <p class="muted small note">Pas de bloc de travail lu dans la sortie : il faut le FIT (bouton « Affiner avec le tracé » de la sortie).</p>
+          @if (doneEstimated()) {
+            <p class="muted small note">{{ runs().every((a) => a.fit) ? 'Les blocs de travail de la sortie seront lus à la prochaine analyse de son FIT (synchro suivante).' : 'Les blocs de travail de la sortie ne sont pas lus : il faut son FIT (« Affiner avec le tracé » sur la sortie).' }}</p>
           }
         </section>
       }
@@ -159,6 +159,9 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
         <div class="row-actions">
           @if (target(); as t) {
             <button type="button" class="btn" (click)="editor.open(t, s.key)"><app-icon name="edit" />Modifier</button>
+            @if (!s.runs.length && s.state !== 'done') {
+              <button type="button" class="btn" [attr.aria-expanded]="shifting()" (click)="shifting.set(!shifting())"><app-icon name="calendar" />Décaler</button>
+            }
           }
           @if (s.kind === 'strength') {
             @if (s.date <= today()) {
@@ -173,6 +176,19 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
             <button type="button" class="btn" (click)="links.openSession(s.key)"><app-icon name="link" />{{ s.runs.length ? 'Changer l’association' : 'Associer une sortie' }}</button>
           }
         </div>
+        @if (shifting() && target()) {
+          <section class="card shift">
+            <span class="label">Décaler à un autre jour de la semaine</span>
+            <div class="days">
+              @for (d of shiftDays(); track d.date) {
+                <button type="button" class="day-btn" [disabled]="entries.saving()" [class.warn]="d.hard" (click)="shiftTo(d.date)">
+                  <b>{{ d.name }}</b><span>{{ d.num }}</span>
+                </button>
+              }
+            </div>
+            @if (shiftWarning(); as w) { <p class="muted small note">{{ w }}</p> }
+          </section>
+        }
         @if (!target() && planned() && !planned()!.imported) { <p class="muted small note">{{ corosNote }} pour la changer.</p> }
         @if (error().length) { <p class="error small" role="alert">{{ error()[0] }}</p> }
       }
@@ -207,6 +223,13 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
     .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; font-size: 0.9rem; }
     .phase { margin: 0; }
     .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .shift .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr)); gap: 0.4rem; }
+    .day-btn { display: grid; justify-items: center; gap: 0.05rem; min-height: 48px; padding: 0.35rem 0.2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--text-primary); font: inherit; cursor: pointer; }
+    .day-btn b { font-size: 0.78rem; text-transform: capitalize; }
+    .day-btn span { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-secondary); }
+    .day-btn:hover:not(:disabled) { border-color: var(--accent-text); }
+    .day-btn.warn { border-color: var(--amber); }
+    .day-btn:disabled { opacity: 0.5; cursor: default; }
     .go { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent-text); font-weight: 600; text-decoration: none; min-height: 44px; }
     .missing { justify-items: start; }
     .note { margin: 0; }
@@ -278,6 +301,53 @@ export class SessionPage {
   });
   protected readonly corosNote = COROS_ONLY_NOTE;
 
+  // Décaler la séance dans sa semaine (plan importé)
+  protected readonly shifting = signal(false);
+  protected readonly shiftDays = computed(() => {
+    const s = this.session();
+    const t = this.target();
+    if (!s || !t) return [];
+    const monday = parseDay(weekOf(s.date));
+    const plan = t.plan?.sessions ?? [];
+    // Une séance à venir ne recule pas dans le passé ; une séance passée se range n'importe quel jour de sa semaine
+    const from = s.date >= this.today() ? this.today() : '';
+    const hardKinds = ['quality', 'long', 'race'];
+    return Array.from({ length: 7 }, (_, i) => isoDay(addDays(monday, i)))
+      .filter((d) => d !== s.date && d <= t.end && d >= from)
+      .map((date) => ({
+        date,
+        name: shortDay.format(parseDay(date)).slice(0, 3),
+        num: String(parseDay(date).getDate()),
+        hard:
+          hardNeighbour(plan, date, s.kind, s.key) ??
+          (hardKinds.includes(s.kind) ? (plan.find((x) => x.date === date && hardKinds.includes(x.kind)) ?? null) : null),
+      }));
+  });
+  protected readonly shiftWarning = computed(() => {
+    const hard = this.shiftDays().filter((d) => d.hard);
+    return hard.length
+      ? `Bordé en orange : ce jour-là, la veille ou le lendemain a déjà une séance dure (${[...new Set(hard.map((d) => d.hard!.name))].join(', ')}).`
+      : null;
+  });
+
+  protected async shiftTo(date: string): Promise<void> {
+    const s = this.session();
+    const t = this.target();
+    if (!s || !t) return;
+    if (t.plan?.sessions.some((x) => sessionKey(x.date, x.name) === sessionKey(date, s.name))) {
+      this.error.set(['Une séance du même nom existe déjà ce jour-là']);
+      return;
+    }
+    this.error.set([]);
+    try {
+      await this.entries.editPlanSession(t.id, s.key, { date });
+      this.shifting.set(false);
+      this.afterEdit(sessionKey(date, s.name));
+    } catch (e) {
+      this.error.set(errorList(e));
+    }
+  }
+
   /** Feu : seulement pour une séance d'aujourd'hui ou de demain encore à faire */
   private readonly lightDue = computed(() => {
     const s = this.session();
@@ -314,7 +384,8 @@ export class SessionPage {
   });
   protected capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-  protected readonly blocks = computed(() => stepBlocks(this.planned()?.steps, this.sci.loadRates().easyPace, this.sci.athlete().hrMax));
+  protected readonly blocks = computed(() => plannedBlocks(this.planned(), this.sci.loadRates().easyPace, this.sci.athlete().hrMax));
+  protected readonly doneEstimated = computed(() => !!this.done()?.some((b) => b.estimated));
   protected readonly stepLines = computed(() => (this.planned()?.steps ?? '').split(/\s\+\s/).map((x) => x.trim()).filter(Boolean));
   protected readonly weekNumber = computed(() => {
     const m = this.sci.planMatch();

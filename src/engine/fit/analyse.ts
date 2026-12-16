@@ -7,7 +7,7 @@ import type { FitAthlete, FitData, FitDerived } from './types.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 7;
+export const FIT_VERSION = 8;
 
 export const EFFORT_DISTANCES = [400, 800, 1000, 1609, 3000, 5000, 10000, 15000, 21097, 30000, 42195];
 export const CURVE_DURATIONS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800];
@@ -103,7 +103,13 @@ export function firstPoint(poly: string): [number, number] | null {
 
 /** Blocs de travail : au plus 40 */
 export const MAX_BLOCKS = 40;
-/** Tours : séance découpée si le coefficient de variation de leur vitesse ajustée dépasse 0,12 et que leurs deux groupes s'écartent de 8 % */
+/**
+ * Tours : séance découpée si le coefficient de variation de leur vitesse ajustée dépasse 0,12 et que leurs deux groupes
+ * s'écartent de 8 %. Tours comptés dès 60 m et 15 s : les lignes droites (100 m en 20 s) ont leur tour quand la montre suit
+ * une séance structurée ; sauf le dernier tour s'il fait moins de 200 m (reste d'un découpage au km).
+ */
+export const LAP_MIN_M = 60;
+export const LAP_MIN_S = 15;
 export const LAP_CV_MIN = 0.12;
 export const LAP_FAST = 1.08;
 /**
@@ -154,7 +160,7 @@ export interface BlockLap {
 
 /**
  * Blocs de travail d'une sortie : [début m, distance m, durée s, vitesse m/s réelle, FC moyenne | null], 40 au plus.
- * 1. Au moins 3 tours de 200 m et plus dont la vitesse ajustée à la pente varie (CV > 0,12 : séance découpée par la
+ * 1. Au moins 3 tours de 60 m et 15 s ou plus dont la vitesse ajustée à la pente varie (CV > 0,12 : séance découpée par la
  *    montre) : k-means à deux centres sur ces vitesses, chaque tour au-dessus du milieu est un bloc (un seuil « médiane
  *    + 8 % » ne trouvait rien quand les récupérations sont arrêtées : la médiane tombe alors sur les répétitions).
  * 2. Sinon, vitesse ajustée à la pente lissée : k-means à deux centres (pondéré par le temps, arrêts et marche écartés),
@@ -200,7 +206,9 @@ export function detectBlocks(
     const r = { ...l, t0 };
     t0 += l.timer;
     return r;
-  }).filter((l) => l.distance >= 200 && l.timer > 0).map((l) => {
+  }).filter((l, i, all) =>
+    l.timer >= LAP_MIN_S && (l.distance >= 200 || (l.distance >= LAP_MIN_M && i < all.length - 1)),
+  ).map((l) => {
     const k0 = indexAt(l.t0), k1 = Math.max(k0, indexAt(l.t0 + l.timer));
     const raw = dist[k1] - dist[k0];
     const gap = raw <= 0 ? l.distance : (l.distance * (gapDist[k1] - gapDist[k0])) / raw;

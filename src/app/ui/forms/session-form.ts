@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { PLAN_KINDS, PlanKind, PlanSession, parseSteps } from '../../../engine/plan/plan';
 import { sessionKey } from '../../../engine/plan/links';
 import { EntriesService } from '../../core/entries.service';
+import { SyncService } from '../../core/sync.service';
 import { parseDuration } from '../../core/format';
 import { PLAN_KIND_LABELS, PlanTarget, hardNeighbour, planSessionByKey } from '../../core/plan';
 import { parseDay } from '../../core/stats';
@@ -86,6 +87,8 @@ const km = (text: string): number | undefined => {
 })
 export class SessionFormComponent {
   protected readonly entries = inject(EntriesService);
+  private readonly sync = inject(SyncService);
+  private readonly corosReady = computed(() => !!this.sync.status()?.corosConnected);
   private readonly dialog = viewChild.required(FormDialogComponent);
   protected readonly kinds = PLAN_KINDS;
   protected readonly labels = PLAN_KIND_LABELS;
@@ -108,9 +111,9 @@ export class SessionFormComponent {
   protected readonly durationNote = computed(() => durationHint(this.values().duration, 'ex. 45 min, 1h05 : un nombre seul = minutes'));
   protected readonly stepsNote = computed(() => {
     const text = this.values().steps.trim();
-    if (!text) return { text: 'Facultatif : sans étapes, COROS reçoit une seule section sur la durée.', bad: false };
+    if (!text) return { text: this.corosReady() ? 'Facultatif : sans étapes, COROS reçoit une seule section sur la durée.' : 'Facultatif : sans étapes, la séance se lit sur sa durée ou sa distance.', bad: false };
     const parts = parseSteps(text);
-    if (!parts) return { text: 'Étapes illisibles : elles seront gardées telles quelles mais COROS ne les verra pas. Format : 15\' Z1 + 6×(1000 m @ 4:10-4:15 / 2\' Z1)', bad: true };
+    if (!parts) return { text: `Étapes illisibles : elles seront gardées telles quelles, sans graphique ni comparaison au réalisé${this.corosReady() ? ', et COROS ne les verra pas' : ''}. Format : 15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1)`, bad: true };
     const n = parts.reduce((t, p) => t + ('step' in p ? 1 : p.steps.length * p.repeat), 0);
     return { text: `${n} étape${n > 1 ? 's' : ''} lue${n > 1 ? 's' : ''}`, bad: false };
   });

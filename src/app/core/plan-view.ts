@@ -125,6 +125,8 @@ export interface StepBlock {
   label: string;
   /** Bloc fait hors de la cible prévue */
   off?: boolean;
+  /** Sortie sans blocs lus (pas de FIT, ou analyse à refaire) : toute la sortie en un bloc, à son allure moyenne */
+  estimated?: boolean;
 }
 
 const zoneOfPace = (paceSec: number, easyPace: number) => {
@@ -156,6 +158,24 @@ export function stepBlocks(steps: string | undefined, easyPace: number, hrMax: n
     else for (let r = 0; r < p.repeat; r++) p.steps.forEach((s, i) => push(s, true, i));
   }
   return out;
+}
+
+/**
+ * Blocs d'une séance prévue : ses étapes, sinon un seul bloc sur sa durée (ou sa distance à l'allure facile) à l'intensité de
+ * sa nature. Null pour le renfo et une séance sans durée ni distance.
+ */
+export function plannedBlocks(
+  p: Pick<PlannedSession, 'steps' | 'durationSec' | 'distanceKm' | 'kind'> | null | undefined,
+  easyPace: number,
+  hrMax: number,
+): StepBlock[] | null {
+  if (!p || p.kind === 'strength') return null;
+  const steps = stepBlocks(p.steps, easyPace, hrMax);
+  if (steps) return steps;
+  const level = p.kind === 'race' ? 4 : p.kind === 'quality' ? 3 : 2;
+  const sec = p.durationSec ?? (p.distanceKm ? p.distanceKm * (level >= 3 ? easyPace * 0.85 : easyPace) : 0);
+  if (!sec) return null;
+  return [{ sec, level, rest: false, label: p.durationSec ? `${Math.round(p.durationSec / 60)} min` : `${p.distanceKm} km` }];
 }
 
 // ---------------------------------------------------------------------------
@@ -190,27 +210,34 @@ export { sessionKey };
 
 /**
  * Déroulé d'une sortie faite, au même format que le prévu : blocs de travail (fit.blocks) à leur intensité réelle,
- * entre eux le reste de la sortie à l'allure moyenne de ce reste. `off` : indices (dans les blocs mis bout à bout de
- * toutes les sorties) des blocs hors cible.
+ * entre eux le reste de la sortie à l'allure moyenne de ce reste. Une sortie sans fit.blocks (pas de FIT, ou analyse
+ * d'avant les blocs) donne un seul bloc `estimated` à son allure moyenne. `off` : indices (dans les blocs mis bout à bout
+ * de toutes les sorties) des blocs hors cible. Null sans sortie.
  */
 export function doneSteps(
   runs: { distanceKm: number; durationSec: number; fit?: { blocks?: (number | null)[][] } | null }[],
   easyPace: number,
   off: Set<number> = new Set(),
 ): StepBlock[] | null {
-  if (!runs.length || !runs.every((r) => Array.isArray(r.fit?.blocks))) return null;
+  if (!runs.length) return null;
   const out: StepBlock[] = [];
   let index = 0;
   for (const r of runs) {
-    const blocks = doneBlocks(r.fit!.blocks)!.sort((a, b) => a.startM - b.startM);
     const D = r.distanceKm * 1000;
+    if (!Array.isArray(r.fit?.blocks)) {
+      if (r.durationSec > 0 && D > 0) {
+        out.push({ sec: r.durationSec, level: zoneOfPace(r.durationSec / r.distanceKm, easyPace), rest: false, label: `${Math.round(D)} m`, estimated: true });
+      }
+      continue;
+    }
+    const blocks = doneBlocks(r.fit!.blocks)!.sort((a, b) => a.startM - b.startM);
     const workM = blocks.reduce((t, b) => t + b.m, 0);
     const workSec = blocks.reduce((t, b) => t + b.sec, 0);
     const restSpeed = D - workM > 0 && r.durationSec - workSec > 0 ? (D - workM) / (r.durationSec - workSec) : D / Math.max(1, r.durationSec);
     let at = 0;
     const gap = (to: number) => {
       const m = to - at;
-      if (m > 20) out.push({ sec: m / restSpeed, level: 1, rest: out.length > 0 && to < D - 20, label: `${Math.round(m)} m` });
+      if (m > 20) out.push({ sec: m / restSpeed, level: zoneOfPace(1000 / restSpeed, easyPace) >= 2 ? 2 : 1, rest: out.length > 0 && to < D - 20, label: `${Math.round(m)} m` });
     };
     for (const b of blocks) {
       gap(b.startM);
@@ -220,9 +247,8 @@ export function doneSteps(
     }
     gap(D);
   }
-  return out;
+  return out.length ? out : null;
 }
-
 
 // ---------------------------------------------------------------------------
 // Feu d'une séance à venir

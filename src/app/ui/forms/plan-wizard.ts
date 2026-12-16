@@ -5,6 +5,7 @@ import {
   CycleRequest, HILL_LABELS, HillLength, HillSlope, MOUNTAIN_LABELS, MountainAccess, PlanMode, PlanRequest, PlanTerrain, ROLLING_LABELS,
   RollingAccess, SLOPE_LABELS, STRENGTH_LABELS, StrengthFocus,
 } from '../../core/ai/exports';
+import { SyncService } from '../../core/sync.service';
 import { DataService } from '../../core/data.service';
 import { EntriesService } from '../../core/entries.service';
 import { GoalEvaluation } from '../../core/goals';
@@ -117,11 +118,11 @@ const read = (k: string) => {
                       <button type="button" class="chip" [class.active]="weeks() === w" [attr.aria-pressed]="weeks() === w" (click)="weeks.set(w)">{{ w }}</button>
                     }
                   </div>
-                  <span class="hint">semaines · conseillé : {{ focusInfo[focus()].weeks }} · 16 au plus (limite d'un plan COROS)</span>
+                  <span class="hint">semaines · conseillé : {{ focusInfo[focus()].weeks }} · 16 au plus{{ corosReady() ? ' (limite d’un plan COROS)' : '' }}</span>
                 </div>
                 <label class="field">Début
                   <input type="date" [value]="start()" (change)="start.set($any($event.target).value || start())" />
-                  <span class="hint">Jusqu'au {{ lastDay() }}. Pour l'envoyer dans COROS, le cycle doit commencer dans les 14 jours.</span>
+                  <span class="hint">Jusqu'au {{ lastDay() }}.{{ corosReady() ? ' Pour l’envoyer dans COROS, le cycle doit commencer dans les 14 jours.' : '' }}</span>
                 </label>
                 <div class="field">Test chronométré la dernière semaine
                   <div class="chips" role="group" aria-label="Test de fin de cycle">
@@ -298,7 +299,7 @@ const read = (k: string) => {
                   @if (rows.length < 4) {
                     <button type="button" class="btn small add" (click)="addStrength()"><app-icon name="plus" />Ajouter un jour</button>
                   }
-                  <p class="muted small">Le renfo reste dans RunStat : COROS ne le reçoit pas.</p>
+                  @if (corosReady()) { <p class="muted small">Le renfo reste dans RunStat : COROS ne le reçoit pas.</p> }
                 }
               }
               @case ('recap') {
@@ -416,6 +417,9 @@ export class PlanWizardComponent {
   protected readonly entries = inject(EntriesService);
   private readonly sci = inject(ScienceService);
   private readonly data = inject(DataService);
+  private readonly sync = inject(SyncService);
+  /** COROS connecté : ses limites (16 semaines, envoi) valent d'être dites */
+  protected readonly corosReady = computed(() => !!this.sync.status()?.corosConnected);
   private readonly today = inject(PeriodService).today;
   private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   private readonly injector = inject(Injector);
