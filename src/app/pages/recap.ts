@@ -394,7 +394,8 @@ export class RecapPage {
     for (const a of acts) months[Number(a.date.slice(5, 7)) - 1] += a.distanceKm;
     const prevKm = all.filter((a) => a.date.startsWith(String(y - 1))).reduce((t, a) => t + a.distanceKm, 0);
     const records = yearRecords(all, y);
-    const badges = yearBadges(all, y);
+    // Contexte des badges : objectifs (courses déclarées), tracés (Tourniquet, chargés par le constructeur)
+    const badges = yearBadges(all, y, { goals: this.store.data()?.goals ?? [], routes: this.store.routes() });
     const partial = y === today.getFullYear();
     const yearStart = new Date(y, 0, 1);
     const elapsed = partial
@@ -446,6 +447,8 @@ export class RecapPage {
   private touch: { x: number; y: number } | null = null;
 
   constructor() {
+    // Traces GPS : badge Tourniquet (tours de piste) parmi les badges de l'année
+    this.store.loadRoutes();
     const media = matchMedia('(max-width: 600px)');
     const onMedia = (e: MediaQueryListEvent) => this.phone.set(e.matches);
     media.addEventListener('change', onMedia);

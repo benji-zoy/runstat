@@ -40,6 +40,15 @@ import { parseDay } from '../core/stats';
 
     <section class="section">
       <h2>Badges <small>{{ earnedCount() }} / {{ badges().length }} obtenus</small></h2>
+      <div class="filters">
+        <div class="seg" role="group" aria-label="État des badges">
+          @for (st of statuses; track st.id) {
+            <button type="button" [class.active]="status() === st.id" [attr.aria-pressed]="status() === st.id" (click)="status.set(st.id)">
+              {{ st.label }} <span class="count">{{ statusCount(st.id) }}</span>
+            </button>
+          }
+        </div>
+      </div>
       <div class="chips">
         @for (f of families(); track f) {
           <button type="button" class="chip" [class.active]="family() === f" (click)="family.set(f)">{{ f }}</button>
@@ -65,6 +74,11 @@ import { parseDay } from '../core/stats';
               }
             </div>
           </div>
+        } @empty {
+          <p class="muted empty">
+            @if (status() === 'earned') { Aucun badge obtenu dans cette famille pour l'instant. }
+            @else { Tous les badges de cette famille sont obtenus. Bravo ! }
+          </p>
         }
       </div>
     </section>
@@ -106,6 +120,9 @@ import { parseDay } from '../core/stats';
     .step.done { color: var(--text-primary); }
     .step.done i { background: var(--c); }
     .step small { color: var(--text-muted); }
+    .filters { margin-bottom: 0.6rem; }
+    .count { margin-left: 0.25rem; font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted); }
+    .empty { grid-column: 1 / -1; }
     .badge-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
     .lvl-name { font-size: clamp(2.6rem, 10vw, 4rem); }
     @media (max-width: 600px) { .timeline li { grid-template-columns: 5.8rem 1.8rem 1fr; } }
@@ -146,17 +163,34 @@ export class BadgesPage {
 
   protected readonly badges = computed(() => {
     const acts = this.store.activities();
-    return BADGES.map((b) => ({ ...b, result: b.eval(acts) }));
+    const ctx = { goals: this.store.data()?.goals ?? [], routes: this.store.routes() };
+    return BADGES.map((b) => ({ ...b, result: b.eval(acts, ctx) }));
   });
+
+  constructor() {
+    // Traces GPS pour repérer les tours de piste (badge Tourniquet)
+    this.store.loadRoutes();
+  }
   protected readonly earnedCount = computed(() => this.badges().filter((b) => b.result.earned).length);
+
+  protected readonly statuses = [
+    { id: 'all', label: 'Tous' },
+    { id: 'earned', label: 'Obtenus' },
+    { id: 'locked', label: 'À gagner' },
+  ] as const;
+  protected readonly status = signal<'all' | 'earned' | 'locked'>('all');
+  private readonly inFamily = computed(() => this.badges().filter((b) => this.family() === 'Tous' || b.family === this.family()));
+  protected statusCount(id: 'all' | 'earned' | 'locked'): number {
+    return this.inFamily().filter((b) => id === 'all' || (id === 'earned') === !!b.result.earned).length;
+  }
 
   protected readonly families = computed(() => ['Tous', ...new Set(BADGES.map((b) => b.family))]);
   protected readonly family = signal('Tous');
 
   /** Obtenus d'abord (du plus récent au plus ancien), puis les plus proches d'être obtenus */
   protected readonly shown = computed(() =>
-    this.badges()
-      .filter((b) => this.family() === 'Tous' || b.family === this.family())
+    this.inFamily()
+      .filter((b) => this.status() === 'all' || (this.status() === 'earned') === !!b.result.earned)
       .sort((a, b) => {
         if (a.result.earned && b.result.earned) return b.result.earned.localeCompare(a.result.earned);
         if (a.result.earned) return -1;

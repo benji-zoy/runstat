@@ -1,7 +1,7 @@
 import { Activity } from './models';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
 import { EFFORT_DISTANCES, WEEKDAYS, startHour, topEfforts, weekday } from './insights';
-import { BADGES, Badge } from './badges';
+import { BADGES, Badge, BadgeContext } from './badges';
 
 export interface Rhythm {
   /** Jour de la semaine où tu cours le plus (par nombre de sorties) */
@@ -167,21 +167,21 @@ export interface YearBadge {
  * compte les semaines de l'année, un cumul compte depuis le 1er janvier), avec le nombre de fois et la mention
  * « nouveau » s'il n'avait jamais été obtenu. Les nouveaux d'abord, puis les plus souvent remportés.
  */
-export function yearBadges(all: Activity[], year: number): YearBadge[] {
+export function yearBadges(all: Activity[], year: number, ctx?: BadgeContext): YearBadge[] {
   const start = `${year}-01-01`, end = `${year}-12-31`;
   const acts = all.filter((a) => a.date >= start && a.date <= end);
   const before = all.filter((a) => a.date < start);
   const out: YearBadge[] = [];
   for (const badge of BADGES) {
-    const r = badge.eval(acts);
+    const r = badge.eval(acts, ctx);
     if (!r.earned) continue;
-    out.push({ badge, times: Math.max(1, r.times ?? 1), isNew: !badge.eval(before).earned });
+    out.push({ badge, times: Math.max(1, r.times ?? 1), isNew: !badge.eval(before, ctx).earned });
   }
   return out.sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.times - a.times);
 }
 
 /** Familles de badges, des plus marquantes aux plus anecdotiques */
-const FAMILY_RANK = ['Distance', 'Dénivelé', 'Vitesse', 'Cumul', 'Volume', 'Régularité', 'Exploration', 'Moments'];
+const FAMILY_RANK = ['Courses', 'Distance', 'Dénivelé', 'Vitesse', 'Progrès', 'Cumul', 'Volume', 'Régularité', 'Exploration', 'Météo', 'Moments', 'Clins d\'œil'];
 
 /**
  * Sélection des badges les plus marquants de l'année, pour les nommer sur une carte : dans chaque famille, une
