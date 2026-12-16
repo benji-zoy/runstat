@@ -1,0 +1,377 @@
+// Contenu des cartes du récap (typographie, tuiles, graphiques, illustrations) ; cadre et commandes : recap.scss.
+// Tailles en unités de conteneur (cqw, cqh) : la carte garde ses proportions à l'écran comme dans l'image partagée.
+
+// ---------------------------------------------------------------------------
+// Typographie
+// ---------------------------------------------------------------------------
+
+.eyebrow {
+  font: 600 0.75rem var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgb(255 255 255 / 0.7);
+}
+
+.headline {
+  display: block;
+  font-size: min(13cqw, 7.3cqh);
+  line-height: 0.9;
+  text-transform: uppercase;
+
+  em {
+    font-style: normal;
+    color: var(--tone);
+  }
+
+  .nw {
+    white-space: nowrap;
+  }
+}
+
+.mega {
+  font-size: min(27cqw, 15.1cqh);
+  line-height: 0.85;
+  color: var(--tone);
+  white-space: nowrap;
+
+  small {
+    font-size: 0.3em;
+    margin-left: 0.12em;
+    color: var(--paper);
+  }
+}
+
+.emoji {
+  font-size: 0.55em;
+}
+
+.lead {
+  font-size: 1.05rem;
+  line-height: 1.35;
+
+  b {
+    color: var(--tone);
+  }
+}
+
+.dim {
+  color: rgb(255 255 255 / 0.6);
+  font-size: 0.9em;
+}
+
+.note {
+  font: 500 0.72rem var(--font-mono);
+  color: rgb(255 255 255 / 0.55);
+}
+
+.pill {
+  align-self: flex-start;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font: 600 0.78rem var(--font-mono);
+  background: rgb(255 255 255 / 0.08);
+  color: rgb(255 255 255 / 0.75);
+
+  &.up {
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    color: var(--tone);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Couverture
+// ---------------------------------------------------------------------------
+
+.year {
+  display: grid;
+  font-size: min(37cqw, 20.7cqh);
+  line-height: 0.8;
+  letter-spacing: -0.02em;
+
+  span {
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--tone);
+  }
+
+  span:nth-child(2) {
+    color: var(--tone);
+    -webkit-text-stroke: 0;
+  }
+}
+
+.cover-lead {
+  font-size: min(8cqw, 4.5cqh);
+  text-transform: uppercase;
+
+  i {
+    font-style: normal;
+    color: var(--tone);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tuiles de chiffres
+// ---------------------------------------------------------------------------
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+
+  &.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    b {
+      font-size: min(6.4cqw, 3.6cqh);
+    }
+  }
+
+  &.summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    b {
+      font-size: min(10.5cqw, 5.9cqh);
+      color: var(--tone);
+    }
+  }
+}
+
+.tile {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: 0.65rem 0.7rem;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.05);
+
+  b {
+    font-size: min(7.6cqw, 4.3cqh);
+    white-space: nowrap;
+  }
+
+  span {
+    font-size: 0.7rem;
+    line-height: 1.25;
+    color: rgb(255 255 255 / 0.68);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// L'année en points : un mois par ligne, un point par jour
+// ---------------------------------------------------------------------------
+
+.dots {
+  display: grid;
+  grid-template-columns: 1.1em repeat(31, minmax(0, 1fr));
+  gap: 2.5px;
+  align-items: center;
+
+  &.small {
+    gap: 2px;
+  }
+
+  .dlab {
+    font: 600 0.55rem var(--font-mono);
+    color: rgb(255 255 255 / 0.45);
+  }
+}
+
+.dot {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.09);
+
+  &[data-l='1'] { background: color-mix(in srgb, var(--tone) 38%, transparent); }
+  &[data-l='2'] { background: color-mix(in srgb, var(--tone) 62%, transparent); }
+  &[data-l='3'] { background: color-mix(in srgb, var(--tone) 84%, transparent); }
+  &[data-l='4'] { background: var(--tone); }
+
+  &.future {
+    background: none;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Mois par mois (barres horizontales) et jours de la semaine (barres verticales)
+// ---------------------------------------------------------------------------
+
+.hbars {
+  display: grid;
+  gap: 0.32rem;
+}
+
+.hrow {
+  display: grid;
+  grid-template-columns: 3em 1fr 2.6em;
+  gap: 0.5rem;
+  align-items: center;
+  font: 500 0.72rem var(--font-mono);
+  color: rgb(255 255 255 / 0.7);
+
+  &.best {
+    color: var(--tone);
+    font-weight: 700;
+
+    .hbar {
+      background: var(--tone);
+    }
+  }
+}
+
+.htrack {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  overflow: hidden;
+}
+
+.hbar {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.32);
+}
+
+.hval {
+  text-align: right;
+}
+
+.vbars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.45rem;
+  height: min(52cqw, 29.1cqh);
+  margin-top: 0.6rem;
+}
+
+.vcol {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.3rem;
+  font: 600 0.7rem var(--font-mono);
+  color: rgb(255 255 255 / 0.6);
+
+  &.best {
+    color: var(--tone);
+
+    .vbar {
+      background: var(--tone);
+    }
+  }
+}
+
+.vbar {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 8px 8px 3px 3px;
+  background: rgb(255 255 255 / 0.22);
+}
+
+// ---------------------------------------------------------------------------
+// Illustrations
+// ---------------------------------------------------------------------------
+
+.ridge {
+  flex: none;
+  width: calc(100% + 2.3rem);
+  height: 18cqw;
+  margin: 0 -1.15rem 0.5rem;
+
+  .far {
+    fill: color-mix(in srgb, var(--tone) 35%, transparent);
+  }
+
+  .near {
+    fill: var(--tone);
+  }
+}
+
+.persona {
+  width: min(48cqw, 26.9cqh);
+  height: min(48cqw, 26.9cqh);
+
+  .p1 { fill: var(--tone); }
+  .p2 { fill: rgb(255 255 255 / 0.88); }
+  .p3 { fill: color-mix(in srgb, var(--tone) 55%, transparent); }
+  .p4 { fill: var(--paper); stroke: var(--card); stroke-width: 6; }
+}
+
+.persona-title {
+  font-size: min(11cqw, 6.2cqh);
+}
+
+.traits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4rem;
+
+  li {
+    padding: 0.5rem 0.7rem;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.06);
+    font-size: 0.88rem;
+    line-height: 1.3;
+  }
+}
+
+.badges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+
+  .b {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.06);
+    font-size: 0.76rem;
+    line-height: 1.2;
+  }
+
+  .b-ico {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.8rem;
+    height: 1.8rem;
+    border-radius: 50%;
+    background: var(--tone);
+    color: var(--ink);
+    --icon: 1rem;
+  }
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+
+  > span:last-child {
+    display: grid;
+  }
+
+  b {
+    font-size: 1.1rem;
+  }
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--tone);
+  color: var(--ink);
+  font-size: 1.6rem;
+}
+
