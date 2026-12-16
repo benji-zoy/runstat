@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { PlanSession, mergePlan, mergePlanDays, parsePlanMarkdown } from '../../../engine/plan/plan';
 import { EntriesService } from '../../core/entries.service';
-import { GoalEvaluation } from '../../core/goals';
+import { GoalEvaluation, confidenceText } from '../../core/goals';
 import { PeriodService } from '../../core/period.service';
 import { PLAN_KIND_LABELS, PlanTarget } from '../../core/plan';
 import { ScienceService } from '../../core/science.service';
@@ -65,7 +65,7 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
                     }
                   </ul>
                   @if (effect(); as fx) {
-                    <p class="effect">Indice {{ fx.before }} → <b>{{ fx.after }}</b> avec ces changements</p>
+                    <p class="effect">Confiance {{ fx.before }} → <b>{{ fx.after }}</b> avec ces changements</p>
                   }
                 } @else {
                   <p class="warn" role="alert">Aucun jour à modifier à partir d'aujourd'hui : il faut des lignes « date | type | nom | … » ou « date | repos ».</p>
@@ -93,7 +93,7 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
                   }
                 </ul>
                 @if (effect(); as fx) {
-                  <p class="effect">Indice {{ fx.before }} → <b>{{ fx.after }}</b> avec ce plan</p>
+                  <p class="effect">Confiance {{ fx.before }} → <b>{{ fx.after }}</b> avec ce plan</p>
                 }
               } @else {
                 <p class="warn" role="alert">Aucune séance lue : il faut des lignes « date | type | nom | durée | distance | étapes | phase ».</p>
@@ -183,13 +183,13 @@ export class PlanImportComponent {
     return new Set([...p.sessions.map((s) => s.date), ...p.restDays].filter((d) => d < this.today)).size;
   });
   protected readonly effect = computed(() => {
-    // Effet sur l'indice : seulement pour une course (un cycle n'a pas d'indice)
+    // Effet sur la confiance : seulement pour une course (un cycle n'en a pas)
     const e = this.target()?.ev;
     const m = this.merged();
     if (!e || !m) return null;
     const next = this.sci.evaluate(e.goal, m);
     if (!next) return null;
-    const fmt = (x: GoalEvaluation) => `${x.index}/100`;
+    const fmt = (x: GoalEvaluation) => confidenceText(x);
     return { before: fmt(e), after: fmt(next) };
   });
 

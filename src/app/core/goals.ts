@@ -8,15 +8,16 @@
  * - Ultra (≥ 60 km-effort ou > 45 km) : les mêmes, plus une simulation tronçon par tronçon (core/course.ts) à ta FC
  *   d'endurance, avec l'usure mesurée sur tes sorties longues et les arrêts aux ravitaillements.
  *
- * Puis ajustements du jour J (fraîcheur, récupération, météo, nuit simulée sur le profil, préparation) ; incertitude
- * log-normale = dispersion des modèles + variabilité d'un jour de course (2 % sur 5 km à 4 % au marathon, 6 % en
- * trail, 8 % en ultra) + extrapolation au-delà de ta plus longue sortie → probabilité de passer sous le chrono visé.
- * Objectif « finir » : indice de préparation pondéré (volume, sortie la plus longue, D+, expérience, nuit, durabilité,
- * régularité, récupération), aujourd'hui et projeté si tu suis la progression conseillée.
+ * Niveau projeté au jour J = niveau d'aujourd'hui × entraînement d'ici l'affûtage (`trainingProjection` : ton plan, sinon
+ * si tu continues comme ces 4 dernières semaines ; rien pendant l'affûtage, mesuré à son début) × ajustements du jour J
+ * (fraîcheur, récupération, météo, nuit simulée sur le profil, préparation spécifique) ; incertitude log-normale = dispersion
+ * des modèles + variabilité d'un jour de course (2 % sur 5 km à 4 % au marathon, 6 % en trail, 8 % en ultra) + extrapolation
+ * au-delà de ta plus longue sortie + projection → confiance = probabilité de passer sous le chrono visé.
+ * Objectif « finir » : confiance = préparation pondérée (volume, sortie la plus longue, D+, expérience, nuit, durabilité,
+ * régularité, récupération) au début de l'affûtage, avec le plan ou telle qu'aujourd'hui.
  *
- * Calendrier de la montre (séances prévues, COROS) : s'il couvre la période, la fraîcheur du jour J est projetée sur
- * la charge des séances prévues (jours sans séance = repos) et la préparation projetée sur ce qu'elles apportent
- * (volume, sortie la plus longue, sorties de nuit) au lieu de supposer que tu suis la progression conseillée.
+ * Calendrier (plan importé ou séances COROS) : s'il couvre la période, la fraîcheur du jour J est projetée sur la charge
+ * des séances prévues (jours sans séance = repos), et le niveau et la préparation sur ce qu'elles apportent.
  */
 import { Activity, Athlete, Goal, Health, PlannedCalendar, PlannedSession } from './models';
 import {
@@ -93,6 +94,11 @@ export interface GoalContext {
   athlete: Athlete;
   /** Date d'évaluation : aujourd'hui, ou la veille pour un objectif passé */
   ref: Date;
+  /**
+   * Date à laquelle se mesure l'entraînement (volume, allure, sortie longue…) : `ref`, mais au plus le début de l'affûtage.
+   * Pendant l'affûtage, la baisse voulue du volume et de l'intensité ne doit pas faire baisser le niveau ni la préparation.
+   */
+  trainingRef?: Date;
   refs: Reference[];
   exponent: ExponentEstimate | null;
   cs: CriticalSpeed | null;
@@ -172,11 +178,13 @@ export function goalContext(
   const past = race <= today;
   const ref = past ? addDays(race, -1) : today;
   const acts = all.filter((a) => parseDay(a.date) <= ref);
+  const taperStart = addDays(race, -taperDays(goal));
   return {
     acts,
     types,
     athlete,
     ref,
+    trainingRef: ref < taperStart ? ref : taperStart,
     refs: references(acts, types, ref),
     exponent: personalExponentFromRaces(acts, types, athlete, ref),
     cs: criticalSpeed([...bestEfforts(acts, ref, 112).entries()].map(([dist, e]) => ({ dist, time: e.time }))),
@@ -338,7 +346,7 @@ export function progressionSince(ref: RaceReference, ctx: GoalContext): Progress
   const fitness: number[] = [];
 
   const before = tanda(ctx.acts, addDays(raceDay, -1));
-  const now = tanda(ctx.acts, ctx.ref);
+  const now = tanda(ctx.acts, ctx.trainingRef ?? ctx.ref);
   if (before && now) {
     const fVol = tandaPace(now.kmPerWeek, before.paceSec) / tandaPace(before.kmPerWeek, before.paceSec);
     const fPace = tandaPace(now.kmPerWeek, now.paceSec) / tandaPace(now.kmPerWeek, before.paceSec);
@@ -358,8 +366,9 @@ export function progressionSince(ref: RaceReference, ctx: GoalContext): Progress
     ctx.acts.filter((x) => parseDay(x.date) > addDays(end, -56) && parseDay(x.date) <= end && test(x)).length;
   const quality = (x: Activity) => ['interval', 'tempo'].includes(ctx.types.get(x.id) ?? '');
   const long = (x: Activity) => x.durationSec >= 90 * 60 && !isTrail(x);
-  rows.push({ label: 'Séances de qualité', before: `${count(addDays(raceDay, -1), quality)}`, now: `${count(ctx.ref, quality)}`, factor: null, note: 'fractionné et tempo, 8 semaines' });
-  rows.push({ label: 'Sorties longues (≥ 1 h 30)', before: `${count(addDays(raceDay, -1), long)}`, now: `${count(ctx.ref, long)}`, factor: null, note: 'route, 8 semaines' });
+  const trainingRef = ctx.trainingRef ?? ctx.ref;
+  rows.push({ label: 'Séances de qualité', before: `${count(addDays(raceDay, -1), quality)}`, now: `${count(trainingRef, quality)}`, factor: null, note: 'fractionné et tempo, 8 semaines' });
+  rows.push({ label: 'Sorties longues (≥ 1 h 30)', before: `${count(addDays(raceDay, -1), long)}`, now: `${count(trainingRef, long)}`, factor: null, note: 'route, 8 semaines' });
 
   const form = fitness.length ? Math.exp(fitness.reduce((t, f) => t + Math.log(f), 0) / fitness.length) : 1;
   const raw = volume * form;
@@ -413,7 +422,7 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
     out.push({ label: 'Vitesse critique', seconds: csTime(ctx.cs, d), weight: 0.5, note: 'meilleurs efforts de 2 à 25 min (16 sem.), souvent sous-maximaux' });
   }
   if (d === 42195) {
-    const t = tanda(ctx.acts, ctx.ref);
+    const t = tanda(ctx.acts, ctx.trainingRef ?? ctx.ref);
     if (t) out.push({ label: 'Tanda', seconds: t.seconds, weight: 1, note: 'volume et allure des 8 dernières semaines' });
     if (t && recent) out.push({ label: 'Vickers', seconds: vickers(recent.time, recent.dist, t.kmPerWeek), weight: 1, note: 'perf. de référence + volume' });
   }
@@ -722,6 +731,10 @@ export interface ReadinessItem {
   advice: string | null;
   /** Ce que mesure le critère et d'où vient sa cible (affiché dans « Comment se calcule l'indice ») */
   explain?: string;
+  /** Score atteignable d'ici le début de l'affûtage en suivant le conseil (leviers) ; rempli par `evaluateGoal` */
+  reachable?: number;
+  /** Volume seulement : km/sem sur 6 semaines, cible, et ce qui est atteignable à +10 %/sem d'ici l'affûtage */
+  volume?: { now: number; aim: number; reach: number };
 }
 
 const fr = (x: number, digits = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: digits });
@@ -806,7 +819,8 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   // Cibles proportionnées à l'exigence de l'objectif (chrono visé face au niveau)
   const { factor } = goalDemand(goal, baseSec);
   const race = parseDay(goal.date);
-  const age = (a: Activity) => daysBetween(parseDay(a.date), ctx.ref);
+  // Mesuré au début de l'affûtage au plus tard : la baisse voulue du volume ne fait pas baisser la préparation
+  const age = (a: Activity) => daysBetween(parseDay(a.date), ctx.trainingRef ?? ctx.ref);
   const window = (days: number) => ctx.acts.filter((a) => age(a) >= 0 && age(a) < days);
   const clamp = (x: number) => Math.max(0, Math.min(1, x));
   const deadline = addDays(race, -taperDays(goal));
@@ -843,6 +857,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
     score: clamp(weekly / volTarget),
     projected: plannedWeekly !== null ? clamp(plannedWeekly / volTarget) : clamp(Math.max(weekly, Math.min(volTarget, reachable)) / volTarget),
     ...(plannedWeekly !== null ? { planned: `≈ ${fr(plannedWeekly)} km/sem sur les 6 semaines avant le ${shortDate(deadline)}` } : {}),
+    volume: { now: weekly, aim: volTarget, reach: Math.max(weekly, Math.min(volTarget, reachable)) },
     weight: goal.kind === 'trail' ? 20 : 25,
     advice: weekly >= volTarget || !weeksLeft ? null
       : plannedWeekly !== null
@@ -1167,31 +1182,139 @@ const clockMin = (min: number) => {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 };
 
+// ---------------------------------------------------------------------------
+// Entraînement d'ici l'affûtage : niveau projeté au jour J
+// ---------------------------------------------------------------------------
+
+/** `plan` : séances prévues (plan importé ou calendrier COROS) ; `trend` : si tu continues comme ces 4 dernières semaines ; `taper` : affûtage */
+export type ProjectionScenario = 'plan' | 'trend' | 'taper';
+
+export interface TrainingProjection {
+  scenario: ProjectionScenario;
+  /** Multiplicateur de temps (< 1 : plus rapide), borné à ±5 % */
+  factor: number;
+  /** Début de l'affûtage (AAAA-MM-JJ) : l'entraînement se mesure jusque-là */
+  taperStart: string;
+  /** Volume et allure moyenne des 8 semaines d'entraînement : aujourd'hui (au plus tard au début de l'affûtage), et au début de l'affûtage */
+  now: { kmPerWeek: number; paceSec: number } | null;
+  future: { kmPerWeek: number; paceSec: number } | null;
+  /** Km/sem des semaines restant avant l'affûtage (séances prévues, ou rythme des 4 dernières semaines) */
+  aheadKmPerWeek: number | null;
+  /** Assiduité appliquée aux séances prévues (1 sans plan suivi) */
+  follow: number;
+  note: string;
+}
+
+/** Effet de l'entraînement à venir sur le temps : ±5 % au plus */
+const MAX_PROJECTION = 0.05;
+
+/** Poids de l'effet du volume selon la distance (Tanda vaut au marathon) : ½ sur 5 km, entier dès le marathon et en trail */
+const volumeWeight = (goal: Goal) =>
+  goal.kind === 'trail' ? 1 : 0.5 + 0.5 * Math.max(0, Math.min(1, Math.log(goal.distanceKm / 5) / Math.log(42.195 / 5)));
+
+/**
+ * Effet de l'entraînement d'ici le début de l'affûtage sur le temps (modèle de Tanda : volume et allure moyenne des
+ * 8 semaines) : les 8 semaines qui précéderont l'affûtage (sorties déjà faites dans cette fenêtre + semaines à venir)
+ * face aux 8 dernières. Semaines à venir : les séances prévues × l'assiduité (`plan`), ou le rythme des 4 dernières
+ * semaines (`trend`, « si tu continues comme maintenant ») ; `aheadKmPerWeek` les remplace (leviers). L'allure des
+ * semaines à venir est celle des 4 dernières (le calendrier la donne rarement). Effet atténué sous le marathon
+ * (`volumeWeight`), borné à ±5 %. Pendant l'affûtage : aucun effet, l'entraînement est mesuré à son début.
+ */
+export function trainingProjection(
+  goal: Goal, ctx: GoalContext, opts: { scenario: 'plan' | 'trend'; aheadKmPerWeek?: number; follow?: number },
+): TrainingProjection {
+  const deadline = addDays(parseDay(goal.date), -taperDays(goal));
+  const taperStart = isoDay(deadline);
+  const t = tanda(ctx.acts, ctx.trainingRef ?? ctx.ref);
+  const now = t ? { kmPerWeek: t.kmPerWeek, paceSec: t.paceSec } : null;
+  if (ctx.ref >= deadline) {
+    return {
+      scenario: 'taper', factor: 1, taperStart, now, future: now, aheadKmPerWeek: null, follow: 1,
+      note: `Affûtage depuis le ${shortDate(deadline)} : l'entraînement est fait. Ton niveau se mesure à cette date, la baisse voulue du volume et de l'intensité ne compte pas contre toi.`,
+    };
+  }
+  if (!now) {
+    return {
+      scenario: opts.scenario, factor: 1, taperStart, now, future: null, aheadKmPerWeek: null, follow: 1,
+      note: 'Pas assez de sorties ces 8 dernières semaines (8 au moins) pour projeter l\'effet de l\'entraînement d\'ici la course.',
+    };
+  }
+  const from = addDays(deadline, -56);
+  const start = from > ctx.ref ? from : ctx.ref;
+  const aheadDays = daysBetween(start, deadline);
+  const km = (xs: Activity[]) => xs.reduce((s, a) => s + a.distanceKm, 0);
+  const flatOf = (xs: Activity[]) => xs.filter((a) => a.kind !== 'trail');
+  const done = ctx.acts.filter((a) => parseDay(a.date) > from && parseDay(a.date) <= ctx.ref);
+  const doneFlat = flatOf(done);
+  const recent = ctx.acts.filter((a) => { const d = daysBetween(parseDay(a.date), ctx.ref); return d >= 0 && d < 28; });
+  const recentFlat = flatOf(recent);
+  const recentPace = km(recentFlat) >= 10 ? recentFlat.reduce((s, a) => s + a.durationSec, 0) / km(recentFlat) : now.paceSec;
+  const follow = opts.scenario === 'plan' ? (opts.follow ?? ctx.follow?.factor ?? 1) : 1;
+  const today = isoDay(ctx.ref);
+  const aheadKm = opts.aheadKmPerWeek !== undefined
+    ? (opts.aheadKmPerWeek * aheadDays) / 7
+    : opts.scenario === 'plan'
+      ? follow * (ctx.calendar?.sessions ?? [])
+        .filter((x) => x.date >= today && parseDay(x.date) > from && parseDay(x.date) <= deadline)
+        .reduce((s, x) => s + (x.distanceKm ?? (x.durationSec ? x.durationSec / recentPace : 0)), 0)
+      : (km(recent) / 4) * (aheadDays / 7);
+  const K = (km(done) + aheadKm) / 8;
+  const P = (doneFlat.reduce((s, a) => s + a.durationSec, 0) + aheadKm * recentPace) / Math.max(1, km(doneFlat) + aheadKm);
+  const w = volumeWeight(goal);
+  const raw = Math.pow(tandaPace(K, P) / tandaPace(now.kmPerWeek, now.paceSec), w);
+  const factor = Math.max(1 - MAX_PROJECTION, Math.min(1 + MAX_PROJECTION, raw));
+  const aheadKmPerWeek = aheadDays >= 7 ? aheadKm / (aheadDays / 7) : null;
+  const effect = Math.abs(factor - 1) < 0.0005 ? 'sans effet sur le temps' : `${pct(factor - 1)} sur le temps`;
+  const head = opts.aheadKmPerWeek !== undefined ? `≈ ${fr(opts.aheadKmPerWeek)} km/sem`
+    : opts.scenario === 'plan'
+      ? `Avec ton plan : ≈ ${fr(aheadKmPerWeek ?? aheadKm)} km/sem prévus${follow < 1 ? ` (× ${fr(follow, 2)}, ton assiduité aux séances clés)` : ''}`
+      : `Si tu continues comme ces 4 dernières semaines (≈ ${fr(km(recent) / 4)} km/sem)`;
+  return {
+    scenario: opts.scenario, factor, taperStart, now, future: { kmPerWeek: K, paceSec: P }, aheadKmPerWeek, follow,
+    note: `${head} d'ici le ${shortDate(deadline)} : ${fr(K)} km/sem sur les 8 semaines avant l'affûtage, pour ${fr(now.kmPerWeek)} aujourd'hui, `
+      + `allure moyenne ${paceStr(P)} /km : ${effect} (modèle de Tanda${w < 0.99 ? `, effet réduit de ${Math.round((1 - w) * 100)} % sur ${fr(goal.distanceKm, 1)} km` : ''}, ±${Math.round(MAX_PROJECTION * 100)} % au plus).`,
+  };
+}
+
+/** Ce qui ferait le plus monter la confiance : effet simulé, en points */
+export interface Lever {
+  label: string;
+  detail: string;
+  /** Points de confiance gagnés */
+  gain: number;
+}
+
 export interface GoalEvaluation {
   goal: Goal;
   daysLeft: number;
   ke: number;
   models: Model[];
-  /** Consensus brut des modèles */
+  /** Consensus brut des modèles : ton niveau aujourd'hui */
   base: number;
+  /** Effet de l'entraînement d'ici l'affûtage (plan, ou si tu continues comme maintenant) */
+  projection: TrainingProjection;
   adjustments: Adjustment[];
-  /** Ton niveau le jour J : chrono médian (une chance sur deux de faire mieux), ajustements compris */
+  /** Ton niveau le jour J : chrono médian (une chance sur deux de faire mieux), entraînement à venir et ajustements compris */
   predicted: number;
   sigma: number;
   /** Intervalle à 80 % */
   low: number;
   high: number;
-  /** Probabilité (0-1) de passer sous le chrono visé */
+  /** Chrono avec 8 chances sur 10 de faire mieux, et avec 1 chance sur 4 */
+  safe: number;
+  bold: number;
+  /** Probabilité (0-1) de passer sous le chrono visé, avec le niveau projeté au jour J */
   probability: number | null;
   /** Probabilité de passer sous le chrono ambitieux de la fourchette */
   stretchProbability: number | null;
-  /** Écart-type relatif retenu, et ses parts : modèles, jour de course, extrapolation */
-  uncertainty: { models: number; day: number; extrapolation: number };
+  /** Écart-type relatif retenu, et ses parts : modèles, jour de course, extrapolation, projection jusqu'à l'affûtage */
+  uncertainty: { models: number; day: number; extrapolation: number; projection: number };
   category: RaceCategory;
   method: string;
   /** Distance équivalent plat (km) avec ta courbe de pente */
   effortKm: number;
   course: CourseModel;
+  /** Critères de préparation : `score` aujourd'hui, `projected` au début de l'affûtage avec le plan (sans plan : comme aujourd'hui), `reachable` en suivant le conseil */
   readiness: ReadinessItem[];
   readinessScore: number;
   readinessProjected: number;
@@ -1199,14 +1322,21 @@ export interface GoalEvaluation {
   demand: ReturnType<typeof goalDemand>;
   /** Séances prévues d'ici la course (calendrier de la montre), null sans calendrier */
   calendar: GoalCalendar | null;
-  /** Préparation projetée sur le calendrier (il couvre la fin de la préparation) */
+  /** Le plan (calendrier qui couvre la préparation) sert à la projection */
   plannedPrep: boolean;
-  /** Indice de préparation affiché (0-100) : actuel, ou projeté sur le calendrier quand il couvre la préparation */
+  /**
+   * Confiance (0-100) : chances de faire le chrono visé le jour J avec le niveau projeté (plan, sinon ce que tu fais) ;
+   * objectif « finir » : préparation projetée
+   */
   index: number;
-  /** Lecture de l'indice de préparation */
+  /** Lecture de la confiance */
   verdict: { label: string; tone: Tone };
-  /** Chrono visé face à ton niveau (null pour « finir ») */
+  /** Chrono visé face au niveau projeté (null pour « finir ») */
   targetVerdict: { label: string; tone: Tone } | null;
+  /** Avec un plan : la même évaluation « si tu continues comme maintenant » (ce que vaut le plan) */
+  withoutPlan: { predicted: number; probability: number | null; index: number } | null;
+  /** Ce qui ferait le plus monter la confiance d'ici l'affûtage */
+  levers: Lever[];
   advice: string[];
   /** Courses déjà faites sur la distance (trail : les plus proches en distance équivalent plat et en terrain) */
   raceRefs: RaceReference[];
@@ -1216,6 +1346,18 @@ export interface GoalEvaluation {
   plan: RacePlan;
   result: Activity | null;
 }
+
+/** Confiance écrite : « 41 % » pour un chrono visé, « 72/100 » pour finir */
+export const confidenceText = (e: Pick<GoalEvaluation, 'index' | 'goal'>) => `${e.index}${e.goal.targetSec ? ' %' : '/100'}`;
+
+/** Coût d'une préparation spécifique vide (%) : proportionnel à ce qui manque */
+const PREP_COST = 4;
+
+/** Moyenne pondérée des critères (`key`) ; 1 sans critère */
+const weighted = (items: ReadinessItem[], key: (i: ReadinessItem) => number) => {
+  const w = items.reduce((s, i) => s + i.weight, 0);
+  return w ? items.reduce((s, i) => s + key(i) * i.weight, 0) / w : 1;
+};
 
 /** `all` : toutes les sorties, pour retrouver le résultat d'un objectif passé */
 export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Activity[]): GoalEvaluation | null {
@@ -1228,40 +1370,101 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
   if (ultraRoad) models.push(ultraRoad);
   const c = consensus(models);
   if (!c) return null;
+  const left = Math.max(0, daysLeft);
+  const deadline = addDays(race, -taperDays(goal));
 
-  const items = readiness(goal, ctx, c.seconds, Math.max(0, daysLeft));
-  const wSum = items.reduce((s, i) => s + i.weight, 0);
-  const readinessScore = items.reduce((s, i) => s + i.score * i.weight, 0) / wSum;
-  const readinessProjected = items.reduce((s, i) => s + i.projected * i.weight, 0) / wSum;
+  // Préparation : avec le plan quand il couvre la préparation, sinon telle qu'aujourd'hui (« si tu continues comme
+  // maintenant ») ; ce qu'apporterait le conseil suivi (`reachable`) sert aux leviers
+  const raw = readiness(goal, ctx, c.seconds, left);
+  const planned = raw.some((i) => i.planned) && daysLeft > taperDays(goal);
+  const advised = planned ? readiness(goal, { ...ctx, calendar: null }, c.seconds, left) : raw;
+  const items: ReadinessItem[] = raw.map((i) => {
+    const projected = planned ? i.projected : i.score;
+    const adv = advised.find((a) => a.label === i.label)?.projected ?? i.score;
+    return { ...i, projected, reachable: Math.max(projected, adv) };
+  });
+  const readinessScore = weighted(items, (i) => i.score);
+  const readinessProjected = weighted(items, (i) => i.projected);
+  // Préparation spécifique (sortie longue, allure, durabilité…) : le volume est déjà dans le niveau projeté
+  const prepOf = (list: ReadinessItem[]) => weighted(list.filter((i) => i.label !== 'Volume'), (i) => i.projected);
 
-  const adj = adjustments(goal, ctx, Math.max(0, daysLeft), course, c.seconds);
-  // Préparation spécifique : jusqu'à +3 % si les fondations (volume, sortie longue, allure) sont incomplètes. Projetée
-  // à plus de 3 semaines (en supposant le conseil suivi), ou dès que le calendrier couvre la fin de la préparation
-  // (projection fondée sur les séances prévues)
-  const planned = items.some((i) => i.planned) && daysLeft > taperDays(goal);
-  const projectedPrep = daysLeft > 21 || planned;
-  const prepScore = projectedPrep ? readinessProjected : readinessScore;
-  if (prepScore < 0.8) {
-    adj.push({
-      label: 'Préparation',
-      pct: (3 * (0.8 - prepScore)) / 0.8,
-      note: `indice de préparation ${Math.round(prepScore * 100)}/100${planned ? ' (projeté sur ton calendrier)' : projectedPrep ? ' (projeté)' : ''}`,
-    });
-  }
-  const factor = adj.reduce((f, a) => f * (1 + a.pct / 100), 1);
-  const predicted = c.seconds * factor;
+  const projection = trainingProjection(goal, ctx, { scenario: planned ? 'plan' : 'trend' });
+  const fixedAdj = adjustments(goal, ctx, left, course, c.seconds);
   // Extrapolation : au-delà de ta plus longue sortie de l'année, +4 % d'écart-type par facteur e de durée (ultra)
   const longest = ctx.acts.filter((a) => daysBetween(parseDay(a.date), ctx.ref) <= 365).reduce((m, a) => Math.max(m, a.durationSec), 0);
-  const uncertainty = {
-    models: c.spread,
-    day: daySd(course.category, goal.distanceKm),
-    extrapolation: course.category === 'ultra' && longest > 0 ? 0.04 * Math.max(0, Math.log(predicted / longest)) : 0,
+  // Projection : plus l'affûtage est loin, plus le niveau projeté est incertain (0,6 % × √semaines, 2,5 % au plus)
+  const weeksAhead = Math.max(0, daysBetween(ctx.ref, deadline)) / 7;
+  const projectionSd = Math.min(0.025, 0.006 * Math.sqrt(weeksAhead));
+  const outcome = (trainFactor: number, prep: number, ready: number) => {
+    const adj = [...fixedAdj];
+    // Préparation spécifique incomplète : +4 % × ce qui manque (+1 % à 75 %), sans seuil, pour que chaque critère compte
+    if (prep < 0.995) {
+      adj.push({
+        label: 'Préparation',
+        pct: PREP_COST * (1 - prep),
+        note: `préparation spécifique ${Math.round(prep * 100)}/100 au début de l'affûtage${planned ? ' avec ton plan' : ', si tu continues comme maintenant'} (hors volume, déjà compté dans l'entraînement)`,
+      });
+    }
+    const predicted = c.seconds * trainFactor * adj.reduce((f, a) => f * (1 + a.pct / 100), 1);
+    const uncertainty = {
+      models: c.spread,
+      day: daySd(course.category, goal.distanceKm),
+      extrapolation: course.category === 'ultra' && longest > 0 ? 0.04 * Math.max(0, Math.log(predicted / longest)) : 0,
+      projection: projectionSd,
+    };
+    const sigma = Math.hypot(uncertainty.models, uncertainty.day, uncertainty.extrapolation, uncertainty.projection);
+    const probability = goal.targetSec ? chance(goal.targetSec, predicted, sigma) : null;
+    const index = Math.round(100 * (probability ?? ready));
+    return { adj, predicted, uncertainty, sigma, probability, index };
   };
-  const sigma = Math.hypot(uncertainty.models, uncertainty.day, uncertainty.extrapolation);
-  const probability = goal.targetSec ? chance(goal.targetSec, predicted, sigma) : null;
-  const stretchProbability = goal.stretchSec ? chance(goal.stretchSec, predicted, sigma) : null;
-  const index = Math.round(100 * (planned ? readinessProjected : readinessScore));
-  const verdict = readinessVerdict(index);
+  const main = outcome(projection.factor, prepOf(items), readinessProjected);
+  const { predicted, sigma, probability, index } = main;
+
+  // Ce que vaut le plan : la même évaluation si tu continues comme ces dernières semaines
+  let withoutPlan: GoalEvaluation['withoutPlan'] = null;
+  if (planned) {
+    const trend = trainingProjection(goal, ctx, { scenario: 'trend' });
+    const asNow = items.map((i) => ({ ...i, projected: i.score }));
+    const o = outcome(trend.factor, prepOf(asNow), weighted(asNow, (i) => i.projected));
+    withoutPlan = { predicted: o.predicted, probability: o.probability, index: o.index };
+  }
+
+  // Leviers : chaque piste simulée, gardée si elle fait gagner au moins un point
+  const levers: Lever[] = [];
+  if (projection.scenario !== 'taper' && daysLeft > taperDays(goal)) {
+    const push = (label: string, detail: string, o: ReturnType<typeof outcome>) => {
+      if (o.index - index >= 1) levers.push({ label, detail, gain: o.index - index });
+    };
+    const scenario = planned ? 'plan' : 'trend';
+    const v = items.find((i) => i.label === 'Volume');
+    if (v?.volume && v.volume.reach > v.volume.now && projection.aheadKmPerWeek !== null) {
+      // Montée progressive (+10 %/sem au plus) jusqu'à ce qui est atteignable : la moyenne des semaines à venir
+      const ahead = (v.volume.now + v.volume.reach) / 2;
+      if (ahead > projection.aheadKmPerWeek * 1.05) {
+        const tp = trainingProjection(goal, ctx, { scenario, aheadKmPerWeek: ahead });
+        const li = items.map((i) => (i === v ? { ...i, projected: i.reachable ?? i.projected } : i));
+        push(`Monter vers ${fr(v.volume.reach)} km/sem`,
+          `Progressivement (+10 % par semaine au plus) d'ici le ${shortDate(deadline)} : ≈ ${fr(ahead)} km/sem en moyenne au lieu de ${fr(projection.aheadKmPerWeek)}${planned ? ' prévus' : ''}.`,
+          outcome(tp.factor, prepOf(li), weighted(li, (i) => i.projected)));
+      }
+    }
+    const fol = ctx.follow;
+    if (planned && fol && fol.factor < 1) {
+      const full = readiness(goal, { ...ctx, follow: null }, c.seconds, left);
+      const li = items.map((i) => ({ ...i, projected: full.find((x) => x.label === i.label)?.projected ?? i.projected }));
+      const tp = trainingProjection(goal, ctx, { scenario: 'plan', follow: 1 });
+      push('Faire toutes les séances clés du plan',
+        `${fol.done} sur ${fol.due} ces 4 dernières semaines : ce que le plan prévoit n'est compté qu'à ${Math.round(fol.factor * 100)} %.`,
+        outcome(tp.factor, prepOf(li), weighted(li, (i) => i.projected)));
+    }
+    for (const it of items) {
+      if (it.label === 'Volume' || (it.reachable ?? 0) <= it.projected + 0.05) continue;
+      const li = items.map((i) => (i === it ? { ...i, projected: i.reachable! } : i));
+      push(it.label, it.advice ?? `Atteindre ${it.target} (aujourd'hui ${it.value}).`, outcome(projection.factor, prepOf(li), weighted(li, (i) => i.projected)));
+    }
+    levers.sort((a, b) => b.gain - a.gain);
+    levers.splice(4);
+  }
 
   const advice: string[] = [];
   if (goal.targetSec) {
@@ -1281,15 +1484,20 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
   if (lastMarathon && wallAnalysis(lastMarathon)?.wall && (goal.distanceKm >= 30 || goal.kind === 'trail')) {
     advice.push(`Ton marathon s'est terminé au mur : vise 60 à 90 g de glucides par heure dès la première heure, et teste ton ravitaillement sur les sorties longues.`);
   }
-  for (const i of items) if (i.advice && i.score < 1) advice.push(i.advice);
+  // Les conseils des critères deviennent des leviers quand ils sont chiffrés : pas deux fois
+  const inLevers = new Set(levers.map((l) => l.detail));
+  for (const i of items) if (i.advice && i.score < 1 && !inLevers.has(i.advice)) advice.push(i.advice);
 
   const raceRefs = raceReferences(goal, ctx);
   return {
-    goal, daysLeft, ke, models, base: c.seconds, adjustments: adj, predicted, sigma,
+    goal, daysLeft, ke, models, base: c.seconds, projection, adjustments: main.adj, predicted, sigma,
     low: predicted * Math.exp(-1.2816 * sigma), high: predicted * Math.exp(1.2816 * sigma),
-    probability, stretchProbability, uncertainty, category: course.category, method: METHODS[course.category],
-    effortKm: course.effortKm, course, readiness: items, readinessScore, readinessProjected, demand: goalDemand(goal, c.seconds), calendar: ctx.calendar, plannedPrep: planned, index, verdict,
-    targetVerdict: probability !== null ? targetVerdict(probability) : null, advice, raceRefs,
+    safe: predicted * Math.exp(0.8416 * sigma), bold: predicted * Math.exp(-0.6745 * sigma),
+    probability, stretchProbability: goal.stretchSec ? chance(goal.stretchSec, predicted, sigma) : null,
+    uncertainty: main.uncertainty, category: course.category, method: METHODS[course.category],
+    effortKm: course.effortKm, course, readiness: items, readinessScore, readinessProjected, demand: goalDemand(goal, c.seconds), calendar: ctx.calendar, plannedPrep: planned,
+    index, verdict: probability !== null ? targetVerdict(probability) : readinessVerdict(index),
+    targetVerdict: probability !== null ? targetVerdict(probability) : null, withoutPlan, levers, advice, raceRefs,
     progression: goal.kind === 'road' && raceRefs.length ? progressionSince(raceRefs[0], ctx) : null,
     plan: racePlan({ goal, daysLeft, ke, predicted, probability, raceRefs, athlete: ctx.athlete, acts: ctx.acts, course }),
     result: race <= today ? goalResult(goal, all) : null,

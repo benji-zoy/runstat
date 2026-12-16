@@ -146,7 +146,7 @@ describe('modèles', () => {
 });
 
 describe('évaluation', () => {
-  it('donne un indice de préparation, et pour un chrono sa probabilité face au niveau', () => {
+  it('donne la confiance : chances du chrono visé, préparation projetée pour finir', () => {
     const acts: Activity[] = [];
     for (let i = 0; i < 60; i++) {
       const d = new Date(2026, 7, 1 + i);
@@ -162,9 +162,16 @@ describe('évaluation', () => {
     expect(e.models.map((m) => m.label)).toContain('VDOT de Daniels');
     expect(e.probability).toBeGreaterThan(0);
     expect(e.probability).toBeLessThan(1);
-    // L'indice est la préparation, la probabilité situe l'objectif face au niveau
-    expect(e.index).toBe(Math.round(e.readinessScore * 100));
+    // La confiance est la probabilité du chrono visé avec le niveau projeté au jour J
+    expect(e.index).toBe(Math.round(e.probability! * 100));
+    expect(e.verdict).toEqual(targetVerdict(e.probability!));
     expect(e.targetVerdict).toEqual(targetVerdict(e.probability!));
+    // À 4 jours, en plein affûtage : plus d'entraînement projeté, ni d'incertitude de projection
+    expect(e.projection.scenario).toBe('taper');
+    expect(e.projection.factor).toBe(1);
+    expect(e.uncertainty.projection).toBe(0);
+    expect(e.safe).toBeGreaterThan(e.predicted);
+    expect(e.bold).toBeLessThan(e.predicted);
     expect(e.low).toBeLessThan(e.predicted);
     expect(e.high).toBeGreaterThan(e.predicted);
 
@@ -172,7 +179,11 @@ describe('évaluation', () => {
     const f = evaluateGoal(finish, goalContext(finish, acts, types, ath, today, {}, null), today, acts)!;
     expect(f.probability).toBeNull();
     expect(f.targetVerdict).toBeNull();
-    expect(f.index).toBe(Math.round(f.readinessScore * 100));
+    expect(f.index).toBe(Math.round(f.readinessProjected * 100));
+    expect(f.verdict).toEqual(readinessVerdict(f.index));
+    // Sans plan : « si tu continues comme maintenant », critères tels qu'aujourd'hui
+    expect(f.projection.scenario).toBe('trend');
+    expect(f.readinessProjected).toBeCloseTo(f.readinessScore, 9);
   });
 });
 
@@ -220,16 +231,18 @@ describe('calendrier des séances prévues', () => {
 
   it('projette la préparation sur les séances prévues et le dit', () => {
     const ctxOf = (g: Goal, planned: PlannedCalendar | null) => goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, planned);
-    // Objectif à ton niveau (les cibles de préparation ne sont ni allégées ni renforcées)
-    const level = { ...goal, targetSec: Math.round(evaluateGoal(goal, ctxOf(goal, null), today, acts)!.predicted) };
+    // Objectif à ton niveau d'aujourd'hui (les cibles de préparation ne sont ni allégées ni renforcées)
+    const level = { ...goal, targetSec: Math.round(evaluateGoal(goal, ctxOf(goal, null), today, acts)!.base) };
     const without = evaluateGoal(level, ctxOf(level, null), today, acts)!;
     const withPlan = evaluateGoal(level, ctxOf(level, cal), today, acts)!;
     expect(withPlan.demand.factor).toBeCloseTo(1, 1);
     expect(without.plannedPrep).toBe(false);
     expect(withPlan.plannedPrep).toBe(true);
     const longest = (e: typeof withPlan) => e.readiness.find((r) => r.label === 'Sortie la plus longue')!;
-    // Sans calendrier : on suppose la sortie longue faite ; avec : 2 h 30 prévues, moins que la durée visée
-    expect(longest(without).projected).toBe(1);
+    // Sans calendrier : comptée telle qu'aujourd'hui, la sortie longue faite n'est qu'atteignable (levier) ; avec : 2 h 30
+    // prévues, moins que la durée visée
+    expect(longest(without).projected).toBe(longest(without).score);
+    expect(longest(without).reachable).toBe(1);
     expect(longest(withPlan).projected).toBeLessThan(1);
     expect(longest(withPlan).projected).toBeGreaterThan(longest(withPlan).score);
     expect(longest(withPlan).planned).toBe('2 h 30 (Sortie longue nocturne, le 8 nov.)');
@@ -246,6 +259,11 @@ describe('calendrier des séances prévues', () => {
     expect(withPlan.calendar!.sessions.length).toBeGreaterThan(20);
     // Hors fenêtre de fraîcheur (> 21 jours) : seul l'ajustement « Préparation » dépend du calendrier
     expect(withPlan.adjustments.find((a) => a.label === 'Fraîcheur')).toBeUndefined();
+    // Le plan sert à la projection ; sans lui, « si tu continues comme maintenant », gardé pour comparaison
+    expect(withPlan.projection.scenario).toBe('plan');
+    expect(without.projection.scenario).toBe('trend');
+    expect(without.withoutPlan).toBeNull();
+    expect(withPlan.withoutPlan!.index).toBe(without.index);
   });
 
   it('tempère la projection par l’assiduité du plan suivi', () => {
@@ -356,5 +374,63 @@ describe('bloc à l’allure cible en trail', () => {
   it('ignore la route, plus rapide que les sentiers à effort égal', () => {
     const road = run('2027-03-02', 15, 4000, { km: Array.from({ length: 15 }, () => lap(pace * 0.8)) });
     expect(trailPaceBlock(goal, [road], priorCost).minutes).toBe(0);
+  });
+});
+
+describe('confiance projetée au jour J', () => {
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = (s: string, n: number) => { const d = new Date(s); d.setDate(d.getDate() + n); return d; };
+  // 14 semaines régulières jusqu'au 1er février : 6 sorties de 9 km par semaine, un 10 km couru en novembre
+  const base: Activity[] = [];
+  for (let i = 0; i < 98; i++) {
+    if (i % 7 === 3) continue;
+    base.push(run(iso(day('2026-10-26T12:00:00', i)), 9, 9 * 300, { trainingLoad: 70 }));
+  }
+  base.push(run('2026-11-22', 10, 2580, { name: '10 km de la ville', avgHr: 182, trainingLoad: 150 }));
+  const race = '2027-02-14';
+  const semi: Goal = { id: 'semi', name: 'Semi', date: race, distanceKm: 21.0975, targetSec: 5700, kind: 'road' };
+
+  it('ne baisse pas pendant l’affûtage : l’entraînement est mesuré à son début', () => {
+    // Affûtage de 10 jours (semi) : du 4 au 13 février, volume divisé par trois
+    const taperStart = new Date(2027, 1, 4);
+    const before = [...base];
+    for (let i = 0; i < 3; i++) before.push(run(iso(day('2027-02-01T12:00:00', i)), 9, 2700, { trainingLoad: 70 }));
+    const during = [...before, run('2027-02-06', 6, 1800, { trainingLoad: 40 }), run('2027-02-09', 6, 1700, { trainingLoad: 45 })];
+    const evalAt = (acts: Activity[], at: Date) => evaluateGoal(semi, goalContext(semi, acts, classifyAll(acts, ath), ath, at, {}, null), at, acts)!;
+    const atStart = evalAt(before, taperStart);
+    const late = evalAt(during, new Date(2027, 1, 11));
+    expect(atStart.projection.scenario).toBe('taper');
+    expect(late.projection.scenario).toBe('taper');
+    expect(late.readinessScore).toBeCloseTo(atStart.readinessScore, 9);
+    // Le volume réduit ne ralentit pas le niveau ; la fraîcheur qui revient peut l'améliorer
+    expect(late.predicted).toBeLessThanOrEqual(atStart.predicted * 1.0001);
+    expect(late.index).toBeGreaterThanOrEqual(atStart.index);
+  });
+
+  it('projette le niveau avec le plan, et garde « sans le plan » pour comparer', () => {
+    const today = new Date(2026, 11, 20);
+    const acts = base.filter((a) => a.date <= iso(today));
+    // Plan : 8 sorties de 10 km par semaine jusqu'à la course (≈ 80 km/sem, pour ≈ 54 aujourd'hui)
+    const sessions: PlannedSession[] = [];
+    for (let i = 1; i < 56; i++) {
+      if (i % 7 === 3) continue;
+      sessions.push({ date: iso(day('2026-12-20T12:00:00', i)), name: 'Footing', distanceKm: 13, durationSec: 3900, load: 80 });
+    }
+    const cal: PlannedCalendar = { source: 'import', fetchedAt: today.toISOString(), from: iso(today), to: race, sessions };
+    const ctxOf = (planned: PlannedCalendar | null) => goalContext(semi, acts, classifyAll(acts, ath), ath, today, {}, null, planned);
+    const trend = evaluateGoal(semi, ctxOf(null), today, acts)!;
+    const plan = evaluateGoal(semi, ctxOf(cal), today, acts)!;
+    expect(trend.projection.scenario).toBe('trend');
+    expect(plan.projection.scenario).toBe('plan');
+    expect(plan.projection.factor).toBeLessThan(trend.projection.factor);
+    expect(plan.projection.factor).toBeGreaterThanOrEqual(0.95);
+    expect(plan.predicted).toBeLessThan(trend.predicted);
+    expect(plan.index).toBeGreaterThan(trend.index);
+    expect(plan.withoutPlan!.index).toBe(trend.index);
+    // Plus l'affûtage est loin, plus la projection est incertaine
+    expect(plan.uncertainty.projection).toBeGreaterThan(0);
+    // Volume déjà au-dessus de la cible (≈ 36 km/sem pour un semi) : pas de levier de volume ; les autres font gagner un point au moins
+    expect(trend.levers.some((l) => l.label.startsWith('Monter vers'))).toBe(false);
+    expect(trend.levers.every((l) => l.gain >= 1)).toBe(true);
   });
 });

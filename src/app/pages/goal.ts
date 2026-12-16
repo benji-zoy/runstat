@@ -31,7 +31,8 @@ interface PartTile {
 
 const TONE: Record<string, string> = { good: 'var(--good)', neutral: 'var(--series-1)', warning: 'var(--warning)', serious: 'var(--serious)' };
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const pct = (x: number) => `${x > 0 ? '+' : '−'}${fixed(Math.abs(x), 1)} %`;
+/** Anciennes parties (avant le regroupement), toujours acceptées dans `?partie=` */
+const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'origine', ajustements: 'origine', conseils: 'leviers' };
 
 /**
  * Fiche d'un objectif (`/courses/:id`) : l'essentiel en tête (indice et chrono probable, ou le bilan d'une course passée),
@@ -209,11 +210,12 @@ export class GoalPage {
         note: !d ? 'sortie non trouvée' : gap === null ? `prédit ${clock(e.predicted)}` : gap <= 0 ? 'objectif atteint' : `manqué de ${clock(gap)}`,
       });
     }
+    const unit = g.targetSec ? ' %' : '/100';
     out.push({
       id: 'confiance',
-      title: archived ? 'Préparation jusqu\'à la veille' : 'Évolution de la préparation',
-      value: `${e.index}/100`,
-      note: `préparation · ${e.verdict.label.toLowerCase()}` + (e.targetVerdict ? `, objectif ${e.targetVerdict.label.toLowerCase()}` : ' pour finir'),
+      title: archived ? 'Confiance jusqu\'à la veille' : 'Évolution de la confiance',
+      value: `${e.index}${unit}`,
+      note: e.verdict.label.toLowerCase() + (e.withoutPlan ? ` · sans le plan ${e.withoutPlan.index}${unit}` : ''),
     });
     if (archived) {
       out.push({ id: 'chrono', title: 'Prédiction de la veille', value: clock(e.predicted), note: `8 chances sur 10 entre ${clock(e.low)} et ${clock(e.high)}` });
@@ -225,39 +227,36 @@ export class GoalPage {
       value: `${pace(cruise / g.distanceKm)} /km`,
       note: `${g.targetSec ? 'allure cible' : 'allure probable'} · ${e.plan.segments.length} tronçons, ${e.plan.blocks.length} fiches`,
     });
-    const weakest = [...e.readiness].sort((a, b) => a.score - b.score)[0];
+    const ok = e.readiness.filter((r) => r.score >= 0.95 || (e.plannedPrep && r.projected >= 0.95)).length;
     out.push({
       id: 'preparation',
       title: 'Préparation',
-      value: `${Math.round(e.readinessScore * 100)}/100`,
-      note: g.plan?.sessions.length
-        ? `plan importé, ${g.plan.sessions.length} séances`
-        : weakest && weakest.score < 0.95 ? `à travailler : ${weakest.label.toLowerCase()}` : 'fondations en place',
+      value: `${ok}/${e.readiness.length}`,
+      note: (e.plannedPrep ? 'critères couverts avec le plan' : 'critères acquis')
+        + (g.plan?.sessions.length ? ` · plan de ${g.plan.sessions.length} séances` : ''),
     });
-    if (e.raceRefs.length) {
-      out.push({
-        id: 'references',
-        title: 'Courses de référence',
-        value: String(e.raceRefs.length),
-        note: e.progression ? `niveau projeté ${clock(e.progression.projected)}` : e.raceRefs[0].activity.name,
-      });
-    }
-    out.push({ id: 'modeles', title: 'Modèles', value: clock(e.base), note: `consensus de ${e.models.length} modèle${e.models.length > 1 ? 's' : ''}` });
-    const total = (e.adjustments.reduce((f, a) => f * (1 + a.pct / 100), 1) - 1) * 100;
+    const train = e.projection.factor - 1;
     out.push({
-      id: 'ajustements',
-      title: 'Ajustements du jour J',
-      value: total > 0.05 ? pct(total) : 'neutre',
-      note: e.adjustments.length ? e.adjustments.map((a) => a.label.toLowerCase()).join(', ') : 'pris en compte dans les 3 dernières semaines',
+      id: 'origine',
+      title: 'D\'où vient le chrono',
+      value: clock(e.predicted),
+      note: `aujourd'hui ${clock(e.base)}` + (Math.abs(train) >= 0.0005 ? `, entraînement ${train > 0 ? '+' : '−'}${fixed(Math.abs(train) * 100, 1)} %` : '')
+        + (e.raceRefs.length ? ` · ${e.raceRefs.length} course${e.raceRefs.length > 1 ? 's' : ''} de référence` : ''),
     });
-    if (!archived && e.advice.length) {
-      out.push({ id: 'conseils', title: 'Conseils', value: String(e.advice.length), note: e.advice[0] });
+    if (!archived && (e.levers.length || e.advice.length)) {
+      out.push({
+        id: 'leviers',
+        title: 'Leviers',
+        value: e.levers.length ? `+${e.levers[0].gain} pt${e.levers[0].gain > 1 ? 's' : ''}` : String(e.advice.length),
+        note: e.levers.length ? e.levers[0].label : e.advice[0],
+      });
     }
     return out;
   });
 
   protected readonly part = computed<Part>(() => {
-    const asked = this.picked() ?? this.query()?.get('partie');
+    const q = this.query()?.get('partie') ?? null;
+    const asked = this.picked() ?? (q && LEGACY_PARTS[q]) ?? q;
     const tiles = this.tiles();
     return tiles.find((t) => t.id === asked)?.id ?? tiles[0]?.id ?? 'confiance';
   });

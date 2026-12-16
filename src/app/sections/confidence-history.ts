@@ -12,27 +12,28 @@ import { C, alpha } from '../ui/palette';
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 
 /**
- * Évolution de l'indice de préparation d'un objectif : l'évaluation rejouée chaque semaine avec les données connues ce
- * jour-là (6 mois au plus avant la course), et ton niveau (chrono médian) sur un second axe.
+ * Évolution de la confiance d'un objectif : l'évaluation rejouée chaque semaine avec les données connues ce jour-là
+ * (6 mois au plus avant la course, plan importé compris dès son import), et le niveau projeté au jour J sur un second axe.
  */
 @Component({
   selector: 'app-confidence-history',
   imports: [ChartComponent],
   template: `
     @if (loading()) {
-      <p class="muted loading">Calcul de l'indice semaine après semaine…</p>
+      <p class="muted loading">Calcul de la confiance semaine après semaine…</p>
     } @else if (points().length > 1) {
       <p class="summary">
         @if (trend(); as t) {
           <b [class.up]="t.diff > 0" [class.down]="t.diff < 0">{{ t.diff > 0 ? '+' : t.diff < 0 ? '−' : '±' }}{{ Math.abs(t.diff) }} pts</b>
-          en {{ t.weeks }} semaines (de {{ t.from }} à {{ t.to }}/100) ;
+          en {{ t.weeks }} semaines (de {{ t.from }} à {{ t.to }}{{ unit() }}) ;
         }
-        depuis le {{ day(points()[0].date) }}, de {{ Math.round(points()[0].index) }} à {{ Math.round(points().at(-1)!.index) }}/100
-        · niveau {{ clock(points()[0].predicted) }} → <b>{{ clock(points().at(-1)!.predicted) }}</b>
+        depuis le {{ day(points()[0].date) }}, de {{ Math.round(points()[0].index) }} à {{ Math.round(points().at(-1)!.index) }}{{ unit() }}
+        · niveau projeté au jour J {{ clock(points()[0].predicted) }} → <b>{{ clock(points().at(-1)!.predicted) }}</b>
       </p>
       <app-chart [config]="chart()" style="--chart-h: 240px" />
-      <p class="muted small">Chaque point recalcule l'indice avec les seules sorties connues ce jour-là (sans la prédiction de la montre, qui n'est
-        qu'un instantané du jour) : les hausses viennent de l'entraînement, des courses et de la fraîcheur à l'approche du jour J.</p>
+      <p class="muted small">Chaque point recalcule la confiance avec les seules sorties connues ce jour-là (sans la prédiction de la montre, qui n'est
+        qu'un instantané du jour), et le plan importé à partir du jour de son import. Pendant l'affûtage, l'entraînement est mesuré à son
+        début : la baisse voulue du volume ne fait pas baisser la confiance, la fraîcheur qui revient la fait plutôt monter.</p>
     } @else {
       <p class="muted">Pas encore assez d'historique pour tracer l'évolution.</p>
     }
@@ -54,6 +55,8 @@ export class ConfidenceHistoryComponent {
   protected readonly clock = clock;
   protected readonly Math = Math;
   protected day = (iso: string) => dayFmt.format(parseDay(iso));
+  /** Chances en % pour un chrono, préparation sur 100 pour « finir » */
+  protected readonly unit = computed(() => (this.ev().goal.targetSec ? ' %' : '/100'));
 
   /** null pendant le calcul */
   private readonly history = computed(() => this.hist.confidence(this.ev()));
@@ -76,7 +79,7 @@ export class ConfidenceHistoryComponent {
       data: {
         datasets: [
           {
-            label: 'Préparation (/100)',
+            label: this.ev().goal.targetSec ? 'Confiance (%)' : 'Confiance (/100)',
             data: p.map((x, i) => ({ x: xs[i], y: x.index, daysLeft: x.daysLeft })),
             borderColor: C.accent,
             backgroundColor: alpha(C.accent, 0.15),
@@ -87,7 +90,7 @@ export class ConfidenceHistoryComponent {
             tension: 0.25,
           },
           {
-            label: 'Ton niveau',
+            label: 'Niveau projeté au jour J',
             yAxisID: 'y1',
             data: p.map((x, i) => ({ x: xs[i], y: x.predicted, daysLeft: x.daysLeft })),
             borderColor: C.s1,
@@ -144,7 +147,7 @@ export class ConfidenceHistoryComponent {
               },
               label: (c) => c.dataset.yAxisID === 'y1'
                 ? ` Niveau : ${clock((c.raw as { y: number }).y)}`
-                : ` Préparation : ${(c.raw as { y: number }).y}/100`,
+                : ` Confiance : ${(c.raw as { y: number }).y}${target ? ' %' : '/100'}`,
             },
           },
         },

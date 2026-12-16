@@ -73,7 +73,7 @@ export function secondaryChecks(main: GoalEvaluation, secondaries: GoalEvaluatio
       out.push({
         goalId: g.id,
         level: 'warning',
-        text: `Le chrono visé sur ${g.name} est très ambitieux (${fr(s.probability * 100)} % de chances aujourd'hui) : risque d'une course à fond qui coûte plus qu'elle n'apporte.`,
+        text: `Le chrono visé sur ${g.name} est très ambitieux (${fr(s.probability * 100)} % de chances) : risque d'une course à fond qui coûte plus qu'elle n'apporte.`,
       });
     }
   });

@@ -11,11 +11,11 @@ import { CountUpDirective } from '../ui/count-up';
 const TONE: Record<string, string> = { good: 'var(--good)', neutral: 'var(--series-1)', warning: 'var(--warning)', serious: 'var(--serious)' };
 
 /** Partie de la fiche d'un objectif (Courses › objectif) */
-export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajustements' | 'preparation' | 'conseils';
+export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'leviers';
 
 /**
- * Une partie de la fiche d'un objectif : indice et chrono probable, courses de référence, stratégie, modèles,
- * ajustements, préparation ou conseils. `archived` : objectif terminé, l'indice est celui de la veille.
+ * Une partie de la fiche d'un objectif : confiance et niveau projeté au jour J, d'où vient le chrono (niveau d'aujourd'hui,
+ * entraînement à venir, ajustements, courses de référence, modèles), stratégie, préparation ou leviers.
  */
 
 @Component({
@@ -33,43 +33,76 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
             <circle cx="60" cy="60" r="52" class="value" [attr.stroke-dasharray]="dash(e.index)" />
           </svg>
           <div class="gauge-text">
-            <span class="display big"><span [appCountUp]="'' + e.index"></span><small>/100</small></span>
+            <span class="display big"><span [appCountUp]="'' + e.index"></span><small>{{ g.targetSec ? '%' : '/100' }}</small></span>
             <span class="verdict">{{ e.verdict.label }}</span>
           </div>
           <p class="gauge-caption">
-            indice de préparation{{ e.probability === null ? ' pour finir' : '' }}
-            @if ((e.daysLeft > 21 || e.plannedPrep) && e.readinessProjected > e.readinessScore + 0.01) {
-              <br />→ <b>{{ round(e.readinessProjected * 100) }}/100</b> {{ e.plannedPrep ? 'avec les séances prévues' : 'si tu suis les conseils' }} d'ici l'affûtage
+            @if (g.targetSec) {
+              <b>Confiance</b> : {{ odds(e.probability!) }} de faire <b>{{ clock(g.targetSec) }}</b> ({{ pace(g.targetSec / g.distanceKm) }} /km)
+            } @else {
+              <b>Confiance</b> pour finir, d'après ta préparation
             }
+            <br /><span class="scen">{{ scenario(e) }}</span>
           </p>
-          @if (e.targetVerdict; as t) {
-            <p class="target" [style.--tone]="toneOf(t.tone)">
-              Objectif <b>{{ clock(g.targetSec!) }}</b> ({{ pace(g.targetSec! / g.distanceKm) }} /km) · <span class="tv">{{ lower(t.label) }}</span>
-              <br /><span class="muted">{{ odds(e.probability!) }} de passer dessous ({{ round(e.probability! * 100) }} %)</span>
-              @if (e.stretchProbability !== null) {
-                <br />Sous <b>{{ clock(g.stretchSec!) }}</b> · <span class="tv">{{ lower(targetVerdict(e.stretchProbability).label) }}</span>
-                <span class="muted">· {{ odds(e.stretchProbability) }}</span>
-              }
+          @if (e.withoutPlan; as w) {
+            <p class="plan-value">Sans le plan : <b>{{ w.index }}{{ g.targetSec ? ' %' : '/100' }}</b>
+              <span class="muted">· si tu continues comme ces 4 dernières semaines</span></p>
+          }
+          @if (e.stretchProbability !== null) {
+            <p class="target" [style.--tone]="toneOf(targetVerdict(e.stretchProbability).tone)">
+              Sous <b>{{ clock(g.stretchSec!) }}</b> · <span class="tv">{{ odds(e.stretchProbability) }}</span>
             </p>
-            @if (e.index >= 60 && e.probability! < 0.3) {
-              <p class="muted small gap-note">Pas de contradiction : l'indice mesure ta préparation, la probabilité ton niveau face au
-                chrono visé. Détail dans la partie Préparation.</p>
-            }
           }
         </div>
 
         <div class="prediction">
           <span class="label">Ton niveau le jour J</span>
           <span class="display pred">{{ clock(e.predicted) }}</span>
-          <span class="muted">{{ pace(e.predicted / g.distanceKm) }} /km · une chance sur deux de faire mieux · 8 chances sur 10 entre {{ clock(e.low) }} et {{ clock(e.high) }}</span>
+          <span class="muted">{{ pace(e.predicted / g.distanceKm) }} /km · une chance sur deux de faire mieux ·
+            aujourd'hui {{ clock(e.base) }}@if (Math.abs(e.projection.factor - 1) >= 0.0005) {, entraînement d'ici l'affûtage {{ signedPct(e.projection.factor - 1) }}}</span>
+          <div class="marks">
+            <span><b>{{ clock(e.safe) }}</b> 8 chances sur 10</span>
+            <span><b>{{ clock(e.bold) }}</b> 1 chance sur 4</span>
+          </div>
           <app-chart [config]="chart()" style="--chart-h: 170px" />
         </div>
       </div>
       }
 
-      @if (part() === 'references') {
+      @if (part() === 'origine') {
+      <div class="table-wrap">
+        <table class="cascade">
+          <tbody>
+            <tr>
+              <td class="wrap">Ton niveau aujourd'hui <small class="muted note-block">consensus de {{ e.models.length }} modèle{{ e.models.length > 1 ? 's' : '' }}, détail plus bas</small></td>
+              <td class="num"></td>
+              <td class="num">{{ clock(e.base) }}</td>
+            </tr>
+            <tr>
+              <td class="wrap">Entraînement d'ici l'affûtage <small class="muted note-block">{{ e.projection.note }}</small></td>
+              <td class="num" [class.better]="e.projection.factor < 0.9995" [class.slower]="e.projection.factor > 1.0005">{{ Math.abs(e.projection.factor - 1) < 0.0005 ? 'neutre' : signedPct(e.projection.factor - 1) }}</td>
+              <td class="num">{{ clock(e.base * e.projection.factor) }}</td>
+            </tr>
+            @for (a of e.adjustments; track a.label; let i = $index) {
+              <tr>
+                <td class="wrap">{{ a.label }} <small class="muted note-block">{{ a.note }}</small></td>
+                <td class="num" [class.slower]="a.pct > 0.05" [class.better]="a.pct < -0.05">{{ Math.abs(a.pct) > 0.05 ? signedPct(a.pct / 100) : 'neutre' }}</td>
+                <td class="num">{{ clock(cumul(e, i)) }}</td>
+              </tr>
+            }
+            <tr class="total">
+              <td>Ton niveau le jour J</td>
+              <td class="num"></td>
+              <td class="num">{{ clock(e.predicted) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      @if (!e.adjustments.length) {
+        <p class="muted small">Fraîcheur, récupération et météo comptent dans les 3 semaines précédant la course (météo : 15 jours avant).</p>
+      }
       @if (e.raceRefs.length) {
-        <h4>{{ g.kind === 'trail' ? 'Tes trails les plus proches' : 'Tes courses sur la distance' }} <small class="muted">· prises en compte dans l'indice</small></h4>
+        <h4>{{ g.kind === 'trail' ? 'Tes trails les plus proches' : 'Tes courses sur la distance' }} <small class="muted">· prises en compte dans les modèles</small></h4>
         <div class="table-wrap">
           <table class="refs">
             <thead>
@@ -246,7 +279,8 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
 
       }
 
-      @if (part() === 'modeles') {
+      @if (part() === 'origine') {
+          <h4>Les modèles <small class="muted">· ton niveau aujourd'hui</small></h4>
           <div class="table-wrap">
             <table>
               <tbody>
@@ -267,7 +301,7 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
           </div>
           <p class="muted small">
             Incertitude ±{{ fixed(e.sigma * 100, 1) }} % (un écart-type) : modèles {{ fixed(e.uncertainty.models * 100, 1) }} %,
-            jour de course {{ fixed(e.uncertainty.day * 100, 1) }} %@if (e.uncertainty.extrapolation > 0.001) {, au-delà de ta plus longue sortie {{ fixed(e.uncertainty.extrapolation * 100, 1) }} %}.
+            jour de course {{ fixed(e.uncertainty.day * 100, 1) }} %@if (e.uncertainty.extrapolation > 0.001) {, au-delà de ta plus longue sortie {{ fixed(e.uncertainty.extrapolation * 100, 1) }} %}@if (e.uncertainty.projection > 0.001) {, projection jusqu'à l'affûtage {{ fixed(e.uncertainty.projection * 100, 1) }} %}.
           </p>
           <details class="method">
             <summary>Méthode</summary>
@@ -284,33 +318,26 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
                 }
               </p>
             }
-            <p>Ton niveau le jour J est le chrono médian : une chance sur deux de faire mieux. Viser pile ce chrono donne donc 50 %, c'est un objectif « à ton niveau » qui demande une bonne journée. Probabilité de l'objectif : loi log-normale centrée sur ce niveau. 70 % et plus : avec de la marge ; 30 à 70 % : à ton niveau ; 10 à 30 % : au-delà de ton niveau ; moins de 10 % : hors de portée. L'indice sur 100 est celui de la préparation, à part.</p>
+            <p>Ton niveau le jour J est le chrono médian : une chance sur deux de faire mieux. Il part de ton niveau d'aujourd'hui (les modèles), projeté avec l'entraînement d'ici l'affûtage (ton plan, sinon ce que tu fais ces 4 dernières semaines), puis ajusté (profil, fraîcheur, météo, préparation spécifique). La confiance est la probabilité de passer sous le chrono visé : loi log-normale centrée sur ce niveau. Viser pile ce chrono donne donc 50 %, un objectif « à ton niveau » qui demande une bonne journée. 70 % et plus : avec de la marge ; 30 à 70 % : à ton niveau ; 10 à 30 % : au-delà de ton niveau ; moins de 10 % : hors de portée.</p>
           </details>
       }
 
-      @if (part() === 'ajustements') {
-          @for (a of e.adjustments; track a.label) {
-            <div class="adj">
-              <span>{{ a.label }}</span>
-              <b [class.slower]="a.pct > 0.05">{{ a.pct > 0.05 ? '+' + fixed(a.pct, 1) + ' %' : 'neutre' }}</b>
-              @if (a.pct > 0.05) {
-                <span class="muted">+{{ clock(e.base * a.pct / 100) }}</span>
-              }
-              <p class="muted">{{ a.note }}</p>
-            </div>
-          } @empty {
-            <p class="muted">Aucun : la fraîcheur, la récupération et la météo sont prises en compte dans les 3 semaines précédant la course (météo : 15 jours avant).</p>
-          }
-      }
-
       @if (part() === 'preparation') {
-      @if (e.demand.label) { <p class="muted">Cibles adaptées : {{ e.demand.label }}.</p> }
+      <p class="lead">L'entraînement qu'on attend pour cet objectif{{ e.demand.label ? ' (' + e.demand.label + ')' : '' }}.
+        @if (e.projection.scenario === 'taper') {
+          Affûtage : tout est mesuré à son début, le {{ dayLabel(e.projection.taperStart) }}.
+        } @else if (e.plannedPrep) {
+          Ton plan dit où tu en seras au début de l'affûtage.
+        } @else {
+          Sans plan qui couvre la préparation, la confiance compte ces critères tels qu'aujourd'hui.
+        }
+      </p>
       <div class="ready">
         @for (r of e.readiness; track r.label) {
           <div class="ready-row">
-            <span class="ready-label">{{ r.label }}</span>
+            <span class="ready-label">{{ r.label }}@if (status(e, r); as st) { <small class="st" [attr.data-tone]="st.tone">{{ st.label }}</small>}</span>
             <div class="bar" [title]="'Objectif : ' + r.target">
-              <span class="proj" [style.width.%]="r.projected * 100"></span>
+              <span class="proj" [style.width.%]="(e.plannedPrep ? r.projected : r.reachable ?? r.projected) * 100"></span>
               <span class="now" [style.width.%]="r.score * 100" [attr.data-tone]="r.score >= 0.95 ? 'good' : r.score >= 0.6 ? 'warning' : 'serious'"></span>
             </div>
             <span class="ready-value">{{ r.value }} <small class="muted">/ {{ r.target }}</small></span>
@@ -319,19 +346,21 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
             }
           </div>
         }
-        @if (e.daysLeft > 21 || e.plannedPrep) {
+        @if (e.projection.scenario !== 'taper' && (e.daysLeft > 21 || e.plannedPrep)) {
           <p class="muted legend"><span class="sw now"></span> aujourd'hui <span class="sw proj"></span>
-            @if (e.plannedPrep) { avec les séances prévues, au début de l’affûtage } @else { atteignable avant l’affûtage }</p>
+            @if (e.plannedPrep) { avec les séances prévues, au début de l’affûtage } @else { atteignable avant l’affûtage en suivant les conseils }</p>
         }
       </div>
       <details class="method">
-        <summary>Comment se calcule l'indice</summary>
-        <p>L'indice de préparation (sur 100) répond à une question : <b>as-tu fait l'entraînement qu'on attend pour cet objectif ?</b>
-          C'est la moyenne pondérée des critères ci-dessus, chacun noté de 0 à 100 % de sa cible et plafonné à 100 % : dépasser une
-          cible ne compense pas un critère en retard. 80 et plus : prêt ; 60 à 80 : en bonne voie ; 40 à 60 : à consolider ; sous 40 : insuffisant.</p>
-        <p>Il ne dit pas si le chrono visé est à ta portée : c'est le rôle de la <b>probabilité</b>, tirée de ton niveau le jour J (les
-          modèles de chrono, qui tiennent déjà compte de ton entraînement). Une préparation complète pour un objectif au-delà de ton
-          niveau donne donc un bon indice et une faible probabilité : tu as fait le travail, mais il ne suffit pas encore pour ce chrono.</p>
+        <summary>Comment la préparation pèse sur la confiance</summary>
+        <p>Chaque critère répond à une question : <b>as-tu fait (ou feras-tu d'ici l'affûtage) l'entraînement qu'on attend pour cet objectif ?</b>
+          Il est noté de 0 à 100 % de sa cible, plafonné à 100 % : dépasser une cible ne compense pas un critère en retard.</p>
+        <p>La préparation ne fait pas une note à part : elle entre dans ton niveau le jour J, donc dans la confiance. Le <b>volume</b> passe
+          par le modèle de Tanda (8 semaines avant l'affûtage face aux 8 dernières, ±5 % au plus) ; les autres critères forment la
+          <b>préparation spécifique</b>, qui ralentit ton niveau de 4 % × ce qui manque (1 % à 75 %, rien quand tout est fait). Avec un plan qui va jusqu'à
+          l'affûtage, c'est ce qu'il prévoit qui compte ; sans plan, ce que tu fais aujourd'hui (« si tu continues comme maintenant »).
+          Objectif « finir » : la confiance est la moyenne pondérée des critères, au début de l'affûtage.</p>
+        <p>Pendant l'affûtage, les critères sont mesurés à son début : la baisse voulue du volume et de l'intensité ne les fait pas baisser.</p>
         @if (g.targetSec) {
           <p>L'ambition pèse sur les cibles : exigence = (chrono probable ÷ chrono visé)⁵, entre 0,75 et 1,5
             (ici {{ fixed(e.demand.factor, 2) }}). D'après Tanda, doubler le volume ne fait gagner qu'environ 6 % : viser 5 % plus
@@ -340,10 +369,10 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
         } @else {
           <p>Objectif « finir » : cibles allégées (exigence 0,97 → × {{ fixed(e.demand.factor, 2) }}).</p>
         }
-        <p>L'indice affiché est celui d'aujourd'hui, sauf quand le calendrier (COROS ou plan importé) va jusqu'au début de l'affûtage :
-          c'est alors ce qu'il vaudra avec les séances prévues. Seul ce que le calendrier dit vraiment est projeté : les volumes et
-          durées, et les allures des étapes d'un plan importé, même envoyé dans COROS (fourchette comptée si son milieu est au plus 5 s/km plus lent que l'allure cible). Le dénivelé, que le calendrier ne donne pas, est compté tel qu'aujourd'hui.
-          Sans calendrier, la barre claire montre ce qui est atteignable en suivant les conseils (volume +10 % par semaine au plus).</p>
+        <p>Seul ce que le calendrier (COROS ou plan importé) dit vraiment est projeté : les volumes et durées, et les allures des étapes
+          d'un plan importé, même envoyé dans COROS (fourchette comptée si son milieu est au plus 5 s/km plus lent que l'allure cible).
+          Le dénivelé, que le calendrier ne donne pas, est compté tel qu'aujourd'hui. Sans plan, la barre claire montre ce qui est
+          atteignable en suivant les conseils (volume +10 % par semaine au plus) : ce sont les leviers.</p>
         <dl class="crit">
           @for (r of e.readiness; track r.label) {
             @if (r.explain) {
@@ -352,7 +381,6 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
             }
           }
         </dl>
-        <p class="muted small">Un indice sous 80 ralentit aussi un peu ton niveau le jour J (ajustement « Préparation », 3 % au plus).</p>
       </details>
       @if (e.calendar?.sessions?.length) {
         <details class="method calendar">
@@ -376,12 +404,30 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
 
       }
 
-      @if (part() === 'conseils') {
-        <ul class="advice">
-          @for (a of e.advice; track a) {
-            <li>{{ a }}</li>
-          }
-        </ul>
+      @if (part() === 'leviers') {
+        @if (e.levers.length) {
+          <ul class="levers">
+            @for (l of e.levers; track l.label) {
+              <li>
+                <span class="gain">+{{ l.gain }} pt{{ l.gain > 1 ? "s" : "" }}</span>
+                <div><b>{{ l.label }}</b><p class="muted">{{ l.detail }}</p></div>
+              </li>
+            }
+          </ul>
+          <p class="muted small">Gain de confiance simulé pour chaque piste prise seule, d'ici le début de l'affûtage ({{ dayLabel(e.projection.taperStart) }}).</p>
+        } @else if (e.projection.scenario === 'taper' || e.daysLeft <= 0) {
+          <p class="muted">Affûtage : l'entraînement est fait. Ce qui compte maintenant : sommeil, fraîcheur, et la stratégie de course.</p>
+        } @else {
+          <p class="muted">Aucune piste ne fait gagner un point de confiance d'ici l'affûtage : tes critères sont déjà couverts{{ e.plannedPrep ? ' par ton plan' : '' }}.</p>
+        }
+        @if (e.advice.length) {
+          <h4>Conseils</h4>
+          <ul class="advice">
+            @for (a of e.advice; track a) {
+              <li>{{ a }}</li>
+            }
+          </ul>
+        }
       }
     </section>
   `,
@@ -449,9 +495,25 @@ export type GoalPart = 'chrono' | 'references' | 'strategie' | 'modeles' | 'ajus
     .crit { margin: 0.6rem 0 0; display: grid; gap: 0.15rem; }
     .crit dt { font-weight: 600; margin-top: 0.5rem; }
     .crit dd { margin: 0; color: var(--text-muted); }
-    .gap-note { margin: 0.5rem 0 0; max-width: 34ch; }
     .sw { display: inline-block; width: 12px; height: 8px; border-radius: 3px; background: var(--warning); }
     .sw.proj { background: color-mix(in srgb, var(--good) 45%, var(--surface-3)); margin-left: 0.6rem; }
+    .scen { color: var(--text-muted); }
+    .plan-value { margin: 0.1rem 0 0; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
+    .plan-value b { color: var(--text-primary); }
+    .marks { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin-top: 0.3rem; font-size: 0.85rem; color: var(--text-secondary); }
+    .marks b { font-family: var(--font-mono); color: var(--text-primary); margin-right: 0.3rem; }
+    .lead { margin: 0; color: var(--text-secondary); }
+    .st { margin-left: 0.4rem; font-size: 0.72rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    .st[data-tone='good'] { color: var(--good-text, var(--good)); }
+    .st[data-tone='warning'] { color: var(--warning); }
+    .cascade td.wrap { white-space: normal; }
+    .cascade .note-block { display: block; margin-top: 0.15rem; font-size: 0.8rem; line-height: 1.35; }
+    .cascade .better, .better { color: var(--good-text, var(--good)); }
+    .cascade .slower { color: var(--serious); }
+    .levers { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.6rem; }
+    .levers li { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: 0.8rem; align-items: start; padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--surface-2); }
+    .levers p { margin: 0.2rem 0 0; font-size: 0.88rem; }
+    .gain { font-family: var(--font-mono); font-weight: 700; color: var(--good-text, var(--good)); font-size: 1.05rem; }
     .advice { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; color: var(--text-secondary); }
     .refs .faster { color: var(--warning); }
     .progression { display: grid; gap: 0.4rem; padding: 0.8rem 1rem; border-radius: 10px; background: var(--surface-2); }
@@ -506,6 +568,24 @@ export class GoalCardComponent {
   protected hourOf = (startMin: number, sec: number) => {
     const m = ((Math.round(startMin + sec / 60) % 1440) + 1440) % 1440;
     return `vers ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+  };
+  /** D'où vient la projection, en quelques mots */
+  protected scenario = (e: GoalEvaluation): string => {
+    const p = e.projection;
+    if (e.daysLeft < 0) return 'la veille de la course';
+    if (p.scenario === 'taper') return `affûtage : entraînement mesuré au ${this.dayLabel(p.taperStart)}`;
+    if (p.scenario === 'plan') return `avec ton plan d'ici l'affûtage${p.follow < 1 ? `, compté à ${Math.round(p.follow * 100)} % (assiduité)` : ''}`;
+    return 'si tu continues comme ces 4 dernières semaines';
+  };
+  /** Temps après l'entraînement et les ajustements jusqu'au i-ème inclus (cascade) */
+  protected cumul = (e: GoalEvaluation, i: number) =>
+    e.adjustments.slice(0, i + 1).reduce((t, a) => t * (1 + a.pct / 100), e.base * e.projection.factor);
+  /** État d'un critère au début de l'affûtage */
+  protected status = (e: GoalEvaluation, r: GoalEvaluation['readiness'][number]): { label: string; tone: string } | null => {
+    if (r.score >= 0.95) return { label: 'acquis', tone: 'good' };
+    if (e.plannedPrep && r.projected >= 0.95) return { label: 'couvert par le plan', tone: 'good' };
+    if (e.projection.scenario === 'taper' || e.daysLeft < 0) return null;
+    return { label: 'à renforcer', tone: 'warning' };
   };
   /** Arc de la jauge : circonférence 2π·52 ≈ 326,7 */
   protected dash = (pct: number) => `${(Math.max(0, Math.min(100, pct)) / 100) * 326.7} 326.7`;

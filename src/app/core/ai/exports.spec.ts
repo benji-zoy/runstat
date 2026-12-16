@@ -88,7 +88,7 @@ describe('export pour une IA', () => {
     expect(md).toContain('### Modèles');
     expect(md).toContain('## Stratégie de course proposée par RunStat');
     expect(md).toContain('Chrono visé : 3:30:00');
-    expect(md).toContain('**Prédiction et probabilité**');
+    expect(md).toContain('**Niveau le jour J et confiance**');
     expectPrivate(md);
   });
 
