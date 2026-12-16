@@ -48,7 +48,7 @@ describe('blocs de travail', () => {
     const data = await parseFit(fractionneFit);
     expect(data.laps?.length).toBe(14);
     const r = analyse(data, athlete)!;
-    expect(r.v).toBe(8);
+    expect(r.v).toBe(9);
     expect(r.lapCv).toBeGreaterThan(0.12);
     expect(r.blocks.length).toBe(6);
     for (const [start, d, t, v, hr] of r.blocks) {

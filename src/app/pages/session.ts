@@ -10,7 +10,7 @@ import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
 import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
-import { STATE_LABELS, doneSteps, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
+import { STATE_LABELS, blockKey, doneSteps, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
 import { freshnessState, pmc } from '../core/insights';
 import { dataAge } from '../core/freshness';
@@ -287,7 +287,7 @@ export class SessionPage {
   /** Déroulé réalisé (fit.blocks des sorties rapprochées), blocs hors cible marqués */
   protected readonly done = computed(() => {
     const checks = this.session()?.completion?.checks ?? [];
-    const off = new Set(checks.map((c, i) => (c.status === 'fast' || c.status === 'slow' ? i : -1)).filter((i) => i >= 0));
+    const off = new Set(checks.filter((c) => c.done && (c.status === 'fast' || c.status === 'slow')).map((c) => blockKey(c.done!)));
     return this.runs().length ? doneSteps(this.runs(), this.sci.loadRates().easyPace, off) : null;
   });
   protected readonly statusLabel = { ok: 'dans la cible', fast: 'trop vite', slow: 'trop lent', missing: 'manquant', free: 'fait' } as const;

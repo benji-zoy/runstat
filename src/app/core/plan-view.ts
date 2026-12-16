@@ -129,9 +129,10 @@ export interface StepBlock {
   estimated?: boolean;
 }
 
+// Endurance (2) jusqu'à 10 % plus lent que l'allure facile habituelle : un footing tranquille reste un footing, pas de la récupération
 const zoneOfPace = (paceSec: number, easyPace: number) => {
   const r = easyPace / paceSec;
-  return r >= 1.42 ? 5 : r >= 1.25 ? 4 : r >= 1.15 ? 3 : r >= 1 ? 2 : 1;
+  return r >= 1.42 ? 5 : r >= 1.25 ? 4 : r >= 1.15 ? 3 : r >= 0.9 ? 2 : 1;
 };
 const zoneOfHr = (hr: number, hrMax: number) => {
   const p = hr / hrMax;
@@ -208,20 +209,22 @@ export const manualLink = (file: PlanLinksFile | null | undefined, key: string) 
 
 export { sessionKey };
 
+/** Clé d'un bloc fait, pour marquer ceux qui sont hors cible (`doneSteps`, option `off`) */
+export const blockKey = (b: { startM: number; sec: number }) => `${Math.round(b.startM)}|${Math.round(b.sec)}`;
+
 /**
- * Déroulé d'une sortie faite, au même format que le prévu : blocs de travail (fit.blocks) à leur intensité réelle,
- * entre eux le reste de la sortie à l'allure moyenne de ce reste. Une sortie sans fit.blocks (pas de FIT, ou analyse
- * d'avant les blocs) donne un seul bloc `estimated` à son allure moyenne. `off` : indices (dans les blocs mis bout à bout
- * de toutes les sorties) des blocs hors cible. Null sans sortie.
+ * Déroulé d'une sortie faite, au même format que le prévu : blocs de travail (fit.blocks) à leur intensité réelle, entre
+ * eux le reste de la sortie. Avec le chrono de départ de chaque bloc (FIT_VERSION 9), chaque intervalle garde sa vraie
+ * durée (échauffement, récupérations lentes) ; sans lui, le reste est réparti à son allure moyenne. Une sortie sans
+ * fit.blocks donne un seul bloc `estimated` à son allure moyenne. `off` : clés (`blockKey`) des blocs hors cible. Null sans sortie.
  */
 export function doneSteps(
   runs: { distanceKm: number; durationSec: number; fit?: { blocks?: (number | null)[][] } | null }[],
   easyPace: number,
-  off: Set<number> = new Set(),
+  off: Set<string> = new Set(),
 ): StepBlock[] | null {
   if (!runs.length) return null;
   const out: StepBlock[] = [];
-  let index = 0;
   for (const r of runs) {
     const D = r.distanceKm * 1000;
     if (!Array.isArray(r.fit?.blocks)) {
@@ -231,21 +234,26 @@ export function doneSteps(
       continue;
     }
     const blocks = doneBlocks(r.fit!.blocks)!.sort((a, b) => a.startM - b.startM);
+    const timed = blocks.length > 0 && blocks.every((b) => b.startSec !== null);
     const workM = blocks.reduce((t, b) => t + b.m, 0);
     const workSec = blocks.reduce((t, b) => t + b.sec, 0);
     const restSpeed = D - workM > 0 && r.durationSec - workSec > 0 ? (D - workM) / (r.durationSec - workSec) : D / Math.max(1, r.durationSec);
-    let at = 0;
-    const gap = (to: number) => {
-      const m = to - at;
-      if (m > 20) out.push({ sec: m / restSpeed, level: zoneOfPace(1000 / restSpeed, easyPace) >= 2 ? 2 : 1, rest: out.length > 0 && to < D - 20, label: `${Math.round(m)} m` });
+    let atM = 0, atSec = 0;
+    const gap = (toM: number, toSec: number | null) => {
+      const m = toM - atM;
+      const sec = toSec !== null ? toSec - atSec : m / restSpeed;
+      if (m > 20 && sec > 0) {
+        const level = Math.min(2, zoneOfPace(sec / (m / 1000), easyPace));
+        out.push({ sec, level, rest: out.length > 0 && toM < D - 20, label: `${Math.round(m)} m en ${Math.round(sec)} s` });
+      }
     };
     for (const b of blocks) {
-      gap(b.startM);
-      out.push({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, ...(off.has(index) ? { off: true } : {}) });
-      at = b.startM + b.m;
-      index++;
+      gap(b.startM, timed ? b.startSec : null);
+      out.push({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, ...(off.has(blockKey(b)) ? { off: true } : {}) });
+      atM = b.startM + b.m;
+      atSec = timed ? b.startSec! + b.sec : atSec;
     }
-    gap(D);
+    gap(D, timed ? r.durationSec : null);
   }
   return out.length ? out : null;
 }

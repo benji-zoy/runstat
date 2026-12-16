@@ -7,7 +7,7 @@ import type { FitAthlete, FitData, FitDerived } from './types.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 8;
+export const FIT_VERSION = 9;
 
 export const EFFORT_DISTANCES = [400, 800, 1000, 1609, 3000, 5000, 10000, 15000, 21097, 30000, 42195];
 export const CURVE_DURATIONS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800];
@@ -159,7 +159,8 @@ export interface BlockLap {
 }
 
 /**
- * Blocs de travail d'une sortie : [début m, distance m, durée s, vitesse m/s réelle, FC moyenne | null], 40 au plus.
+ * Blocs de travail d'une sortie : [début m, distance m, durée s, vitesse m/s réelle, FC moyenne | null, début s (chrono
+ * depuis le départ, FIT_VERSION 9)], 40 au plus.
  * 1. Au moins 3 tours de 60 m et 15 s ou plus dont la vitesse ajustée à la pente varie (CV > 0,12 : séance découpée par la
  *    montre) : k-means à deux centres sur ces vitesses, chaque tour au-dessus du milieu est un bloc (un seuil « médiane
  *    + 8 % » ne trouvait rien quand les récupérations sont arrêtées : la médiane tombe alors sur les répétitions).
@@ -196,8 +197,8 @@ export function detectBlocks(
     }
     return lo;
   };
-  const block = (start: number, d: number, t: number, h: number | null): (number | null)[] => [
-    Math.round(start), Math.round(d), Math.round(t), Math.round((d / t) * 100) / 100, h,
+  const block = (start: number, d: number, t: number, h: number | null, startSec: number): (number | null)[] => [
+    Math.round(start), Math.round(d), Math.round(t), Math.round((d / t) * 100) / 100, h, Math.round(startSec - time[0]),
   ];
 
   // 1. Tours de la montre (même filtre que lapCv), vitesse ajustée à la pente de chaque tour
@@ -225,7 +226,7 @@ export function detectBlocks(
         return timed
           .filter((l) => l.speed > cut)
           .slice(0, MAX_BLOCKS)
-          .map((l) => block(dist[l.k0], l.distance, l.timer, hrBetween(l.k0, l.k1)));
+          .map((l) => block(dist[l.k0], l.distance, l.timer, hrBetween(l.k0, l.k1), l.t0));
       }
     }
   }
@@ -271,7 +272,7 @@ export function detectBlocks(
     const k0 = Math.max(0, a - 1);
     const d = dist[b] - dist[k0], t = time[b] - time[k0];
     if (t <= 0 || d <= 0 || (t < BLOCK_MIN_S && d < BLOCK_MIN_M)) continue;
-    out.push(block(dist[k0], d, t, hrBetween(k0, b)));
+    out.push(block(dist[k0], d, t, hrBetween(k0, b), time[k0]));
     if (out.length >= MAX_BLOCKS) break;
   }
   return out;

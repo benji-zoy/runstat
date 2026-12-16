@@ -215,9 +215,14 @@ export class PlanPage {
   protected readonly days = computed(() => {
     const w = this.week();
     if (!w) return [];
+    // Une séance faite se range au jour où elle a été faite (dans la semaine) ; prévue ou manquée, à son jour prévu
+    const shown = (s: SessionMatch) => {
+      const d = s.runs.length ? this.data.activities().find((a) => a.id === s.runs[0])?.date : null;
+      return d && d >= w.start && d <= plusDays(w.start, 6) ? d : s.date;
+    };
     return Array.from({ length: 7 }, (_, i) => {
       const date = plusDays(w.start, i);
-      return { date, sessions: w.sessions.filter((s) => s.date === date), unplanned: w.unplanned.filter((a) => a.date === date) };
+      return { date, sessions: w.sessions.filter((s) => shown(s) === date), unplanned: w.unplanned.filter((a) => a.date === date) };
     });
   });
 
@@ -274,7 +279,9 @@ export class PlanPage {
     const kind = PLAN_KIND_LABELS[s.kind];
     if (!s.runs.length) return [kind, what].filter(Boolean).join(' · ');
     const acts = s.runs.map((id) => this.data.activities().find((a) => a.id === id)).filter((a): a is Activity => !!a);
-    const when = acts[0] && acts[0].date !== s.date ? `faite ${dayFmt.format(parseDay(acts[0].date))} · ` : '';
+    // Rangée au jour de la sortie dans la semaine : on rappelle le jour prévu ; faite la semaine voisine : le jour où elle l'a été
+    const sameWeek = acts[0] && weekOf(acts[0].date) === weekOf(s.date);
+    const when = !acts[0] || acts[0].date === s.date ? '' : sameWeek ? `prévue ${dayFmt.format(parseDay(s.date))} · ` : `faite ${dayFmt.format(parseDay(acts[0].date))} · `;
     return `${when}${num(acts.reduce((t, a) => t + a.distanceKm, 0), 1)} km · ${duration(acts.reduce((t, a) => t + a.durationSec, 0))}${s.origin === 'manual' ? ' · choisie par toi' : ''}`;
   }
 
