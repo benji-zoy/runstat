@@ -24,7 +24,7 @@
       <!-- Appli publique sans source connectée : message d'une connexion refusée, sans bouton de synchro -->
       <span class="sync notice-anchor"><span class="sync-notice" role="status" animate.enter="pop-in" animate.leave="pop-out">{{ n }}</span></span>
     }
-    @if (local && localService.busy()) {
+    @if (local && localService.busy() && !sync.available()) {
       <span class="icon-btn sync spinning" role="status" title="Calcul sur cet appareil…" aria-label="Calcul en cours"><app-icon name="sync" /></span>
     }
     <a class="me" routerLink="/moi" routerLinkActive="active" [queryParams]="tabParams" queryParamsHandling="merge"
