@@ -370,8 +370,9 @@ export class RecapPage {
       bestKm: topN(acts, (a) => (a.bestKmSec ? -a.bestKmSec : null), 1)[0] ?? null,
       // Badges obtenus pour la première fois cette année
       badges: BADGES.filter((b) => {
-        const now = b.eval(upTo).earned;
-        return now && now.startsWith(String(y)) && !b.eval(before).earned;
+        const ctx = { goals: this.store.data()?.goals ?? [], routes: this.store.routes() };
+        const now = b.eval(upTo, ctx).earned;
+        return now && now.startsWith(String(y)) && !b.eval(before, ctx).earned;
       }),
     };
   });
@@ -388,6 +389,8 @@ export class RecapPage {
   private touch: { x: number; y: number } | null = null;
 
   constructor() {
+    // Traces GPS : badge Tourniquet (tours de piste) parmi les badges de l'année
+    this.store.loadRoutes();
     const media = matchMedia('(max-width: 600px)');
     const onMedia = (e: MediaQueryListEvent) => this.phone.set(e.matches);
     media.addEventListener('change', onMedia);
