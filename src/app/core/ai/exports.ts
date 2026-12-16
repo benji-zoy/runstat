@@ -38,6 +38,9 @@ export type MountainAccess = 'never' | 'rare' | 'some-weekends' | 'regular';
 export interface PlanTerrain {
   hill: HillLength | null;
   slope?: HillSlope | null;
+  /** Mesures saisies à la main (plus précises que la tranche) : longueur de la côte en m, dénivelé positif en m */
+  hillLengthM?: number | null;
+  hillGainM?: number | null;
   rolling?: RollingAccess | null;
   mountain?: MountainAccess | null;
 }
@@ -57,6 +60,15 @@ export const MOUNTAIN_LABELS: Record<MountainAccess, string> = {
   regular: 'régulièrement',
 };
 
+/** Côte décrite en clair : tranche, mesures saisies (longueur, dénivelé, pente moyenne) et pente choisie */
+export function hillText(t: PlanTerrain): string {
+  if (!t.hill || t.hill === 'none') return '';
+  const len = t.hillLengthM && t.hillLengthM > 0 ? Math.round(t.hillLengthM) : null;
+  const gain = t.hillGainM && t.hillGainM > 0 ? Math.round(t.hillGainM) : null;
+  const meas = [len ? `${len} m de long` : null, gain ? `${gain} m de dénivelé positif` : null, len && gain ? `soit environ ${Math.round((gain / len) * 100)} % de pente moyenne` : null].filter(Boolean).join(', ');
+  return `${meas ? `${meas} (${HILL_LABELS[t.hill].replace(/ \(.*\)/, '')})` : HILL_LABELS[t.hill]}${t.slope ? `, ${SLOPE_LABELS[t.slope]}` : ''}`;
+}
+
 /** Consigne sur le terrain : côtes possibles (une côte sert aussi aux répétitions plus courtes), vallonné, montagne */
 export function terrainPrompt(t: PlanTerrain | undefined, trail: boolean): string[] {
   if (!t) return [];
@@ -64,7 +76,7 @@ export function terrainPrompt(t: PlanTerrain | undefined, trail: boolean): strin
   if (t.hill === 'none') out.push('Je n’ai pas de côte près de chez moi : pas de séance en côte (remplace-les par du fractionné sur le plat, des escaliers ou du renforcement).');
   else if (t.hill) {
     const allowed = { short: 'sprints en côte de 100 à 200 m', medium: 'répétitions de 300 à 800 m, et aussi des sprints de 100 à 200 m sur la même côte', long: 'montées longues de plus de 1 km au seuil, des répétitions de 300 à 800 m et des sprints de 100 à 200 m sur la même côte' }[t.hill];
-    out.push(`Ma plus longue côte près de chez moi : ${HILL_LABELS[t.hill]}${t.slope ? `, ${SLOPE_LABELS[t.slope]}` : ''}. Une côte sert aussi aux répétitions plus courtes : tu peux prévoir des ${allowed}, mais rien de plus long qu'elle.`);
+    out.push(`Ma plus longue côte près de chez moi : ${hillText(t)}. Une côte sert aussi aux répétitions plus courtes : tu peux prévoir des ${allowed}, mais rien de plus long qu'elle${t.hillLengthM ? ` (${Math.round(t.hillLengthM)} m) : dimensionne les répétitions et les récupérations d'après ces mesures` : ''}.`);
   }
   if (trail && t.rolling) {
     out.push(
@@ -542,7 +554,7 @@ function choicesSection(doc: MdDoc, r: Omit<PlanRequest, 'secondaries' | 'checks
     ['Jours possibles pour la sortie longue', r.longDays.length ? days(r.longDays) : null],
     ['Mode', r.mode === 'ambitious' ? 'ambitieux (plus de séances de qualité et des blocs un peu plus durs, tout en restant raisonnable)' : 'normal'],
     ['Renforcement', r.strength?.length ? r.strength.map((x) => `${WEEKDAYS[x.day].toLowerCase()} (${STRENGTH_LABELS[x.focus]})`).join(', ') : 'non'],
-    ['Côte près de chez moi', r.terrain?.hill ? `${HILL_LABELS[r.terrain.hill]}${r.terrain.slope ? `, ${SLOPE_LABELS[r.terrain.slope]}` : ''}` : null],
+    ['Côte près de chez moi', r.terrain?.hill ? hillText(r.terrain) || HILL_LABELS[r.terrain.hill] : null],
     ['Terrain vallonné (coteaux)', r.terrain?.rolling ? ROLLING_LABELS[r.terrain.rolling] : null],
     ['Montagne', r.terrain?.mountain ? MOUNTAIN_LABELS[r.terrain.mountain] : null],
     ['Ma vision du plan, mes contraintes', r.vision?.trim() ? inline(r.vision) : null],

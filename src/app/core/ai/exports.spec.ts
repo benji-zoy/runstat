@@ -254,6 +254,9 @@ describe('export pour une IA', () => {
     expect(terrainPrompt({ hill: 'medium', rolling: 'weekend', mountain: 'regular' }, false)).toHaveLength(1);
     expect(terrainPrompt({ hill: 'medium', rolling: 'never', mountain: 'never' }, true).join(' ')).toContain('fais le dénivelé en côte');
     expect(terrainPrompt(undefined, true)).toEqual([]);
+    const manual = terrainPrompt({ hill: 'medium', hillLengthM: 400, hillGainM: 28 }, false)[0];
+    expect(manual).toContain('400 m de long, 28 m de dénivelé positif, soit environ 7 % de pente moyenne');
+    expect(manual).toContain('dimensionne les répétitions');
   });
 
   it('prépare un cycle sans course avec son but, son test et le bilan du précédent', () => {
