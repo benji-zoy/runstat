@@ -1,5 +1,6 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { addDays, isoDay } from './stats';
+import { QUALITY_INFO } from './qualities';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
@@ -43,7 +44,21 @@ export class AiExportService {
     caps: this.sci.caps(),
     today: this.today,
     follow: this.follow(),
+    qualitiesOf: (a) => this.sci.qualities(a).doses.map((d) => ({ label: QUALITY_INFO[d.quality].label, dose: d.dose, detail: d.detail })),
+    qualityLevels: this.levels(),
   }));
+
+  /** Qualités acquises face à la prochaine course (sinon face aux repères d'un 10 km) */
+  private levels() {
+    const ql = this.sci.qualityLoad();
+    if (!ql) return null;
+    return {
+      race: ql.goal?.name ?? 'un 10 km (aucune course à venir)',
+      items: ql.report.qualities.filter((q) => q.weight > 0).map((q) => ({
+        label: QUALITY_INFO[q.quality].label, weight: q.weight, level: q.level, levelBefore: q.levelBefore, weeklyNow: q.weeklyNow, weekly: q.weekly,
+      })),
+    };
+  }
 
   /** Suivi des 4 dernières semaines, avec le bilan du plan (prévu, fait, constats) */
   private follow() {

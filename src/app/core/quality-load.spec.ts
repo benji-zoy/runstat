@@ -1,6 +1,6 @@
 import { Activity, Goal } from './models';
 import { QUALITIES } from './qualities';
-import { DatedDoses, TAU, acquiredAt, levelOf, qualityReport, raceDemand, targetOf, topContributors } from './quality-load';
+import { DatedDoses, TAU, acquiredAt, levelOf, qualityReport, raceContribution, raceDemand, targetOf, topContributors } from './quality-load';
 
 const goal = (distanceKm: number, extra: Partial<Goal> = {}): Goal => ({ id: 'g', name: 'Course', date: '2027-03-08', distanceKm, kind: 'road', ...extra });
 const sum = (r: Record<string, number>) => Object.values(r).reduce((s, x) => s + x, 0);
@@ -78,5 +78,24 @@ describe('mémoire et niveau', () => {
     expect(thr.level).toBeGreaterThan(0);
     expect(thr.weeklyNow).toBeCloseTo(((24 * Math.exp(-9 / 28) + 10 * Math.exp(-4 / 28)) * 7) / 28, 6);
     expect(topContributors(sessions, 'threshold', '2026-12-19').map((x) => x.activity.name)).toEqual(['Seuil', 'Tempo']);
+  });
+});
+
+describe('apport d\'une sortie pour une course', () => {
+  const zero = { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: 0 };
+  const ten = raceDemand({ id: 'x', name: '10 km', date: '2027-03-07', distanceKm: 10, kind: 'road' } as Goal, 'road', 1, 330);
+
+  it('part de la semaine couverte, pondérée par ce que la course demande ; plafonnée au repère entier', () => {
+    const seuil = raceContribution({ ...zero, base: 40, threshold: 24 }, ten);
+    const expected = ten.weights.threshold * Math.min(1, 24 / ten.weekly.threshold) + ten.weights.base * Math.min(1, 40 / ten.weekly.base);
+    expect(seuil.share).toBeCloseTo(expected, 6);
+    expect(seuil.parts[0].quality).toBe('threshold');
+    expect(raceContribution({ ...zero, threshold: 500 }, ten).share).toBeCloseTo(ten.weights.threshold, 6);
+  });
+
+  it('étoiles : footing une, séance clé deux ou trois ; une qualité sans poids ne compte pas', () => {
+    expect(raceContribution({ ...zero, base: 40 }, ten).stars).toBe(1);
+    expect(raceContribution({ ...zero, base: 45, threshold: 30, economy: 15 }, ten).stars).toBeGreaterThanOrEqual(2);
+    expect(raceContribution({ ...zero, descent: 30 }, ten)).toEqual({ share: 0, stars: 0, parts: [] });
   });
 });

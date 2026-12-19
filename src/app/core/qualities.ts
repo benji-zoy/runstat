@@ -1,7 +1,7 @@
 // Qualités travaillées par une sortie (spec : docs/spec-qualites.md, lots 1 et 2).
 //
 // Une sortie ne nourrit pas une charge unique : elle travaille plusieurs qualités, plus ou moins. Chaque dose est en
-// « minutes équivalentes » (l'économie en répétitions-équivalent), avec le détail qui la justifie. Calcul pur depuis le
+// « minutes équivalentes », avec le détail qui la justifie. Calcul pur depuis le
 // résumé FIT déjà présent pour chaque sortie (zones de FC, blocs de travail, tours au km, terrain, durabilité) : pas de
 // nouvelle analyse. Cumulées (core/quality-load.ts), elles forment la préparation de la confiance (lot 4).
 //
@@ -33,7 +33,7 @@ export const QUALITY_INFO: Record<Quality, { label: string; unit: string; ref: n
 
 export interface QualityDose {
   quality: Quality;
-  /** Minutes équivalentes (répétitions-équivalent pour l'économie) */
+  /** Minutes équivalentes */
   dose: number;
   /** Ce qui la justifie, en clair */
   detail: string;

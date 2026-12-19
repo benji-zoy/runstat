@@ -28,9 +28,39 @@ export interface AiInput {
   today: Date;
   /** Plan suivi (rapprochement des séances prévues et faites) ; absent sans plan */
   follow?: PlanFollowDoc | null;
+  /** Qualités travaillées par une sortie : dose en minutes équivalentes et ce qui la justifie (core/qualities.ts) */
+  qualitiesOf?: (a: Activity) => { label: string; dose: number; detail: string }[];
+  /** Qualités acquises face à la prochaine course (core/quality-load.ts) */
+  qualityLevels?: QualityLevelsDoc | null;
 }
 
 type RatioDoc = { done: number; due: number; pct: number | null };
+
+/** Niveau de chaque qualité face à une course : sa part dans la course, la dose tenue par semaine face au repère */
+export interface QualityLevelsDoc {
+  race: string;
+  items: { label: string; weight: number; level: number; levelBefore: number; weeklyNow: number; weekly: number }[];
+}
+
+/** « Ce que cette sortie a travaillé » : une ligne par qualité */
+export function runQualitiesSection(doc: MdDoc, a: Activity, input: AiInput): void {
+  const rows = input.qualitiesOf?.(a).filter((q) => q.dose >= 1) ?? [];
+  if (!rows.length) return;
+  doc.h(3, 'Ce que cette sortie a travaillé').use('qualites');
+  doc.table(['Qualité', 'Dose (min équivalentes)', 'Pourquoi'], rows.map((q) => [q.label, n(q.dose), q.detail ? inline(q.detail) : null]));
+}
+
+/** Qualités acquises face à la prochaine course, et leurs manques */
+export function qualityLevelsSection(doc: MdDoc, input: AiInput): void {
+  const q = input.qualityLevels;
+  if (!q?.items.length) return;
+  doc.h(2, `Qualités acquises, face à ${inline(q.race)}`).use('qualites');
+  doc.table(['Qualité', 'Poids dans la course', 'Niveau', 'Il y a 4 semaines', 'Dose tenue par semaine', 'Repère par semaine'], q.items.map((x) => [
+    x.label, `${n(x.weight * 100)} %`, `${n(x.level * 100)} %`, `${n(x.levelBefore * 100)} %`, `${n(x.weeklyNow)} min`, `${n(x.weekly)} min`,
+  ]));
+  const gaps = q.items.filter((x) => x.weight >= 0.05 && x.level < 0.6).map((x) => `${x.label} (${n(x.level * 100)} %)`);
+  if (gaps.length) doc.p(`Manques : ${gaps.join(', ')}.`);
+}
 
 /** Ce que les exports disent du plan suivi : assiduité, séances manquées ou sautées, complétion. Jamais de nom de sortie. */
 export interface PlanFollowDoc {
