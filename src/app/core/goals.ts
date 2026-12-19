@@ -1511,8 +1511,8 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
     }
     if (probability !== null && probability < 0.4) {
       advice.push(goal.kind === 'trail'
-        ? `Plan B réaliste : ${hm(Math.ceil(predicted / 600) * 600)}. Pars sur ce rythme : en ultra, le temps se gagne dans la seconde moitié en ralentissant moins que les autres, pas au départ.`
-        : `Plan B réaliste : ${hm(Math.ceil(predicted / 60) * 60).replace(' h ', ':')} (${paceStr(predicted / goal.distanceKm)} /km). Tu peux partir sur ce rythme et décider au 10e km.`);
+        ? `Plan B réaliste : ${hm(Math.ceil(predicted / 600) * 600)}. Pars sur ce rythme : ${course.category === 'ultra' ? 'en ultra, ' : ''}le temps se gagne dans la seconde moitié en ralentissant moins que les autres, pas au départ.`
+        : `Plan B réaliste : ${clock(Math.ceil(predicted / 60) * 60)} (${paceStr(predicted / goal.distanceKm)} /km). Tu peux partir sur ce rythme et décider ${goal.distanceKm > 15 ? 'au 10e km' : 'à mi-course'}.`);
     } else if (probability !== null && goal.kind === 'road') {
       advice.push(`Allure cible ${paceStr(pace)} /km : les 3 premiers km 2 à 3 s plus lents, puis régulier ; le dernier tiers dira s'il reste de la marge.`);
     }

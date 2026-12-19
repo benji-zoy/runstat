@@ -176,7 +176,7 @@ export function topPct(rank: number | null, count: number | null): number | null
   `,
   styles: `
     :host { display: block; }
-    .small { font-size: 0.82rem; margin: 0; }
+    .small { font-size: var(--fs-s); margin: 0; }
     .txt { color: var(--text-primary); }
     .intro { max-width: 75ch; }
     .intro a, td a { color: var(--accent); }
@@ -184,8 +184,8 @@ export function topPct(rank: number | null, count: number | null): number | null
     td .edit { margin-left: 0.5rem; vertical-align: middle; }
     .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
     .stat { display: grid; gap: 0.35rem; align-content: start; }
-    .label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .big { font-size: 2.2rem; }
+    .label { font-size: var(--fs-s); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .big { font-size: var(--fs-3xl); }
     details summary { cursor: pointer; font-weight: 600; color: var(--text-secondary); }
     details[open] summary { margin-bottom: 0.8rem; }
     table.bareme td.hit { color: var(--accent); font-weight: 700; }

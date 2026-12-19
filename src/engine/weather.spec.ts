@@ -47,6 +47,9 @@ describe('météo Open-Meteo', () => {
     const ny = JSON.parse((await raw.readText('weather/40.7_-74.0.json'))!);
     expect(ny.utc).toBe(true);
     expect(calls.find((c) => c.includes('latitude=40.7&'))).toContain('timezone=GMT');
+    // Veille gardée : une sortie du matin à l'est (ou à Paris peu après minuit) tombe la veille en UTC
+    expect(ny.hourly['2026-03-08T20:00']).toBeDefined();
+    expect(calls.find((c) => c.includes('latitude=40.7&'))).toContain('start_date=2026-03-08');
     // L'altitude a été demandée malgré la case en échec
     expect(JSON.parse((await raw.readText('weather/elevation.json'))!)['45.01_5.02']).toBe(200);
   });

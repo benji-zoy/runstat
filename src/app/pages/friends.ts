@@ -146,7 +146,7 @@ import { ClubUnavailableComponent } from './club';
     .add .field { flex: 1 1 12rem; margin: 0; }
     .add input { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
     .ok { color: var(--good-text); margin: 0.75rem 0 0; }
-    h3 { margin: 1.25rem 0 0.5rem; font-size: 0.9rem; color: var(--text-secondary); }
+    h3 { margin: 1.25rem 0 0.5rem; font-size: var(--fs-m); color: var(--text-secondary); }
     .people { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.25rem; }
     .people li { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
     .people li:first-child { border-top: 0; }

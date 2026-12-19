@@ -83,3 +83,13 @@ export function day(d: Date): string {
 export function month(d: Date): string {
   return monthFmt.format(d);
 }
+
+/** Vitesses (m/s) des allures rondes entre deux vitesses : toutes les 30 s, ou la minute au-delà de 2 min 30 d’écart (graduations serrées en bas d’un axe en vitesse) */
+export function roundPaceTicks(vMin: number, vMax: number): { value: number }[] {
+  const slow = 1000 / vMin;
+  const fast = 1000 / vMax;
+  const step = slow - fast > 150 ? 60 : 30;
+  const out: { value: number }[] = [];
+  for (let p = Math.ceil(fast / step) * step; p <= slow; p += step) out.push({ value: 1000 / p });
+  return out;
+}

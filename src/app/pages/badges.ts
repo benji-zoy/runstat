@@ -114,14 +114,14 @@ import { parseDay } from '../core/stats';
     .ladder { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .step {
       display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.7rem; border-radius: 999px;
-      background: var(--surface-2); font-size: 0.82rem; color: var(--text-muted);
+      background: var(--surface-2); font-size: var(--fs-s); color: var(--text-muted);
     }
     .step i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--surface-3); }
     .step.done { color: var(--text-primary); }
     .step.done i { background: var(--c); }
     .step small { color: var(--text-muted); }
     .filters { margin-bottom: 0.6rem; }
-    .count { margin-left: 0.25rem; font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted); }
+    .count { margin-left: 0.25rem; font-family: var(--font-mono); font-size: var(--fs-s); color: var(--text-muted); }
     .empty { grid-column: 1 / -1; }
     .badge-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
     .lvl-name { font-size: clamp(2.6rem, 10vw, 4rem); }
@@ -134,18 +134,18 @@ import { parseDay } from '../core/stats';
     .locked .b-icon { filter: grayscale(1); opacity: 0.45; border-color: var(--surface-3); background: var(--surface-2); }
     .b-body { display: grid; gap: 0.2rem; min-width: 0; }
     .b-name { font-weight: 700; }
-    .times { margin-left: 0.3rem; font-size: 0.75rem; color: var(--accent); }
-    .b-desc { font-size: 0.82rem; }
-    .b-date { font-size: 0.8rem; color: var(--good-text); }
+    .times { margin-left: 0.3rem; font-size: var(--fs-xs); color: var(--accent); }
+    .b-desc { font-size: var(--fs-s); }
+    .b-date { font-size: var(--fs-s); color: var(--good-text); }
     .b-prog { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-top: 0.25rem; }
     .b-prog span { display: block; height: 100%; background: var(--text-muted); border-radius: 3px; }
-    .b-hint { font-size: 0.78rem; }
+    .b-hint { font-size: var(--fs-s); }
     .timeline { list-style: none; margin: 0; padding: 0; display: grid; }
     .timeline li {
       display: grid; grid-template-columns: 7.5rem 2.2rem 1fr; align-items: center; gap: 0.5rem; padding: 0.45rem 0;
       border-bottom: 1px solid var(--border);
     }
-    .t-date { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    .t-date { font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
     .t-dot { display: grid; place-items: center; --icon: 1.15rem; color: var(--accent-text); }
   `,
 })

@@ -12,6 +12,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { join } from 'node:path';
 import { CODE_ALPHABET, NO_SHARE } from '#engine/social/card.ts';
 import { MAX_CHALLENGES_OWNED, MAX_REACTIONS } from '#engine/social/challenge.ts';
+/** Durée de vie d'une réaction (le Fil n'affiche que 120 jours) */
+const REACTION_DAYS = 180;
 import { MAX_TRACES, TRACE_ID, traceInfo } from '#engine/social/trace.ts';
 
 export const MAX_FRIENDS = 100;
@@ -305,7 +307,9 @@ export class SocialStore {
 
   /** Réaction de `from` à un élément de `to` (remplace la précédente) ; `kind` null la retire */
   react(from, to, item, kind) {
-    const all = this.reactions().filter((r) => !(r.from === from && r.to === to && r.item === item));
+    // Réactions de plus de 180 jours oubliées : sans cela, le plafond, une fois atteint, bloquait pour toujours
+    const since = new Date(this.now() - REACTION_DAYS * 86_400_000).toISOString();
+    const all = this.reactions().filter((r) => r.at >= since && !(r.from === from && r.to === to && r.item === item));
     if (kind) {
       if (all.filter((r) => r.from === from).length >= MAX_REACTIONS) throw new SocialError(429, 'trop de réactions');
       all.push({ from, to, item, kind, at: new Date(this.now()).toISOString() });

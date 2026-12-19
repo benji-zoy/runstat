@@ -91,21 +91,21 @@ import { IconComponent } from './icon';
     :host { display: grid; gap: 0.6rem; }
     app-icon { vertical-align: -0.18em; --icon: 1.05em; color: var(--text-muted); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-    .fit-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-    button { font: inherit; font-size: 0.8rem; padding: 0.3rem 0.7rem; border-radius: 7px; border: 1px solid var(--border);
+    .fit-title { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    button { font: inherit; font-size: var(--fs-s); padding: 0.3rem 0.7rem; border-radius: 7px; border: 1px solid var(--border);
       background: var(--surface-2); color: var(--text-primary); cursor: pointer; }
     button:hover:not(:disabled) { border-color: var(--accent); }
     button:disabled { opacity: 0.6; cursor: default; }
-    .summary { margin: 0; font-size: 0.9rem; line-height: 1.5; padding-left: 0.7rem; border-left: 3px solid var(--accent); }
+    .summary { margin: 0; font-size: var(--fs-m); line-height: 1.5; padding-left: 0.7rem; border-left: 3px solid var(--accent); }
     .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
     .tiles div { display: grid; background: var(--surface-2); border-radius: 8px; padding: 0.5rem 0.7rem; }
-    .tiles small { font-size: 0.72rem; color: var(--text-muted); }
+    .tiles small { font-size: var(--fs-xs); color: var(--text-muted); }
     .tiles small:first-child { text-transform: uppercase; letter-spacing: 0.04em; }
-    .tiles b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    .tiles b { font-size: var(--fs-l); font-variant-numeric: tabular-nums; }
     .factors { list-style: none; margin: 0; padding: 0; display: grid; }
     .factors li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 4.2rem; align-items: center; column-gap: 0.7rem;
       padding: 0.45rem 0; border-top: 1px solid var(--border); }
-    .name { font-size: 0.9rem; }
+    .name { font-size: var(--fs-m); }
     .bar { position: relative; height: 0.55rem; background: var(--surface-2); border-radius: 3px; }
     .bar::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--text-muted); }
     .fill { position: absolute; top: 0; bottom: 0; right: 50%; border-radius: 2px; background: var(--text-muted); }
@@ -115,11 +115,11 @@ import { IconComponent } from './icon';
     .v { text-align: right; font-variant-numeric: tabular-nums; }
     .bad { color: var(--bad); }
     .good { color: var(--good-text); }
-    .why { grid-column: 1 / -1; font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.15rem; }
-    .badge { margin-left: 0.3rem; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: 0.68rem; background: var(--accent-soft); color: var(--accent-text); }
+    .why { grid-column: 1 / -1; font-size: var(--fs-s); color: var(--text-secondary); margin-top: 0.15rem; }
+    .badge { margin-left: 0.3rem; padding: 0.05rem 0.4rem; border-radius: 999px; font-size: var(--fs-xs); background: var(--accent-soft); color: var(--accent-text); }
     .refine { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0; }
-    .line { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin: 0; font-size: 0.88rem; }
-    .small { font-size: 0.8rem; margin: 0; }
+    .line { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin: 0; font-size: var(--fs-m); }
+    .small { font-size: var(--fs-s); margin: 0; }
     @media (max-width: 520px) { .factors li { grid-template-columns: 7rem minmax(0, 1fr) 3.8rem; } }
   `,
 })

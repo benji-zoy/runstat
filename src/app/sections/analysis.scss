@@ -11,13 +11,13 @@
 
 h3 small {
   font-family: var(--font-body);
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   font-weight: 400;
   text-transform: none;
 }
 
 .small {
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
   margin: 0;
 }
 
@@ -68,7 +68,7 @@ td.alert {
 }
 
 .big {
-  font-size: 2.8rem;
+  font-size: var(--fs-4xl);
 
   small {
     font-size: 0.4em;
@@ -102,7 +102,7 @@ td.alert {
     gap: 0.6rem;
     padding: 0.45rem 0;
     border-bottom: 1px solid var(--border);
-    font-size: 0.88rem;
+    font-size: var(--fs-m);
   }
 }
 
@@ -120,7 +120,7 @@ td.alert {
   border-radius: 999px;
   border: 1px solid var(--c);
   background: color-mix(in srgb, var(--c) 14%, transparent);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 
   .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); }
 }
@@ -131,7 +131,7 @@ td.alert {
   padding: 0;
   display: grid;
   gap: 0.35rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 
   li {
     display: grid;
@@ -142,12 +142,12 @@ td.alert {
 
   small {
     grid-column: 1 / -1;
-    font-size: 0.75rem;
+    font-size: var(--fs-xs);
   }
 }
 
 .wall {
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   padding: 0.5rem 0.7rem;
   border-radius: 8px;
   background: color-mix(in srgb, var(--bad) 12%, transparent);
@@ -204,7 +204,7 @@ td.alert {
   }
 
   .v {
-    font-size: 2.2rem;
+    font-size: var(--fs-3xl);
   }
 }
 
@@ -229,7 +229,7 @@ td.alert {
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
   font-weight: 700;
-  font-size: 0.82rem;
+  font-size: var(--fs-s);
   background: var(--surface-2);
   color: var(--text-primary);
   border: 1px solid var(--surface-3);
@@ -259,7 +259,7 @@ td.alert {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   color: var(--text-secondary);
   cursor: pointer;
   min-height: 36px;

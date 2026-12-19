@@ -39,6 +39,31 @@ describe('matchPlan', () => {
     expect(byKey(m, e).runs).toEqual([tue.id]);
   });
 
+  it('sortie nommée comme une séance de la semaine : rapprochée d’elle même sans détail', () => {
+    // Semaine réelle : côte et seuil inversés, la côte du samedi pas encore analysée (classée footing)
+    const hill = ses('2026-12-08', 'quality', 55, 'Côte 8 × 120 m');
+    const easy = ses('2026-12-09', 'easy', 46, 'Footing');
+    const tempo = ses('2026-12-12', 'quality', 57, 'Seuil 3 × 8\'');
+    const long = ses('2026-12-13', 'long', 46, 'Sortie longue');
+    const tue = run('2026-12-08', 'tempo', 56, { name: 'Seuil 3 × 8\'' });
+    const wed = run('2026-12-09', 'easy', 46, { name: 'Footing' });
+    const sat = run('2026-12-12', 'easy', 48, { name: 'côte 8 × 120 m' });
+    const m = matchPlan([hill, easy, tempo, long], [tue, wed, sat], [], '2026-12-12');
+    expect(byKey(m, hill).runs).toEqual([sat.id]);
+    expect(byKey(m, easy).runs).toEqual([wed.id]);
+    expect(byKey(m, tempo).runs).toEqual([tue.id]);
+    expect(byKey(m, long).runs).toEqual([]);
+  });
+
+  it('nom banal (« Footing ») un autre jour : ne vole pas la sortie longue du dimanche', () => {
+    const easy = ses('2026-12-08', 'easy', 45, 'Footing');
+    const long = ses('2026-12-13', 'long', 100, 'Sortie longue');
+    const sun = run('2026-12-13', 'easy', 75, { name: 'Footing' });
+    const m = matchPlan([easy, long], [sun], [], '2026-12-14');
+    expect(byKey(m, long).runs).toEqual([sun.id]);
+    expect(byKey(m, easy).runs).toEqual([]);
+  });
+
   it('deux footings identiques, une sortie : le plus proche en jours, sans question (interchangeables)', () => {
     const thu = ses('2026-12-10', 'easy', 40);
     const fri = ses('2026-12-11', 'easy', 40);

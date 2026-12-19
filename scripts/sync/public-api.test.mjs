@@ -100,6 +100,8 @@ const GARMIN_KEY = 'cle-personnelle-garmin-0123456789';
 const GARMIN_JWT = `${b64('{"alg":"none"}')}.${b64(JSON.stringify({ exp: 2_000_000_000 }))}.sig`;
 const GARMIN_FIT = new Uint8Array(3000).fill(7);
 GARMIN_FIT.set([...'.FIT'].map((c) => c.charCodeAt(0)), 8);
+const garminGate = { open: null, wait: null };
+garminGate.wait = new Promise((r) => (garminGate.open = r));
 /** Garmin simulé : jeton contre la clé, liste d'activités, fichier d'origine (octets quelconques), profil hors liste */
 const fakeGarmin = async (url, init) => {
   const u = new URL(url);
@@ -111,6 +113,8 @@ const fakeGarmin = async (url, init) => {
     return new Response(JSON.stringify([{ activityId: 42, activityName: 'Sortie', startTimeLocal: '2026-10-20 08:00:00', activityType: { typeKey: 'running' }, distance: 10000, movingDuration: 3000 }]), { headers: { 'content-type': 'application/json;charset=UTF-8' } });
   if (u.pathname === '/download-service/files/activity/42') return new Response(GARMIN_FIT, { headers: { 'content-type': 'application/x-zip-compressed' } });
   if (u.pathname === '/download-service/files/activity/43') return new Response('<html>', { headers: { 'content-type': 'text/html' } });
+  // Téléchargement lent : retenu jusqu'à `garminGate.open()`
+  if (u.pathname === '/download-service/files/activity/44') return garminGate.wait.then(() => new Response(GARMIN_FIT, { headers: { 'content-type': 'application/x-zip-compressed' } }));
   return new Response('', { status: 404 });
 };
 const fakeFetch = async (url, init) => {
@@ -593,6 +597,13 @@ test('relais Garmin : clé et jeton de la personne transmis, liste blanche, sess
   assert.equal(garminCalls.length, before);
   // Type de réponse inattendu : 502, rien de relayé
   assert.equal((await g('GET', '/relay/garmin/api/download-service/files/activity/43', `Bearer ${GARMIN_JWT}`)).status, 502);
+  // Téléchargements simultanés bornés par compte (réponses gardées en mémoire) : le 5e attend son tour (429)
+  const slow = Array.from({ length: 4 }, () => g('GET', '/relay/garmin/api/download-service/files/activity/44', `Bearer ${GARMIN_JWT}`));
+  while (garminCalls.filter((c) => c.path.endsWith('/44')).length < 4) await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await g('GET', '/relay/garmin/api/download-service/files/activity/42', `Bearer ${GARMIN_JWT}`)).status, 429);
+  garminGate.open();
+  assert.deepEqual((await Promise.all(slow)).map((r) => r.status), [200, 200, 200, 200]);
+  assert.equal((await g('GET', '/relay/garmin/api/download-service/files/activity/42', `Bearer ${GARMIN_JWT}`)).status, 200);
   // Le vrai client du moteur, par le relais
   const { garminClient, garminRelayFetch } = await import('#engine/sync/garmin.ts');
   const { fileTokenStore } = await import('#engine/sync/http.ts');

@@ -6,7 +6,7 @@ import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
-import { STATE_LABELS, isRunning, scoreColor, planWeek, planWeekStarts, sessionLink, withLink, withoutLinks } from '../core/plan-view';
+import { STATE_LABELS, isRunning, scoreColor, planWeek, planWeekNumber, planWeekStarts, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { PLAN_KIND_LABELS, PlanTarget, cycleLastDay, cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
 import { duration, num } from '../core/format';
 import { isoDay, parseDay } from '../core/stats';
@@ -41,15 +41,15 @@ const plusDays = (iso: string, n: number) => {
           <button type="button" class="icon-btn" [disabled]="index() === 0" (click)="step(-1)" aria-label="Semaine précédente"><app-icon name="back" /></button>
           <div class="title">
             <span class="kicker">{{ planName() }}</span>
-            <b class="display">Semaine {{ index() + 1 }}<small> sur {{ starts().length }}</small></b>
+            <b class="display">Semaine {{ weekNo().n }}<small> sur {{ weekNo().of }}</small></b>
             <span class="muted small">du {{ date(w.start) }} au {{ date(plus(w.start, 6)) }}{{ w.phase ? ' · ' + w.phase : '' }}</span>
           </div>
           <button type="button" class="icon-btn fwd" [disabled]="index() === starts().length - 1" (click)="step(1)" aria-label="Semaine suivante"><app-icon name="back" /></button>
         </div>
         <div class="rings">
           <app-ring [value]="w.rings.sessions.value" [max]="w.rings.sessions.max" [center]="w.rings.sessions.value + '/' + w.rings.sessions.max" label="Séances" />
-          <app-ring [value]="w.rings.km.value" [max]="w.rings.km.max" color="var(--series-1)" label="km" [sub]="'sur ' + w.rings.km.max" />
-          <app-ring [value]="w.rings.quality.value" [max]="w.rings.quality.max" color="var(--amber)" label="min de qualité" [sub]="'sur ' + w.rings.quality.max" />
+          <app-ring [value]="w.rings.km.value" [max]="w.rings.km.max" label="km" [sub]="'sur ' + w.rings.km.max" />
+          <app-ring [value]="w.rings.quality.value" [max]="w.rings.quality.max" label="min de qualité" [sub]="'sur ' + w.rings.quality.max" />
         </div>
         <div class="tiles">
           <div><span class="label">Assiduité 4 sem.</span><span class="v">{{ pct(m.adherence.last4.pct) }}</span>
@@ -156,14 +156,14 @@ const plusDays = (iso: string, n: number) => {
     .nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .fwd app-icon { transform: scaleX(-1); display: inline-flex; }
     .title { display: grid; justify-items: center; text-align: center; gap: 0.1rem; }
-    .kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
-    .display { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 1.7rem; line-height: 1.05; }
+    .kicker { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    .display { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-2xl); line-height: 1.05; }
     .display small { font-size: 0.55em; color: var(--text-secondary); font-weight: 600; }
     .rings { display: flex; justify-content: space-around; gap: 0.5rem; }
     .tiles { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(46%, 130px), 1fr)); }
     .tiles > div { display: grid; gap: 0.1rem; padding: 0.6rem 0.7rem; border-radius: var(--radius); background: var(--surface-2); }
-    .label { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-    .v { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .v { font-family: var(--font-mono); font-size: var(--fs-l); font-weight: 600; font-variant-numeric: tabular-nums; }
     .v small { font-size: 0.65em; color: var(--text-secondary); }
     .note { margin: 0; }
     .days { display: grid; padding-top: 0.3rem; padding-bottom: 0.3rem; }
@@ -171,31 +171,31 @@ const plusDays = (iso: string, n: number) => {
     .day:first-child { border-top: 0; }
     .day.today { margin: 0 -1rem; padding-left: 1rem; padding-right: 1rem; background: color-mix(in srgb, var(--accent-fill) 7%, transparent); }
     .day.today .dname { color: var(--accent-text); }
-    .dname { display: grid; align-content: start; font-family: var(--font-mono); font-size: 0.78rem; text-transform: uppercase; color: var(--text-secondary); padding-top: 0.15rem; }
-    .dname small { font-size: 0.72rem; color: var(--text-muted); text-transform: none; }
+    .dname { display: grid; align-content: start; font-family: var(--font-mono); font-size: var(--fs-s); text-transform: uppercase; color: var(--text-secondary); padding-top: 0.15rem; }
+    .dname small { font-size: var(--fs-xs); color: var(--text-muted); text-transform: none; }
     .items { display: grid; gap: 0.45rem; }
-    .rest { font-size: 0.88rem; padding-top: 0.1rem; }
+    .rest { font-size: var(--fs-m); padding-top: 0.1rem; }
     .item { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; color: inherit; text-decoration: none; min-height: 44px; }
     .txt { display: grid; gap: 0.1rem; min-width: 0; }
     .name { font-weight: 600; color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
     .item[data-state='missed'] .name, .item[data-state='skipped'] .name { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--text-muted); }
-    .pill { flex: none; font-size: 0.72rem; font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 99px; background: var(--surface-3); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-    .pill.key { padding: 0.05rem 0.45rem; font-size: 0.66rem; color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+    .pill { flex: none; font-size: var(--fs-xs); font-weight: 600; padding: 0.15rem 0.55rem; border-radius: 99px; background: var(--surface-3); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .pill.key { padding: 0.05rem 0.45rem; font-size: var(--fs-xs); color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
     .pill.c[data-color='green'], .pill.c:not([data-color]) { background: color-mix(in srgb, var(--accent-fill) 22%, transparent); color: var(--accent-text); }
     .pill.c[data-color='yellow'] { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
     .pill.c[data-color='orange'] { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
     .pill[data-state='late'] { color: var(--amber); }
     .pill[data-state='missed'] { color: var(--bad); }
     .extra .name { font-weight: 500; }
-    .add-str { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 32px; padding: 0 0.6rem; border: 1px dashed var(--border); border-radius: 99px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.78rem; cursor: pointer; }
+    .add-str { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 32px; padding: 0 0.6rem; border: 1px dashed var(--border); border-radius: 99px; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-s); cursor: pointer; }
     .add-str:hover:not(:disabled) { color: var(--accent-text); border-color: var(--accent-text); }
     .doubt { display: grid; gap: 0.5rem; padding: 0.7rem; border-radius: var(--radius); border: 1px dashed var(--series-1); background: var(--surface-2); }
-    .doubt p { margin: 0; font-size: 0.85rem; }
+    .doubt p { margin: 0; font-size: var(--fs-m); }
     .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .foot { margin: 0; }
     .empty { display: grid; gap: 0.6rem; justify-items: start; }
     .empty h2 { margin: 0; }
-    .small { font-size: 0.8rem; }
+    .small { font-size: var(--fs-s); }
     .error { color: var(--bad); margin: 0.5rem 0 0; }
   `,
 })
@@ -213,6 +213,7 @@ export class PlanPage {
 
   protected readonly match = computed(() => this.sci.planMatch());
   protected readonly starts = computed(() => (this.match() ? planWeekStarts(this.match()!) : []));
+  protected readonly weekNo = computed(() => planWeekNumber(this.starts(), this.index()));
   private readonly calendar = computed(() => new Map<string, PlannedSession>(this.sci.planCalendar().map((p) => [sessionKey(p.date, p.name), p])));
   /** Semaine affichée : celle d'aujourd'hui, sinon la plus proche avant */
   private readonly chosen = signal<number | null>(null);

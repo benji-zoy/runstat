@@ -10,7 +10,7 @@ import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
 import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
-import { STATE_LABELS, blockKey, doneSteps, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
+import { STATE_LABELS, blockKey, doneSteps, planWeekNumber, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
 import { freshnessState, pmc } from '../core/insights';
 import { dataAge } from '../core/freshness';
@@ -203,10 +203,10 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
   styles: `
     :host { display: grid; gap: 1rem; }
     .back { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
-    .kicker { margin: 0 0 0.2rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    .kicker { margin: 0 0 0.2rem; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
     .card { display: grid; gap: 0.6rem; }
     .done { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1.1rem; }
-    .parts { display: grid; gap: 0.3rem; font-size: 0.85rem; }
+    .parts { display: grid; gap: 0.3rem; font-size: var(--fs-m); }
     .state { font-weight: 700; }
     .state[data-state='adapted'] { color: var(--amber); }
     .part { display: flex; justify-content: space-between; color: var(--text-secondary); }
@@ -214,19 +214,19 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
     .bar { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-bottom: 0.25rem; }
     .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent-fill); }
     .bar i.warn { background: var(--amber); }
-    .label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
     .run { display: grid; gap: 0.1rem; color: inherit; text-decoration: none; min-height: 44px; align-content: center; }
     .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30%, 110px), 1fr)); gap: 0.6rem; }
     .fig { gap: 0.15rem; padding: 0.7rem 0.85rem; }
-    .v { font-family: var(--font-mono); font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .v { font-family: var(--font-mono); font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .v small { font-size: 0.7em; color: var(--text-secondary); }
-    .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; font-size: 0.9rem; }
+    .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; font-size: var(--fs-m); }
     .phase { margin: 0; }
     .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .shift .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr)); gap: 0.4rem; }
     .day-btn { display: grid; justify-items: center; gap: 0.05rem; min-height: 48px; padding: 0.35rem 0.2rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--text-primary); font: inherit; cursor: pointer; }
-    .day-btn b { font-size: 0.78rem; text-transform: capitalize; }
-    .day-btn span { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-secondary); }
+    .day-btn b { font-size: var(--fs-s); text-transform: capitalize; }
+    .day-btn span { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-secondary); }
     .day-btn:hover:not(:disabled) { border-color: var(--accent-text); }
     .day-btn.warn { border-color: var(--amber); }
     .day-btn:disabled { opacity: 0.5; cursor: default; }
@@ -238,17 +238,17 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
     .light[data-color='orange'] .lamp { background: var(--amber); box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 22%, transparent); }
     .light[data-color='red'] .lamp { background: var(--bad); box-shadow: 0 0 0 5px color-mix(in srgb, var(--bad) 22%, transparent); }
     .l-txt { display: grid; gap: 0.25rem; }
-    .planb { margin: 0.3rem 0 0; font-size: 0.88rem; }
+    .planb { margin: 0.3rem 0 0; font-size: var(--fs-m); }
     .planb .label { margin-right: 0.35rem; }
     .table-wrap { overflow-x: auto; }
-    .reps { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    .reps th { text-align: left; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 0 0.5rem 0.35rem 0; }
+    .reps { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+    .reps th { text-align: left; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: 0 0.5rem 0.35rem 0; }
     .reps td { padding: 0.35rem 0.5rem 0.35rem 0; border-top: 1px solid var(--border); white-space: nowrap; }
-    .reps .st { font-size: 0.72rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 99px; background: color-mix(in srgb, var(--accent-fill) 20%, transparent); color: var(--accent-text); }
+    .reps .st { font-size: var(--fs-xs); font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 99px; background: color-mix(in srgb, var(--accent-fill) 20%, transparent); color: var(--accent-text); }
     .reps tr[data-status='fast'] .st, .reps tr[data-status='slow'] .st { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
     .reps tr[data-status='missing'] .st { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
     .reps tr[data-status='free'] .st { background: var(--surface-3); color: var(--text-secondary); }
-    .small { font-size: 0.8rem; }
+    .small { font-size: var(--fs-s); }
     .error { color: var(--bad); margin: 0; }
   `,
 })
@@ -390,7 +390,10 @@ export class SessionPage {
   protected readonly weekNumber = computed(() => {
     const m = this.sci.planMatch();
     const s = this.session();
-    return m && s ? planWeekStarts(m).indexOf(weekOf(s.date)) + 1 : 0;
+    if (!m || !s) return 0;
+    const starts = planWeekStarts(m);
+    const i = starts.indexOf(weekOf(s.date));
+    return i < 0 ? 0 : planWeekNumber(starts, i).n;
   });
   protected readonly kindLabel = computed(() => (this.session() ? PLAN_KIND_LABELS[this.session()!.kind] : ''));
 
@@ -408,7 +411,7 @@ export class SessionPage {
   });
   protected readonly ringColor = computed(() => {
     const c = scoreColor(this.session()?.completion?.global);
-    return c === 'orange' ? 'var(--bad)' : c === 'yellow' ? 'var(--amber)' : 'var(--accent-fill)';
+    return c === 'orange' ? 'var(--bad)' : c === 'yellow' ? 'var(--amber)' : 'var(--accent)';
   });
 
   protected day = (iso: string) => longDate.format(parseDay(iso));

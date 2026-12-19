@@ -378,17 +378,17 @@ const read = (k: string) => {
     </dialog>
   `,
   styles: `
-    .kicker { margin: 0 0 0.15rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    .kicker { margin: 0 0 0.15rem; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
     .progress { height: 3px; background: var(--surface-3); }
     .progress span { display: block; height: 100%; background: var(--accent-fill); transition: width var(--dur-long, 0.3s) var(--ease-arrivee, ease-out); }
-    .q { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 1.25rem; line-height: 1.15; }
-    .small { margin: 0; font-size: 0.85rem; }
+    .q { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-l); line-height: 1.15; }
+    .small { margin: 0; font-size: var(--fs-m); }
     .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
-    .check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; font-size: 0.92rem; }
+    .check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; font-size: var(--fs-m); }
     .check input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent-fill); flex: none; }
-    .check small { display: block; font-size: 0.78rem; }
+    .check small { display: block; font-size: var(--fs-s); }
     .add { justify-self: start; }
-    .alert { margin: 0; padding: 0.55rem 0.7rem; border-radius: var(--radius-s); background: var(--surface-2); border-left: 3px solid var(--border); font-size: 0.85rem; line-height: 1.4; }
+    .alert { margin: 0; padding: 0.55rem 0.7rem; border-radius: var(--radius-s); background: var(--surface-2); border-left: 3px solid var(--border); font-size: var(--fs-m); line-height: 1.4; }
     .alert.warn { border-left-color: var(--warning); }
     .options { display: grid; gap: 0.45rem; }
     .opt {
@@ -398,10 +398,10 @@ const read = (k: string) => {
     }
     .opt.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
     .card-opt { flex-direction: column; align-items: flex-start; }
-    .card-opt small { font-weight: 400; font-size: 0.83rem; }
+    .card-opt small { font-weight: 400; font-size: var(--fs-s); }
     .card-opt .tag { margin-left: 0.45rem; }
-    .tag { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; background: var(--accent-fill); color: var(--on-accent); }
-    .nums .chip { min-width: 44px; min-height: 44px; font-size: 1rem; }
+    .tag { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: var(--fs-xs); font-weight: 700; background: var(--accent-fill); color: var(--on-accent); }
+    .nums .chip { min-width: 44px; min-height: 44px; font-size: var(--fs-base); }
     /* Jour, zone du corps, croix : toujours sur une ligne, la croix au bout (téléphone compris) */
     .renfo-row { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) 40px; align-items: center; gap: 0.4rem; }
     .renfo-row select { min-width: 0; width: 100%; }
@@ -412,11 +412,11 @@ const read = (k: string) => {
       display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; cursor: pointer;
       color: var(--text-secondary); background: transparent; border: 1px solid var(--border); border-radius: var(--radius-s);
     }
-    .summary { margin: 0; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--surface-2); font-size: 0.9rem; line-height: 1.5; }
+    .summary { margin: 0; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--surface-2); font-size: var(--fs-m); line-height: 1.5; }
     .opts { display: flex; flex-wrap: wrap; align-items: end; gap: 0.9rem 1.5rem; }
-    .preview summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--accent-text); }
+    .preview summary { cursor: pointer; font-weight: 600; font-size: var(--fs-m); color: var(--accent-text); }
     .preview pre { margin: 0.5rem 0 0; max-height: 40vh; overflow: auto; padding: 0.7rem; border-radius: 8px; background: var(--surface-2); font: 0.75rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .status { margin: 0; font-size: 0.85rem; color: var(--accent-text); }
+    .status { margin: 0; font-size: var(--fs-m); color: var(--accent-text); }
     /* Récapitulatif : partager, télécharger et copier sur une seule ligne, téléphone compris */
     footer.recap { flex-wrap: nowrap; }
     @media (max-width: 640px) {
@@ -424,7 +424,7 @@ const read = (k: string) => {
       footer.recap .spacer { display: none; }
       footer.recap .back-label { display: none; }
       footer.recap .back { flex: none; padding-inline: 0.6rem; }
-      footer.recap .act { flex: 1 1 0; min-width: 0; justify-content: center; gap: 0.3rem; padding-inline: 0.4rem; font-size: 0.85rem; white-space: nowrap; }
+      footer.recap .act { flex: 1 1 0; min-width: 0; justify-content: center; gap: 0.3rem; padding-inline: 0.4rem; font-size: var(--fs-m); white-space: nowrap; }
     }
   `,
 })

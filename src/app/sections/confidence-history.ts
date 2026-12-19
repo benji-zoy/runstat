@@ -44,7 +44,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short'
     .summary b { color: var(--text-primary); }
     .summary .up { color: var(--good-text, var(--good)); }
     .summary .down { color: var(--serious); }
-    .small { margin: 0; font-size: 0.82rem; }
+    .small { margin: 0; font-size: var(--fs-s); }
     .loading { margin: 0; min-height: 240px; display: grid; place-items: center; }
   `,
 })

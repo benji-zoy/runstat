@@ -133,10 +133,10 @@ type Step = 'serveur' | 'lien' | 'accord' | 'passkey' | 'creer' | 'code' | 'deve
   `,
   styles: `
     .join { max-width: 560px; margin: 1.5rem auto; display: grid; gap: 0.8rem; }
-    .join h1 { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 1.6rem; }
+    .join h1 { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: var(--fs-2xl); }
     .join p { margin: 0; }
     .host { font: 600 0.95rem ui-monospace, monospace; overflow-wrap: anywhere; padding: 0.5rem 0.7rem; background: var(--surface-2); border-radius: var(--radius); }
-    .code { font-size: 1.15rem; letter-spacing: 0.04em; user-select: all; }
+    .code { font-size: var(--fs-l); letter-spacing: 0.04em; user-select: all; }
     .warn { padding: 0.5rem 0.7rem; border-left: 3px solid var(--warning); background: var(--surface-2); border-radius: var(--radius-s); }
     .check { display: flex; gap: 0.5rem; align-items: flex-start; }
     .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

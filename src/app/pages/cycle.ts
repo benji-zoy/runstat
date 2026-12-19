@@ -128,22 +128,22 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     :host { display: grid; gap: 1.1rem; }
     .back { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem; color: var(--accent-text); font-weight: 600; text-decoration: none; }
     .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-    .kicker { margin: 0 0 0.2rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
-    .countdown { font-size: 2.2rem; color: var(--accent); white-space: nowrap; }
-    .note { margin: 0; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--surface-2); border-left: 3px solid var(--accent); font-size: 0.88rem; }
+    .kicker { margin: 0 0 0.2rem; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    .countdown { font-size: var(--fs-3xl); color: var(--accent); white-space: nowrap; }
+    .note { margin: 0; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--surface-2); border-left: 3px solid var(--accent); font-size: var(--fs-m); }
     .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin: -0.4rem 0 -0.3rem; }
     .panel { display: grid; gap: 1rem; }
     .panel h2 { margin: 0; }
     .panel .sub { margin: 0.4rem 0 0; font-size: 1rem; }
     .figures { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); }
     .figures > div { display: grid; gap: 0.2rem; align-content: start; }
-    .label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-    .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 1.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-2xl); line-height: 1; font-variant-numeric: tabular-nums; }
     .v small { font-family: var(--font-body); font-size: 0.42em; font-weight: 600; color: var(--text-secondary); }
     .v.warn { color: var(--warning); }
-    .small { font-size: 0.8rem; }
+    .small { font-size: var(--fs-s); }
     .weeks { display: grid; gap: 0.35rem; }
-    .week { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; font-size: 0.82rem; }
+    .week { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; font-size: var(--fs-s); }
     .week.future { opacity: 0.55; }
     .w-label { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
     .bars { position: relative; height: 12px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
@@ -151,15 +151,15 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     .bar.planned { background: color-mix(in srgb, var(--accent) 30%, transparent); }
     .bar.done { top: 3px; bottom: 3px; background: var(--accent-fill); }
     .w-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .legend { margin: 0; font-size: 0.78rem; display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+    .legend { margin: 0; font-size: var(--fs-s); display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
     .dot.planned { background: color-mix(in srgb, var(--accent) 30%, transparent); }
     .dot.done { background: var(--accent-fill); }
     .test { display: grid; gap: 0.3rem; color: inherit; text-decoration: none; }
-    .go { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent-text); font-size: 0.85rem; font-weight: 600; }
+    .go { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent-text); font-size: var(--fs-m); font-weight: 600; }
     .missing { display: grid; gap: 0.75rem; justify-items: start; }
     @media (max-width: 600px) {
-      .countdown { font-size: 1.6rem; }
+      .countdown { font-size: var(--fs-2xl); }
       .week { grid-template-columns: 3.4rem minmax(0, 1fr); }
       .w-meta { grid-column: 2; }
     }

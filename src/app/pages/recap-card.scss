@@ -46,7 +46,7 @@
 }
 
 .lead {
-  font-size: 1.05rem;
+  font-size: var(--fs-base);
   line-height: 1.35;
 
   b {
@@ -151,7 +151,7 @@
   }
 
   span {
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     line-height: 1.25;
     color: rgb(255 255 255 / 0.68);
   }
@@ -312,7 +312,7 @@
     padding: 0.5rem 0.7rem;
     border-radius: 12px;
     background: rgb(255 255 255 / 0.06);
-    font-size: 0.88rem;
+    font-size: var(--fs-m);
     line-height: 1.3;
   }
 }
@@ -456,12 +456,12 @@
 
 .m-name {
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
   line-height: 1.15;
 }
 
 .m-desc {
-  font-size: 0.64rem;
+  font-size: var(--fs-xs);
   line-height: 1.2;
   color: rgb(255 255 255 / 0.6);
 }
@@ -492,7 +492,7 @@
 
   b {
     font-family: var(--font-body);
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     color: rgb(255 255 255 / 0.65);
   }
 
@@ -509,7 +509,7 @@
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
-  font-size: 0.76rem;
+  font-size: var(--fs-s);
   font-weight: 600;
   line-height: 1.15;
 
@@ -534,7 +534,7 @@
   }
 
   b {
-    font-size: 1.1rem;
+    font-size: var(--fs-l);
   }
 }
 
@@ -546,6 +546,6 @@
   border-radius: 50%;
   background: var(--tone);
   color: var(--ink);
-  font-size: 1.6rem;
+  font-size: var(--fs-2xl);
 }
 

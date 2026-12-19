@@ -24,7 +24,7 @@
 
   .wordmark {
     font-family: var(--font-display); font-stretch: var(--display-stretch);
-    font-size: 1.55rem;
+    font-size: var(--fs-xl);
     font-weight: 800;
     letter-spacing: 0.04em;
     line-height: 1;
@@ -40,7 +40,7 @@
     align-items: center;
     gap: 0.15rem;
     color: var(--text-secondary);
-    font-size: 0.82rem;
+    font-size: var(--fs-s);
     font-weight: 600;
     --icon: 0.85rem;
   }
@@ -124,7 +124,7 @@
     gap: 0.1rem;
 
     b {
-      font-size: 0.92rem;
+      font-size: var(--fs-m);
     }
 
     em {
@@ -133,7 +133,7 @@
       border-radius: 999px;
       background: var(--space-club);
       color: var(--on-space-club);
-      font-size: 0.68rem;
+      font-size: var(--fs-xs);
       font-style: normal;
       font-weight: 700;
       vertical-align: 0.1em;
@@ -141,7 +141,7 @@
 
     small {
       color: var(--text-muted);
-      font-size: 0.76rem;
+      font-size: var(--fs-s);
     }
   }
 }
@@ -160,14 +160,14 @@
     padding: 0.35rem 0.5rem;
 
     .wordmark {
-      font-size: 1.7rem;
+      font-size: var(--fs-2xl);
     }
   }
 }
 
 @media (max-width: 860px) {
   .logo .wordmark {
-    font-size: 1.35rem;
+    font-size: var(--fs-xl);
   }
 }
 

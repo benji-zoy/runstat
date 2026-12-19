@@ -210,8 +210,8 @@ export class VolumeSection {
           {
             label: p.gran === 'year' ? String(p.start.getFullYear()) : 'Distance',
             data: buckets.map((b) => Math.round(b.km * 10) / 10),
-            backgroundColor: C.s1,
-            hoverBackgroundColor: C.s1Hover,
+            backgroundColor: C.accent,
+            hoverBackgroundColor: C.accent,
             ...bars,
           },
         ],

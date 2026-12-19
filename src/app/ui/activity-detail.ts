@@ -8,7 +8,7 @@ import { ChartConfiguration } from 'chart.js';
 import { ChartComponent } from './chart';
 import { decodePolyline } from '../core/polyline';
 import { durability } from '../core/durability';
-import { clock, num, pace } from '../core/format';
+import { clock, num, pace, roundPaceTicks } from '../core/format';
 import { RouteMapComponent } from './route-map';
 import { C, alpha } from './palette';
 import { IconComponent } from './icon';
@@ -35,7 +35,7 @@ const EFFORTS: [string, string][] = [
     <div class="tags">
       <span class="type" [style.--c]="type().color"><i class="dot" aria-hidden="true"></i>{{ type().label }}</span>
       @for (n of notes(); track n) {
-        <span class="notable">⭐ {{ n }}</span>
+        <span class="notable"><app-icon name="star" /> {{ n }}</span>
       }
     </div>
 
@@ -126,10 +126,10 @@ const EFFORTS: [string, string][] = [
   styles: `
     :host { display: grid; gap: 0.9rem; padding: 0.9rem 0.25rem 1.1rem; }
     .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .type, .notable { padding: 0.25rem 0.7rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; }
+    .type, .notable { padding: 0.25rem 0.7rem; border-radius: 999px; font-size: var(--fs-s); font-weight: 600; }
     .type .dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); margin-right: 0.4rem; vertical-align: 0.05em; }
     .type { border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
-    .notable { background: var(--accent-soft); color: var(--accent-text); }
+    .notable { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--accent-soft); color: var(--accent-text); }
     app-route-map { --map-h: 320px; }
     @media (max-width: 800px) { app-route-map { --map-h: 240px; } }
     .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0.9rem 1.25rem; align-items: start; }
@@ -147,17 +147,17 @@ const EFFORTS: [string, string][] = [
     .body { display: grid; gap: 0.8rem; align-content: start; }
     .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.5rem; margin: 0; }
     .metrics div { background: var(--surface-2); border-radius: 8px; padding: 0.5rem 0.7rem; }
-    dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
     dd { margin: 0.1rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
     .fit, .splits { display: grid; gap: 0.5rem; }
-    .wall { margin: 0; font-size: 0.85rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: color-mix(in srgb, var(--bad) 12%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
+    .wall { margin: 0; font-size: var(--fs-m); padding: 0.5rem 0.7rem; border-radius: 8px; background: color-mix(in srgb, var(--bad) 12%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
     .wall b, .dur b { color: var(--text-primary); }
-    .dur { margin: 0; font-size: 0.85rem; color: var(--text-secondary); }
-    .fit-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .dur { margin: 0; font-size: var(--fs-m); color: var(--text-secondary); }
+    .fit-title { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .efforts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .efforts span { display: grid; padding: 0.35rem 0.6rem; background: var(--surface-2); border-radius: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .efforts small { font-size: 0.68rem; font-weight: 400; color: var(--text-muted); }
-    .zones { display: flex; height: 1.4rem; border-radius: 6px; overflow: hidden; gap: 2px; font-size: 0.72rem; }
+    .efforts small { font-size: var(--fs-xs); font-weight: 400; color: var(--text-muted); }
+    .zones { display: flex; height: 1.4rem; border-radius: 6px; overflow: hidden; gap: 2px; font-size: var(--fs-xs); }
     .zones span { display: grid; place-items: center; color: #fff; min-width: 2px; }
     .zones [data-z='0'] { background: var(--series-1); }
     .zones [data-z='1'] { background: var(--series-4); }
@@ -205,7 +205,13 @@ export class ActivityDetailComponent {
       options: {
         scales: {
           x: { grid: { display: false }, ticks: { autoSkipPadding: 4, maxRotation: 0 } },
-          y: { min: vMin * 0.85, max: vMax * 1.05, ticks: { callback: (v) => toPace(Number(v)), maxTicksLimit: 4 } },
+          y: {
+            min: vMin * 0.85,
+            max: vMax * 1.05,
+            // Graduations sur des allures rondes (5:00, 5:30…), pas sur des vitesses rondes qui tombent à 5:33 ou 6:57
+            afterBuildTicks: (axis) => { axis.ticks = roundPaceTicks(axis.min, axis.max); },
+            ticks: { callback: (v) => toPace(Number(v)) },
+          },
         },
         plugins: {
           legend: { display: false },
@@ -298,3 +304,4 @@ export class ActivityDetailComponent {
     return groups.filter((g) => g.rows.some((r) => r.value !== '–'));
   });
 }
+

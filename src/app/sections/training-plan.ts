@@ -98,10 +98,10 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
     .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
     h3 { margin: 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .small { margin: 0; font-size: 0.85rem; }
+    .small { margin: 0; font-size: var(--fs-m); }
     .warn { color: var(--warning); }
     .coros { display: grid; gap: 0.4rem; justify-items: start; }
-    .confirm { display: grid; gap: 0.5rem; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); font-size: 0.88rem; }
+    .confirm { display: grid; gap: 0.5rem; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-m); }
     .confirm p { margin: 0; }
     .del, .add { justify-self: start; }
     .edited { display: flex; gap: 0.4rem; align-items: center; padding: 0.5rem 0.7rem; border-radius: var(--radius); border: 1px solid var(--warning); color: var(--warning); }

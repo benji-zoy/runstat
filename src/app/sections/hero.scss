@@ -9,7 +9,7 @@
 
 .lead {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--fs-l);
   color: var(--text-secondary);
 }
 
@@ -35,7 +35,7 @@
   margin-left: 0.5rem;
   padding: 0.1rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.9rem;
+  font-size: var(--fs-m);
   font-weight: 600;
   background: var(--surface-2);
 
@@ -70,7 +70,7 @@
 }
 
 .value {
-  font-size: 1.9rem;
+  font-size: var(--fs-2xl);
 
   small {
     font-size: 0.5em;
@@ -80,7 +80,7 @@
 }
 
 .delta {
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   font-weight: 600;
   color: var(--text-secondary);
 

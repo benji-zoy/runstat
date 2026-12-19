@@ -217,13 +217,13 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     :host { display: block; }
     .debrief { display: grid; gap: 1.1rem; }
     header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
-    header h3 { color: var(--text-primary); font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; text-transform: uppercase; font-size: 1.8rem; line-height: 1; }
+    header h3 { color: var(--text-primary); font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; text-transform: uppercase; font-size: var(--fs-2xl); line-height: 1; }
     header p { margin: 0.2rem 0 0; }
     .gel { display: inline-flex; vertical-align: middle; --icon: 0.95rem; color: var(--accent-text); }
     .badge { display: inline-flex; align-items: center; gap: 0.3rem; --icon: 1rem; padding: 0.3rem 0.7rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; white-space: nowrap; }
-    h4 { margin: 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    h4 { margin: 0; font-size: var(--fs-s); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     h4 small { text-transform: none; letter-spacing: 0; }
-    .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .label { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem; align-items: center; }
     @media (max-width: 800px) { .hero { grid-template-columns: minmax(0, 1fr); } }
     .time { display: grid; gap: 0.2rem; }
@@ -232,8 +232,8 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     .tile { display: grid; gap: 0.2rem; padding: 0.7rem 0.85rem; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--series-1); }
     .tile[data-tone='good'] { border-left-color: var(--good); }
     .tile[data-tone='warning'] { border-left-color: var(--warning); }
-    .tile b { font-size: 1.15rem; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-    .tile small { font-size: 0.78rem; }
+    .tile b { font-size: var(--fs-l); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+    .tile small { font-size: var(--fs-s); }
     .charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; }
     @media (max-width: 900px) { .charts { grid-template-columns: minmax(0, 1fr); } }
     .charts > div { display: grid; gap: 0.5rem; min-width: 0; }
@@ -244,14 +244,14 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     .close { color: var(--good); font-weight: 700; }
     .blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0.8rem; }
     .block { padding: 0.9rem 1rem; border-radius: 10px; background: var(--surface-2); display: grid; gap: 0.5rem; align-content: start; }
-    .block h5 { margin: 0; font-size: 0.95rem; color: var(--text-primary); }
-    .block ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.4; }
+    .block h5 { margin: 0; font-size: var(--fs-base); color: var(--text-primary); }
+    .block ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; font-size: var(--fs-m); color: var(--text-secondary); line-height: 1.4; }
     .lessons { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; color: var(--text-secondary); line-height: 1.45; }
     .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
     .cols > div { display: grid; gap: 0.5rem; min-width: 0; }
-    .note-inline { display: block; font-size: 0.78rem; margin-top: 0.1rem; white-space: normal; }
-    .small { font-size: 0.8rem; margin: 0; }
+    .note-inline { display: block; font-size: var(--fs-s); margin-top: 0.1rem; white-space: normal; }
+    .small { font-size: var(--fs-s); margin: 0; }
     .kms summary { cursor: pointer; font-weight: 600; margin-bottom: 0.5rem; }
   `,
 })

@@ -1,7 +1,7 @@
 import { matchPlan } from '../../engine/plan/match';
 import { sessionKey } from '../../engine/plan/links';
 import { Activity, PlannedSession } from './models';
-import { doneSteps, planWeek, plannedBlocks, planWeekStarts, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
+import { doneSteps, planWeek, plannedBlocks, planWeekNumber, planWeekStarts, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
 
 const at = '2026-12-14T08:00:00Z';
 
@@ -53,6 +53,10 @@ describe('semaine du plan', () => {
       '2026-12-14',
     );
     expect(planWeekStarts(m)).toEqual(['2026-12-07']);
+    // Un plan du printemps puis le plan en cours, séparés par des semaines sans séance : numérotés chacun depuis 1
+    const starts = ['2026-03-02', '2026-03-09', '2026-03-16', '2026-11-30', '2026-12-07', '2026-12-14'];
+    expect(planWeekNumber(starts, 4)).toEqual({ n: 2, of: 3 });
+    expect(planWeekNumber(starts, 2)).toEqual({ n: 3, of: 3 });
     const w = planWeek(m, '2026-12-07', new Map(cal.map((p) => [sessionKey(p.date, p.name), p])), acts, 330);
     expect(w.rings.sessions).toEqual({ value: 1, max: 2 });
     expect(w.rings.km).toEqual({ value: 17, max: 20 });
@@ -104,6 +108,8 @@ describe('feu', () => {
     expect(sessionLight({ kind: 'long', fresh, hrv: 'critical' }).color).toBe('red');
     expect(sessionLight({ kind: 'easy', fresh, rhr: 'critical', sleepAvg: 330 }).color).toBe('red');
     expect(sessionLight({ kind: 'easy', fresh, rhr: 'good', sleepAvg: 330 }).reasons).toEqual(['nuits courtes (5 h 30 en moyenne)']);
+    // Moyenne non entière : arrondie à la minute avant d'être découpée (jamais « 5 h 60 »)
+    expect(sessionLight({ kind: 'easy', fresh, rhr: 'good', sleepAvg: 359.6 }).reasons).toEqual(['nuits courtes (6 h 00 en moyenne)']);
   });
   it('sans santé : la fraîcheur seule', () => {
     const l = sessionLight({ kind: 'quality', fresh: { tone: 'critical', label: 'Surcharge' } });

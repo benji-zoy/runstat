@@ -82,8 +82,8 @@ let uid = 0;
     .top { stroke: var(--text-primary); stroke-width: 1.5; opacity: 0.8; }
     .hatch { fill: var(--bg); opacity: 0.6; }
     .off { fill: var(--bad); }
-    .axis { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted); }
-    .legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.75rem; color: var(--text-secondary); }
+    .axis { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: var(--fs-xs); color: var(--text-secondary); }
     .legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
     .legend i { width: 10px; height: 10px; border-radius: 2px; }
     .legend i.rest { background: var(--neutral); opacity: 0.6; }

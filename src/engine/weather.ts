@@ -115,6 +115,7 @@ export async function fetchWeather(raw: FileStore, snapshot: FileStore, { fetch:
   // Les archives (réanalyse ERA5) ont environ 5 jours de retard : le reste vient de l'API de prévision.
   const archiveEnd = isoDay(new Date(now.getTime() - 6 * 86_400_000));
   const nextDay = (d: string) => isoDay(new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000));
+  const prevDay = (d: string) => isoDay(new Date(Date.parse(`${d}T12:00:00Z`) - 86_400_000));
 
   for (const [key, g] of groups) {
     try {
@@ -122,12 +123,13 @@ export async function fetchWeather(raw: FileStore, snapshot: FileStore, { fetch:
       const stored = await readJson<{ hourly: Record<string, Hour>; utc?: boolean }>(raw, file);
       const hourly = stored?.utc ? stored.hourly : migrate(stored?.hourly ?? {}, Number(g.lat), Number(g.lon));
       const migrated = Boolean(stored && !stored.utc);
-      // Jours à garder : ceux des sorties et leur lendemain (sortie du soir, qui passe minuit en UTC)
-      const days = new Set(g.dates.flatMap((d) => [d, nextDay(d)]));
-      // Un jour sans direction du vent (cache d'avant son ajout) est re-téléchargé
-      const missing = [...new Set(g.dates)].filter((d) => hourly[`${d}T12:00`]?.dir == null).sort();
+      // Jours à garder (en UTC) : ceux des sorties, leur veille (sortie du matin à l'est de Greenwich, ou à Paris entre minuit
+      // et 2 h) et leur lendemain (sortie du soir à l'ouest)
+      const days = new Set(g.dates.flatMap((d) => [prevDay(d), d, nextDay(d)]));
+      // Re-téléchargé : jour sans direction du vent (cache d'avant son ajout) ou sans sa veille (cache d'avant son ajout)
+      const missing = [...new Set(g.dates)].filter((d) => hourly[`${d}T12:00`]?.dir == null || !hourly[`${prevDay(d)}T23:00`]).sort();
       if (missing.length) {
-        const start = missing[0];
+        const start = prevDay(missing[0]);
         const end = nextDay(missing[missing.length - 1]);
         const merge = (data: OpenMeteoHourly) => Object.assign(hourly, keepDays(hours(data), days));
         if (start <= archiveEnd) {

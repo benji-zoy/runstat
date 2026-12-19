@@ -30,6 +30,7 @@
 //   DELETE /api/account { confirm: <id> } → suppression du compte d'un proche hébergé par lui-même (tailnet ; pas le propriétaire)
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import {
   ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePlan, validatePlanLinks, validateSources,
   writeJsonAtomic,
@@ -73,10 +74,11 @@ export function lanLocked(zone, multi, path, method = 'GET') {
 
 const LAN_REFUSED = 'possible seulement par l’adresse Tailscale (réseau local non protégé)';
 
-const send = (res, status, body) => {
+const send = (res, status, body, headers = {}) => {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    ...headers,
   });
   res.end(JSON.stringify(body));
 };
@@ -115,13 +117,26 @@ function readState(raw) {
 
 /** Taille d'un dossier (octets), récursive */
 export function dirSize(dir) {
-  if (!existsSync(dir)) return 0;
   let total = 0;
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
+  // Un run écrit en .tmp puis renomme : un fichier ou dossier peut disparaître entre la liste et la mesure
+  for (const e of listDir(dir)) {
     const p = join(dir, e.name);
-    total += e.isDirectory() ? dirSize(p) : e.isFile() ? statSync(p).size : 0;
+    total += e.isDirectory() ? dirSize(p) : e.isFile() ? (statSync(p, { throwIfNoEntry: false })?.size ?? 0) : 0;
   }
   return total;
+}
+
+/** Version de la liste des comptes (ETag de GET /api/admin/users, exigé en If-Match par le PUT) */
+const usersTag = (users) => `"${createHash('sha256').update(JSON.stringify(users.map(({ legacy, ...u }) => u))).digest('base64url').slice(0, 22)}"`;
+
+/** Entrées d'un dossier, vide s'il n'existe pas (ou plus) */
+function listDir(dir) {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  }
 }
 
 /**
@@ -145,9 +160,8 @@ export function ensureUserDirs(paths) {
  */
 /** Chemins relatifs (avec « / ») de tous les fichiers d'un dossier, sous-dossiers compris ; [] s'il n'existe pas */
 function walk(dir, prefix = '') {
-  if (!existsSync(dir)) return [];
   const out = [];
-  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const e of listDir(dir).sort((a, b) => a.name.localeCompare(b.name))) {
     const rel = prefix ? `${prefix}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(...walk(join(dir, e.name), rel));
     else if (e.isFile()) out.push(rel);
@@ -319,7 +333,16 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
         for (const rel of walk(dir)) {
           if (prefix === 'snapshot' ? !DATA_FILES.has(rel) : !exported(rel)) continue;
           const file = join(dir, rel);
-          yield { path: `${prefix}/${rel}`, data: readFileSync(file), date: statSync(file).mtime };
+          // Fichier retiré par un run depuis la liste : sauté plutôt que l'export coupé au milieu
+          let data, date;
+          try {
+            data = readFileSync(file);
+            date = statSync(file).mtime;
+          } catch (e) {
+            if (e.code === 'ENOENT') continue;
+            throw e;
+          }
+          yield { path: `${prefix}/${rel}`, data, date };
         }
       }
       // Données du Club (amis, défis, encouragements, tracés partagés) : seulement sur une instance à comptes
@@ -347,6 +370,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
     if (body?.confirm !== user.id) return send(res, 400, { error: `confirme en recopiant l’identifiant du compte (${user.id})` });
     if (queue.status(user.id).running) return send(res, 409, { error: 'une synchro est en cours : réessaie dans quelques minutes' });
     queue.forget(user.id);
+    acc = accounts(); // relu après le corps : une liste lue avant écraserait un changement fait entre-temps
     saveUsers(acc.dir, acc.users.filter((u) => u.id !== user.id).map(({ legacy, ...u }) => u));
     authStore().revokeAll(user.id);
     socialOf(acc).store.forget(user.id);
@@ -369,9 +393,9 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
   /** Invitation d'un proche local-first : compte créé s'il n'existe pas (mode local, sans login Tailscale) */
   async function invite(req, res) {
     if (!appUrl || !publicUrl) return send(res, 503, { error: 'accès public non configuré (RUNSTAT_APP_URL, RUNSTAT_PUBLIC_URL)' });
-    const acc = accounts();
     try {
       const body = await readBody(req);
+      const acc = accounts(); // relu après le corps, comme toute écriture de users.json
       if (!body || typeof body !== 'object' || typeof body.id !== 'string') throw new InvalidEntry(['identifiant attendu']);
       let target = acc.users.find((u) => u.id === body.id);
       if (!target) {
@@ -389,11 +413,18 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
 
   /** Comptes de l'instance : le propriétaire garde son compte, son rôle et le login de la requête */
   async function admin(req, res, user, headers) {
-    const acc = accounts();
-    if (req.method === 'GET') return send(res, 200, acc.users);
+    if (req.method === 'GET') {
+      const acc = accounts();
+      return send(res, 200, acc.users, { ETag: usersTag(acc.users) });
+    }
     if (req.method !== 'PUT') return send(res, 405, { error: 'méthode non autorisée' });
     try {
       const body = await readBody(req);
+      // Liste relue après le corps et comparée à celle que la page a modifiée : une liste périmée ferait revenir un compte
+      // supprimé entre-temps, ou en retirerait un invité depuis un autre onglet
+      const acc = accounts();
+      if (headers['if-match'] !== usersTag(acc.users))
+        return send(res, 412, { error: 'la liste des comptes a changé entre-temps : rouvre Proches et recommence' });
       const me = Array.isArray(body) ? body.find((u) => u?.id === user.id) : null;
       const login = String(headers['tailscale-user-login'] ?? '').trim().toLowerCase();
       const errors = [];
@@ -409,7 +440,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       // Compte retiré : plus d'amis, de code ni de carte
       for (const old of acc.users) if (!users.some((u) => u.id === old.id)) socialOf(acc).store.forget(old.id);
       log.log?.(`Comptes mis à jour par ${user.id} : ${users.map((u) => u.id).join(', ')}`);
-      return send(res, 200, users);
+      return send(res, 200, users, { ETag: usersTag(users) });
     } catch (e) {
       if (e instanceof InvalidEntry) return send(res, 400, { error: e.message, errors: e.errors });
       throw e;
@@ -479,7 +510,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
         const body = await readBody(req);
         const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
         if (!keys || keys.some((k) => k !== 'name')) throw new InvalidEntry(['seul le champ name est accepté']);
-        return send(res, 200, me(renameUser(acc.dir, acc, user.id, body.name)));
+        return send(res, 200, me(renameUser(acc.dir, accounts(), user.id, body.name)));
       } catch (e) {
         if (e instanceof InvalidEntry) return send(res, 400, { error: e.message, errors: e.errors });
         throw e;

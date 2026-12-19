@@ -53,10 +53,14 @@ export class MeService {
     }
   }
 
+  /** Version de la liste lue (ETag), renvoyée à l'enregistrement : le serveur refuse une liste périmée */
+  private accountsTag: string | null = null;
+
   async accounts(): Promise<Account[]> {
     const res = await fetch('api/admin/users', { headers: { Accept: 'application/json' }, cache: 'no-store' });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new EntryError([json.error ?? `HTTP ${res.status}`]);
+    this.accountsTag = res.headers.get('ETag');
     return json;
   }
 
@@ -92,7 +96,7 @@ export class MeService {
     try {
       res = await fetch('api/admin/users', {
         method: 'PUT',
-        headers: { 'X-RunStat': 'sync', 'Content-Type': 'application/json' },
+        headers: { 'X-RunStat': 'sync', 'Content-Type': 'application/json', ...(this.accountsTag && { 'If-Match': this.accountsTag }) },
         body: JSON.stringify(list),
       });
     } catch {
@@ -100,6 +104,7 @@ export class MeService {
     }
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new EntryError(json.errors ?? [json.error ?? `HTTP ${res.status}`]);
+    this.accountsTag = res.headers.get('ETag');
     return json;
   }
 }

@@ -148,16 +148,16 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
     :host { display: grid; gap: 1rem; align-content: start; }
     :host > .card, :host > section.card { margin: 0; }
     .seg { flex-wrap: wrap; margin: 0.5rem 0; }
-    .back { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-secondary); text-decoration: none; font-size: 0.85rem; --icon: 0.95rem; }
-    h3 { margin: 1rem 0 0.4rem; font-size: 0.9rem; color: var(--text-secondary); }
-    .vs { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .back { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-secondary); text-decoration: none; font-size: var(--fs-m); --icon: 0.95rem; }
+    h3 { margin: 1rem 0 0.4rem; font-size: var(--fs-m); color: var(--text-secondary); }
+    .vs { width: 100%; border-collapse: collapse; font-size: var(--fs-m); }
     .vs th, .vs td { padding: 0.35rem 0.5rem; text-align: right; border-top: 1px solid var(--border); }
-    .vs thead th { border-top: 0; color: var(--text-muted); font-weight: 600; font-size: 0.8rem; }
+    .vs thead th { border-top: 0; color: var(--text-muted); font-weight: 600; font-size: var(--fs-s); }
     .vs th[scope='row'] { text-align: left; font-weight: 600; }
     .vs td { font-family: var(--font-mono); }
     .vs td.lead { color: var(--accent-text); font-weight: 700; }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; margin: 0.5rem 0 1rem; }
-    .stats dt { color: var(--text-muted); font-size: 0.78rem; }
+    .stats dt { color: var(--text-muted); font-size: var(--fs-s); }
     .stats dd { margin: 0; font: 600 1rem var(--font-mono); }
     .shared { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; }
     .shared li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }

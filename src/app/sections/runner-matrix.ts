@@ -14,7 +14,7 @@ const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short',
 const signed = (x: number, d: 0 | 1 = 0) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${num(Math.abs(x), d)}`;
 const hm = (h: number) => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 const DUR_LABELS: Record<number, string> = { 300: '5 min', 1200: '20 min', 3600: '1 h', 7200: '2 h', 10800: '3 h' };
-const TODAY_COLOR = C.s1;
+const TODAY_COLOR = C.accent;
 const THEN_COLOR = C.muted;
 
 /** Valeur d'une métrique dans son unité */
@@ -211,10 +211,10 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
   `,
   styles: `
     :host { display: block; }
-    .small { font-size: 0.82rem; margin: 0; }
+    .small { font-size: var(--fs-s); margin: 0; }
     .txt { color: var(--text-primary); }
     .intro { max-width: 70ch; }
-    h3 small { font-family: var(--font-body); font-size: 0.8rem; font-weight: 400; text-transform: none; }
+    h3 small { font-family: var(--font-body); font-size: var(--fs-s); font-weight: 400; text-transform: none; }
     .layout { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
     .radar { --chart-h: 360px; display: grid; gap: 0.5rem; align-content: start; }
     .legend-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
@@ -227,22 +227,22 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
     }
     .branch:hover { border-color: var(--surface-3); }
     .branch.active { border-color: var(--accent); background: var(--accent-soft); }
-    .b-name { font-weight: 600; font-size: 0.9rem; color: var(--text-secondary); }
-    .b-score { font-size: 2rem; grid-row: span 2; align-self: center; }
+    .b-name { font-weight: 600; font-size: var(--fs-m); color: var(--text-secondary); }
+    .b-score { font-size: var(--fs-2xl); grid-row: span 2; align-self: center; }
     .b-delta { color: var(--text-secondary); }
     .b-abs { grid-column: 1 / -1; color: var(--text-secondary); }
     .b-spark { grid-column: 1 / -1; --chart-h: 44px; }
     .mode { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .mode button {
-      font: inherit; font-size: 0.82rem; font-weight: 600; padding: 0.35rem 0.75rem; border-radius: 999px; cursor: pointer;
+      font: inherit; font-size: var(--fs-s); font-weight: 600; padding: 0.35rem 0.75rem; border-radius: 999px; cursor: pointer;
       border: 1px solid var(--border); background: var(--surface-2); color: var(--text-secondary);
     }
     .mode button.on { color: var(--text-primary); border-color: var(--accent); background: var(--accent-soft); }
     .b-conf { grid-column: 1 / -1; }
-    table.matrix th[scope='row'] { text-transform: none; font-size: 0.85rem; color: var(--text-secondary); letter-spacing: 0; }
+    table.matrix th[scope='row'] { text-transform: none; font-size: var(--fs-m); color: var(--text-secondary); letter-spacing: 0; }
     td.cell { text-align: right; border: 2px solid var(--surface-1); border-radius: 8px; padding: 0.5rem 0.65rem; }
-    td.cell b { display: block; font-size: 0.95rem; }
-    td.cell .pct { display: block; font-size: 0.75rem; opacity: 0.85; }
+    td.cell b { display: block; font-size: var(--fs-base); }
+    td.cell .pct { display: block; font-size: var(--fs-xs); opacity: 0.85; }
     [data-step='1'] { background: var(--seq-1); color: var(--on-seq-lo); }
     [data-step='2'] { background: var(--seq-2); color: var(--on-seq-lo); }
     [data-step='3'] { background: var(--seq-3); color: var(--on-seq-lo); }
@@ -315,7 +315,7 @@ export class RunnerMatrixSection {
             label: "Aujourd'hui",
             data: bs.map(now),
             borderColor: TODAY_COLOR,
-            backgroundColor: alpha(C.s1, 0.18),
+            backgroundColor: alpha(C.accent, 0.18),
             borderWidth: 2,
             pointRadius: 4,
             pointHoverRadius: 6,

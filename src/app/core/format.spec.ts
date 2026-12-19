@@ -1,4 +1,4 @@
-import { clock, duration, parseDuration, parseKmList } from './format';
+import { clock, duration, parseDuration, parseKmList, roundPaceTicks } from './format';
 
 describe('parseDuration', () => {
   it('lit les formats usuels', () => {
@@ -44,5 +44,15 @@ describe('clock et duration avec des secondes non entières', () => {
     expect(duration(3590)).toBe('1 h 00');
     expect(duration(3725)).toBe('1 h 02');
     expect(duration(1500)).toBe('25 min');
+  });
+});
+
+describe('roundPaceTicks', () => {
+  it('allures rondes toutes les 30 s entre la plus lente et la plus rapide', () => {
+    const paces = roundPaceTicks(1000 / 380, 1000 / 249).map((t) => Math.round(1000 / t.value));
+    expect(paces).toEqual([270, 300, 330, 360]);
+  });
+  it('à la minute au-delà de 2 min 30 d’écart', () => {
+    expect(roundPaceTicks(1000 / 600, 1000 / 240).map((t) => Math.round(1000 / t.value))).toEqual([240, 300, 360, 420, 480, 540, 600]);
   });
 });

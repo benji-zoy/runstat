@@ -44,6 +44,9 @@ const ANON_OPTIONS = new Set(['/auth/login/options', '/auth/invitation/options']
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 /** Réponse Garmin relayée : un fichier d'origine (zip du FIT) tient largement dans 32 Mio */
 const MAX_RELAYED = 32 * 2 ** 20;
+/** Relais Garmin lus en même temps (réponses gardées en mémoire, 32 Mio chacune au plus ; conteneur de 1 Go) */
+const MAX_RELAYS_PER_ACCOUNT = 4;
+const MAX_RELAYS = 12;
 const RELAYED_TYPES = /^(application\/json|application\/x-zip-compressed|application\/zip|application\/octet-stream)\b/;
 
 /** Liste d'origines (séparées par des virgules) → origines normalisées */
@@ -503,6 +506,25 @@ export function createPublicApi({
     if (req.method !== 'GET' || !path.startsWith('/relay/garmin/api/')) throw new HttpError(404, 'introuvable');
     if (!BEARER_HEADER.test(auth)) throw new HttpError(400, 'jeton Garmin attendu');
     if (!allowedRequest(garminPath, url.searchParams)) throw new HttpError(400, 'requête Garmin refusée (lecture seule)');
+    const mine = relaying.get(user.id) ?? 0;
+    if (mine >= MAX_RELAYS_PER_ACCOUNT || relayingTotal >= MAX_RELAYS) throw new HttpError(429, 'trop de téléchargements Garmin en même temps');
+    relaying.set(user.id, mine + 1);
+    relayingTotal++;
+    try {
+      return await relayGarminGet(garminPath, url, auth);
+    } finally {
+      relayingTotal--;
+      const left = relaying.get(user.id) - 1;
+      if (left) relaying.set(user.id, left);
+      else relaying.delete(user.id);
+    }
+  }
+
+  /** Relais en cours, par compte et au total */
+  const relaying = new Map();
+  let relayingTotal = 0;
+
+  async function relayGarminGet(garminPath, url, auth) {
     const r = await fetchImpl(`${garminApi}${garminPath}${url.search}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(60_000) });
     if (r.status === 401 || r.status === 403) return (await r.body?.cancel(), { status: r.status, body: { error: 'jeton refusé par Garmin', garmin: true } });
     if ([204, 404, 429].includes(r.status)) return (await r.body?.cancel(), { status: r.status });

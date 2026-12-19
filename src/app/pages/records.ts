@@ -208,21 +208,21 @@ const EFFORT_LABELS: Record<number, string> = {
     .sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.6rem 1rem; }
     .podiums { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
     .podium { display: grid; gap: 0.6rem; align-content: start; }
-    .podium h3 { font-size: 1.05rem; }
+    .podium h3 { font-size: var(--fs-base); }
     ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
     li { display: grid; grid-template-columns: 1.6rem 1fr; align-items: baseline; column-gap: 0.5rem; }
     .rank {
       display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%;
-      font-size: 0.72rem; font-weight: 700; background: var(--surface-2); color: var(--text-muted); align-self: center;
+      font-size: var(--fs-xs); font-weight: 700; background: var(--surface-2); color: var(--text-muted); align-self: center;
     }
     .rank[data-rank='0'] { background: var(--accent-fill); color: var(--on-accent); }
     .when-cell { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
-    .val { font-size: 1.35rem; white-space: nowrap; }
-    .pace { font-family: var(--font-body); font-size: 0.8rem; color: var(--text-muted); margin-left: 0.5rem; }
-    li.first .val { font-size: 1.9rem; color: var(--text-primary); }
+    .val { font-size: var(--fs-xl); white-space: nowrap; }
+    .pace { font-family: var(--font-body); font-size: var(--fs-s); color: var(--text-muted); margin-left: 0.5rem; }
+    li.first .val { font-size: var(--fs-2xl); color: var(--text-primary); }
     li:not(.first) .val { color: var(--text-secondary); }
-    .when { grid-column: 2; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .note { font-size: 0.8rem; margin: 0; }
+    .when { grid-column: 2; font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .note { font-size: var(--fs-s); margin: 0; }
     .scroll { overflow-x: auto; padding: 0.5rem 0.75rem; }
     td.best { color: var(--accent); font-weight: 700; }
   `,

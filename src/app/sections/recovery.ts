@@ -6,12 +6,12 @@ import { ScienceService } from '../core/science.service';
 import { Baseline, Bucket, baselineSeries, efByRecovery, hrvAfterLoad, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
 import { efSeries } from '../core/science';
 import { addDays, isoDay, parseDay } from '../core/stats';
-import { fixed, num } from '../core/format';
+import { duration, fixed, num } from '../core/format';
 import { ChartComponent } from '../ui/chart';
 import { C, alpha } from '../ui/palette';
 
 const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
-const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')}`;
+const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord : jamais « 5 h 60 »
 
 /** Récupération : VFC, FC de repos, sommeil et préparation (Google Health ou COROS ; absente sans source de santé). */
 @Component({
@@ -119,18 +119,18 @@ const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min %
     .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
     .stat { display: grid; gap: 0.35rem; align-content: start; }
     .card { display: grid; gap: 0.8rem; align-content: start; }
-    .label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-    .big { font-size: 2.6rem; }
+    .label { font-size: var(--fs-s); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .big { font-size: var(--fs-3xl); }
     .big small { font-size: 0.4em; color: var(--text-secondary); }
-    .small { font-size: 0.82rem; margin: 0; }
+    .small { font-size: var(--fs-s); margin: 0; }
     .txt { color: var(--text-primary); }
-    h3 small, h4 small { font-family: var(--font-body); font-size: 0.8rem; font-weight: 400; text-transform: none; }
-    h4 { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 1.05rem; text-transform: uppercase; color: var(--text-secondary); }
+    h3 small, h4 small { font-family: var(--font-body); font-size: var(--fs-s); font-weight: 400; text-transform: none; }
+    h4 { margin: 0; font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: var(--fs-base); text-transform: uppercase; color: var(--text-secondary); }
     .sub { margin-top: 0.5rem; }
     .two { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
     .three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
     .pill {
-      justify-self: start; padding: 0.2rem 0.7rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem;
+      justify-self: start; padding: 0.2rem 0.7rem; border-radius: 999px; font-weight: 700; font-size: var(--fs-m);
       background: var(--surface-2); border: 1px solid var(--surface-3);
     }
     .pill[data-tone='good'] { color: var(--good-text); border-color: var(--good); }

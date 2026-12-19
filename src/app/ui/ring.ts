@@ -39,8 +39,8 @@ import { Component, computed, input } from '@angular/core';
       font-family: var(--font-mono); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums;
     }
     .center.long { font-size: 19px; }
-    .label { font-size: 0.8rem; font-weight: 600; }
-    .sub { font-size: 0.72rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .label { font-size: var(--fs-s); font-weight: 600; }
+    .sub { font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
   `,
 })
 export class RingComponent {
@@ -50,7 +50,7 @@ export class RingComponent {
   readonly center = input<string | null>(null);
   readonly label = input<string>('');
   readonly sub = input<string>('');
-  readonly color = input<string>('var(--accent-fill)');
+  readonly color = input<string>('var(--accent)');
   readonly size = input<number>(72);
   readonly thickness = input<number>(10);
 

@@ -341,14 +341,17 @@ test('API : /api/me et administration réservée au propriétaire par le tailnet
   const list = (await json(await api('tailnet', '/api/admin/users', { login: 'alice@exemple.fr' }))).body;
   assert.equal(list.length, 3);
 
-  const owner = { login: 'alice@exemple.fr', method: 'PUT' };
+  // Chaque PUT porte la version de la liste lue (If-Match), sinon 412
+  const tag = async () => (await api('tailnet', '/api/admin/users', { login: 'alice@exemple.fr' })).headers.get('etag');
+  assert.equal((await api('tailnet', '/api/admin/users', { login: 'alice@exemple.fr', method: 'PUT', body: USERS })).status, 412);
+  const put = async (body) => api('tailnet', '/api/admin/users', { login: 'alice@exemple.fr', method: 'PUT', body, headers: { 'If-Match': await tag() } });
   // Le propriétaire ne peut ni se retirer, ni perdre le login de sa requête, ni céder son rôle par erreur
-  assert.equal((await api('tailnet', '/api/admin/users', { ...owner, body: USERS.slice(1) })).status, 400);
-  assert.equal((await api('tailnet', '/api/admin/users', { ...owner, body: [{ ...USERS[0], logins: ['autre@exemple.fr'] }, ...USERS.slice(1)] })).status, 400);
-  assert.equal((await api('tailnet', '/api/admin/users', { ...owner, body: [{ ...USERS[0], role: 'member' }, { ...USERS[1], role: 'owner' }] })).status, 400);
+  assert.equal((await put(USERS.slice(1) )).status, 400);
+  assert.equal((await put([{ ...USERS[0], logins: ['autre@exemple.fr'] }, ...USERS.slice(1)] )).status, 400);
+  assert.equal((await put([{ ...USERS[0], role: 'member' }, { ...USERS[1], role: 'owner' }] )).status, 400);
 
   const dave = { id: 'dave', name: 'Dave', role: 'member', mode: 'hosted', logins: ['dave@exemple.fr'] };
-  const saved = await api('tailnet', '/api/admin/users', { ...owner, body: [...USERS, dave] });
+  const saved = await put([...USERS, dave] );
   assert.equal(saved.status, 200);
   assert.ok(existsSync(join(usersDir, 'dave', 'data-raw')));
   assert.equal((statSync(join(usersDir, 'dave', 'secrets')).mode & 0o777).toString(8), '700');
@@ -357,8 +360,13 @@ test('API : /api/me et administration réservée au propriétaire par le tailnet
   assert.equal((statSync(join(usersDir, 'dave', 'data-raw')).mode & 0o777).toString(8), '755');
   assert.equal((statSync(join(usersDir, 'users.json')).mode & 0o777).toString(8), '644');
   assert.equal((await json(await api('tailnet', '/api/me', { login: 'dave@exemple.fr' }))).body.id, 'dave');
+  // Liste périmée : lue avant un changement fait ailleurs (ici, Dave renommé), refusée au lieu d'annuler ce changement
+  const stale = await tag();
+  assert.equal((await api('tailnet', '/api/me', { login: 'dave@exemple.fr', method: 'PUT', body: { name: 'David' } })).status, 200);
+  assert.equal((await api('tailnet', '/api/admin/users', { login: 'alice@exemple.fr', method: 'PUT', body: [...USERS, dave], headers: { 'If-Match': stale } })).status, 412);
+  assert.equal(JSON.parse(readFileSync(join(usersDir, 'users.json'), 'utf8')).find((u) => u.id === 'dave').name, 'David');
   // Retiré : plus d'accès (ses données restent sur le disque)
-  assert.equal((await api('tailnet', '/api/admin/users', { ...owner, body: USERS })).status, 200);
+  assert.equal((await put(USERS)).status, 200);
   assert.equal((await api('tailnet', '/api/me', { login: 'dave@exemple.fr' })).status, 403);
 });
 
@@ -388,7 +396,7 @@ test('API : invitation d’un proche local-first et réinitialisation, propriét
   });
   const at = (path, opts) => fetch(`http://127.0.0.1:${fresh.address().port}${path}`, {
     method: opts.method ?? 'GET',
-    headers: { 'Tailscale-User-Login': opts.login, 'X-RunStat': 'sync', 'Content-Type': 'application/json' },
+    headers: { 'Tailscale-User-Login': opts.login, 'X-RunStat': 'sync', 'Content-Type': 'application/json', ...(opts.etag && { 'If-Match': opts.etag }) },
     body: opts.body && JSON.stringify(opts.body),
   });
   try {
@@ -416,7 +424,8 @@ test('API : invitation d’un proche local-first et réinitialisation, propriét
     assert.equal((await at('/api/admin/users/bob/reset', owner)).status, 404);
     // Compte retiré de la liste : plus rien ne vaut
     const list = JSON.parse(readFileSync(join(usersDir, 'users.json'), 'utf8')).filter((x) => x.id !== 'erin');
-    assert.equal((await at('/api/admin/users', { login: 'alice@exemple.fr', method: 'PUT', body: list })).status, 200);
+    const etag = (await at('/api/admin/users', { login: 'alice@exemple.fr' })).headers.get('etag');
+    assert.equal((await at('/api/admin/users', { login: 'alice@exemple.fr', method: 'PUT', body: list, etag })).status, 200);
     assert.equal(auth.findCode(code2, 'invite'), null);
   } finally {
     fresh.close();
@@ -590,9 +599,11 @@ test('Proches : retirer un proche local-first révoque son accès et met sa sauv
   const accounts = accountsLoader(dir, null);
   const server = await startApp('tailnet', accounts, new RunQueue({ start: () => 0 }));
   try {
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/users`, {
+    const url = `http://127.0.0.1:${server.address().port}/api/admin/users`;
+    const etag = (await fetch(url, { headers: { 'Tailscale-User-Login': 'alice@exemple.fr' } })).headers.get('etag');
+    const res = await fetch(url, {
       method: 'PUT',
-      headers: { 'Tailscale-User-Login': 'alice@exemple.fr', 'X-RunStat': 'sync', 'Content-Type': 'application/json' },
+      headers: { 'Tailscale-User-Login': 'alice@exemple.fr', 'X-RunStat': 'sync', 'Content-Type': 'application/json', 'If-Match': etag },
       body: JSON.stringify(USERS.filter((u) => u.id !== 'carol')),
     });
     assert.equal(res.status, 200);

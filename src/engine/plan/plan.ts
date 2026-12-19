@@ -152,7 +152,7 @@ export function parseSteps(text: string): StepPart[] | null {
     if (group) {
       const steps = group[2].split('/').map((x) => parseStep(x)).filter((x): x is Step => !!x);
       if (!steps.length || steps.length !== group[2].split('/').length) return null;
-      parts.push({ repeat: Math.min(20, Math.max(1, Number(group[1]))), steps });
+      parts.push({ repeat: Math.max(1, Number(group[1])), steps }); // jamais tronqué : la montre recevrait une autre séance
       continue;
     }
     const step = parseStep(raw);
