@@ -26,6 +26,14 @@ export class BackupError extends Error {
 }
 
 const pad = (v) => String(v).padStart(12, '0');
+/** Sous la pression du quota, l'historique des manifestes est ramené à ce délai (le dernier toujours gardé) */
+export const SHORT_RETENTION_MS = 86_400_000;
+
+/**
+ * Taille occupée par dossier de sauvegarde, gardée entre les requêtes (un BackupStore est créé à chaque requête) : sans elle,
+ * chaque envoi d'objet reparcourait tout le dossier. Ajustée à chaque écriture, recalculée après un ménage ou une suppression.
+ */
+const usageCache = new Map();
 
 export class BackupStore {
   /** `base` : users/<id> */
@@ -56,6 +64,21 @@ export class BackupStore {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   }
 
+  /**
+   * Résumé d'un manifeste (version, date, taille), lu dans le petit fichier `<v>.meta.json` écrit à côté : lister l'historique
+   * ou décider d'un ménage ne reparse plus les manifestes entiers (jusqu'à ~12 Mio chacun). Ancien manifeste sans résumé : lu
+   * une fois, résumé écrit.
+   */
+  meta(version) {
+    const file = join(this.dir, 'manifests', `${pad(version)}.meta.json`);
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+    const m = this.get(version);
+    if (!m) return null;
+    const meta = { version: m.version, createdAt: m.createdAt, size: m.size };
+    writeFileSync(file, JSON.stringify(meta), { mode: 0o640 });
+    return meta;
+  }
+
   latest() {
     const v = this.#versions().at(-1);
     return v ? this.get(v) : null;
@@ -63,10 +86,7 @@ export class BackupStore {
 
   /** Historique (sans les blobs) : le client peut revenir au dernier manifeste qu'il sait déchiffrer */
   list() {
-    return this.#versions().map((v) => {
-      const m = this.get(v);
-      return { version: m.version, createdAt: m.createdAt, size: m.size };
-    });
+    return this.#versions().map((v) => this.meta(v));
   }
 
   hasObject(id) {
@@ -98,7 +118,9 @@ export class BackupStore {
     const file = join(this.dir, 'objects', id);
     if (existsSync(file)) return rmSync(tmp, { force: true }), false;
     chmodSync(tmp, 0o640);
+    const bytes = statSync(tmp).size;
     renameSync(tmp, file);
+    this.#grow(bytes);
     return true;
   }
 
@@ -107,6 +129,19 @@ export class BackupStore {
    * gardées (30 jours) : sinon supprimer puis renvoyer contournerait le quota.
    */
   usage() {
+    const cached = usageCache.get(this.dir);
+    if (cached !== undefined) return cached;
+    const total = this.#measure();
+    usageCache.set(this.dir, total);
+    return total;
+  }
+
+  #grow(bytes) {
+    const cached = usageCache.get(this.dir);
+    if (cached !== undefined) usageCache.set(this.dir, cached + bytes);
+  }
+
+  #measure() {
     const size = (d) => {
       if (!existsSync(d)) return 0;
       let t = 0;
@@ -137,23 +172,29 @@ export class BackupStore {
     this.#mkdir(join(this.dir, 'manifests'));
     const m = { version, createdAt: new Date(this.now()).toISOString(), header, blob, objects: [...new Set(objects)], size: blob.length };
     const file = join(this.dir, 'manifests', `${pad(version)}.json`);
-    writeFileSync(`${file}.tmp`, JSON.stringify(m), { mode: 0o640 });
+    const text = JSON.stringify(m);
+    writeFileSync(`${file}.tmp`, text, { mode: 0o640 });
     renameSync(`${file}.tmp`, file);
+    const meta = JSON.stringify({ version, createdAt: m.createdAt, size: m.size });
+    writeFileSync(join(this.dir, 'manifests', `${pad(version)}.meta.json`), meta, { mode: 0o640 });
+    this.#grow(Buffer.byteLength(text) + meta.length);
     return { version, createdAt: m.createdAt };
   }
 
   /**
    * Ménage : manifestes de plus de 30 jours (sauf le dernier), objets que plus aucun manifeste gardé ne référence (après un
-   * jour de grâce), envois temporaires abandonnés, sauvegardes supprimées depuis plus de 30 jours.
+   * jour de grâce), envois temporaires abandonnés, sauvegardes supprimées depuis plus de 30 jours. `retention` : plus court
+   * quand le quota est atteint (SHORT_RETENTION_MS). Seuls les manifestes gardés sont relus en entier (leurs objets).
    */
-  gc() {
+  gc({ retention = RETENTION_MS } = {}) {
     const now = this.now();
     const versions = this.#versions();
     const keep = new Set();
     for (const v of versions) {
-      const m = this.get(v);
-      if (v !== versions.at(-1) && now - Date.parse(m.createdAt) > RETENTION_MS) rmSync(join(this.dir, 'manifests', `${pad(v)}.json`));
-      else for (const id of m.objects) keep.add(id);
+      const meta = this.meta(v);
+      if (v !== versions.at(-1) && now - Date.parse(meta.createdAt) > retention) {
+        for (const f of [`${pad(v)}.json`, `${pad(v)}.meta.json`]) rmSync(join(this.dir, 'manifests', f), { force: true });
+      } else for (const id of this.get(v).objects) keep.add(id);
     }
     let removed = 0;
     const objects = join(this.dir, 'objects');
@@ -167,6 +208,7 @@ export class BackupStore {
     if (existsSync(this.base))
       for (const d of readdirSync(this.base).filter((f) => /^backup-supprimee-\d+$/.test(f)))
         if (now - Number(d.split('-').at(-1)) > RETENTION_MS) rmSync(join(this.base, d), { recursive: true, force: true });
+    usageCache.delete(this.dir);
     return { removed };
   }
 
@@ -174,6 +216,7 @@ export class BackupStore {
   softDelete() {
     if (!existsSync(this.dir)) return false;
     renameSync(this.dir, join(this.base, `backup-supprimee-${this.now()}`));
+    usageCache.delete(this.dir);
     return true;
   }
 }

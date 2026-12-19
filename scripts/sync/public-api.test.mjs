@@ -426,10 +426,30 @@ test('sauvegarde : dix envois vides ne suffisent pas à tout effacer (30 jours),
   assert.equal(store.latest(), null);
   assert.ok(readdirSync(base_).some((f) => f.startsWith('backup-supprimee-')));
   assert.equal(store.usage(), before);
+  assert.equal(store.usage(), new BackupStore(base_, () => now).usage(), 'taille gardée entre deux instances');
   now += 31 * 86_400_000;
   new BackupStore(base_, () => now).gc();
   assert.ok(!readdirSync(base_).some((f) => f.startsWith('backup-supprimee-')));
   assert.equal(store.usage(), 0);
+});
+
+test('sauvegarde : liste par les résumés, ménage plus court quand le quota est atteint', () => {
+  const base_ = join(dir, 'dave-quota');
+  const store = new BackupStore(base_, () => now);
+  for (let v = 1; v <= 3; v++) store.putManifest({ version: v, header: {}, blob: 'abc'.repeat(v), objects: [] }, v === 1 ? null : v - 1);
+  assert.deepEqual(store.list().map((m) => [m.version, m.size]), [[1, 3], [2, 6], [3, 9]]);
+  // Ancien manifeste sans résumé : lu une fois, résumé écrit
+  rmSync(join(store.dir, 'manifests', '000000000001.meta.json'));
+  assert.equal(store.list()[0].size, 3);
+  assert.ok(existsSync(join(store.dir, 'manifests', '000000000001.meta.json')));
+  const used = store.usage();
+  store.putManifest({ version: 4, header: {}, blob: 'abcd', objects: [] }, 3);
+  assert.ok(store.usage() > used, 'taille mise à jour sans tout reparcourir');
+  now += 2 * 86_400_000;
+  store.gc();
+  assert.equal(store.list().length, 4, '30 jours par défaut');
+  store.gc({ retention: 86_400_000 });
+  assert.deepEqual(store.list().map((m) => m.version), [4]);
 });
 
 test('sauvegarde : suppression avec ré-authentification', async () => {
@@ -591,6 +611,21 @@ test('limites : saturer les demandes de challenge anonymes ne bloque pas les vé
   // Vérification d'une passkey (ici invalide : 400) et session : pas de 429
   assert.equal((await call('POST', '/auth/login', { ip: '192.0.2.201', body: { credential: {} } })).status, 400);
   assert.notEqual((await call('GET', '/auth/session', { ip: '192.0.2.202' })).status, 429);
+  // Ré-authentification d'une session ouverte : hors du plafond global, et ses challenges ne sont pas évincés
+  const token = new AuthStore(dir, () => now).createSession('frank', 'test');
+  const stepup = await call('POST', '/auth/stepup/options', { ip: '192.0.2.203', token });
+  assert.equal(stepup.status, 200);
+  now += 61_000;
+  for (let n = 0; n < 20; n++) for (let i = 0; i < 29; i++) await call('POST', '/auth/login/options', { ip: `192.0.3.${n + 1}` });
+  now += 61_000;
+  for (let n = 0; n < 20; n++) for (let i = 0; i < 29; i++) await call('POST', '/auth/login/options', { ip: `192.0.4.${n + 1}` });
+  // 1 160 challenges anonymes depuis (au-delà des 500 gardés) : celui de la ré-authentification attend toujours
+  const verify = await call('POST', '/auth/stepup', {
+    ip: '192.0.2.204',
+    token,
+    body: { credential: { id: 'x', response: { clientDataJSON: b64(JSON.stringify({ type: 'webauthn.get', challenge: stepup.body.challenge, origin: APP })) } } },
+  });
+  assert.notEqual(verify.body?.error, 'demande expirée : recommence');
   now += 61_000;
   assert.equal((await call('POST', '/auth/login/options', { ip: '192.0.2.200' })).status, 200);
 });

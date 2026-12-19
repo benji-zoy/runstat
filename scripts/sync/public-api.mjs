@@ -29,7 +29,7 @@ import { isIPv4, isIPv6 } from 'node:net';
 import { Readable } from 'node:stream';
 import { allowedRequest, API_KEY_HEADER, BEARER_HEADER, GARMIN_API_URL, GARMIN_TOKEN_PATH, JWT } from '#engine/sync/garmin.ts';
 import { AuthStore } from './auth-store.mjs';
-import { BackupError, BackupStore, MAX_OBJECT, OBJECT_ID } from './backup-store.mjs';
+import { BackupError, BackupStore, MAX_OBJECT, OBJECT_ID, SHORT_RETENTION_MS } from './backup-store.mjs';
 import { ALGORITHMS, WebAuthnError, challengeOf, verifyAssertion, verifyRegistration } from './webauthn.mjs';
 import { renameUser, userPaths } from './accounts.mjs';
 import { InvalidEntry } from './entries.mjs';
@@ -40,6 +40,7 @@ const MAX_JSON = 64 * 1024;
 const MAX_MANIFEST = 12 * 2 ** 20;
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const MAX_CHALLENGES = 500;
+const ANON_OPTIONS = new Set(['/auth/login/options', '/auth/invitation/options']);
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 /** Réponse Garmin relayée : un fichier d'origine (zip du FIT) tient largement dans 32 Mio */
 const MAX_RELAYED = 32 * 2 ** 20;
@@ -182,14 +183,24 @@ export function createPublicApi({
 
   const userById = (id) => accounts().users.find((u) => u.id === id && u.mode === 'local') ?? null;
   const backupOf = (user) => new BackupStore(userPaths(accounts(), user).base, now);
+  /** Dernier ménage opportuniste par compte */
+  const lastGc = new Map();
+  const GC_EVERY_MS = 3_600_000;
   /** Octets réservés par les envois d'objets en cours, par compte : des envois simultanés ne passent pas tous le quota */
   const reserved = new Map();
   const publicUser = (u) => ({ id: u.id, name: u.name });
 
+  /**
+   * Challenges en attente. Anonymes (connexion, invitation) : MAX_CHALLENGES au plus, les plus anciens évincés. Ceux d'une
+   * session ouverte (ré-authentification, ajout de passkey) : 5 par session, jamais évincés par des demandes anonymes (sinon
+   * quelques adresses suffisaient à bloquer la ré-authentification de tout le monde).
+   */
   function newChallenge(data) {
     const t = now();
     for (const [k, v] of challenges) if (v.expires <= t) challenges.delete(k);
-    while (challenges.size >= MAX_CHALLENGES) challenges.delete(challenges.keys().next().value);
+    const same = [...challenges].filter(([, v]) => (data.session ? v.session === data.session : !v.session));
+    const cap = data.session ? 5 : MAX_CHALLENGES;
+    for (const [k] of same.slice(0, Math.max(0, same.length - cap + 1))) challenges.delete(k);
     const challenge = randomBytes(32).toString('base64url');
     challenges.set(challenge, { ...data, expires: t + CHALLENGE_TTL_MS });
     return challenge;
@@ -393,10 +404,13 @@ export function createPublicApi({
       const expected = req.headers['if-none-match'] === '*' ? null : /^"v(\d{1,12})"$/.exec(ifMatch ?? '')?.[1];
       if (expected === undefined) throw new HttpError(428, 'If-Match: "v<version>" ou If-None-Match: * attendu');
       const body = await readJson(req, MAX_MANIFEST);
+      // Quota atteint : l'historique des manifestes est d'abord ramené à 24 h (sinon 30 jours de manifestes bloquaient tout)
+      if (store.usage() > quotaBytes) store.gc({ retention: SHORT_RETENTION_MS });
       if (store.usage() > quotaBytes) throw new HttpError(507, 'sauvegarde pleine');
       const saved = store.putManifest(body, expected === null ? null : Number(expected));
-      // Ménage opportuniste (manifestes de plus de 30 jours, objets orphelins)
-      store.gc();
+      // Ménage opportuniste (manifestes de plus de 30 jours, objets orphelins), au plus une fois par heure et par compte :
+      // il relit tous les manifestes gardés, de façon synchrone (le ménage des 6 h passe aussi)
+      if (now() - (lastGc.get(user.id) ?? 0) > GC_EVERY_MS) (lastGc.set(user.id, now()), store.gc());
       return { status: 201, body: saved, headers: { ETag: `"v${saved.version}"` } };
     }
     if (m === 'POST' && path === '/backup/objects/missing') {
@@ -590,7 +604,8 @@ export function createPublicApi({
     if (!area || !accounts().multi) return finish(404, { error: 'introuvable' });
     // Adresse du client : posée par nginx (:82) d'après la valeur la plus à droite de X-Forwarded-For (celle de Funnel)
     const ip = String(req.headers['x-real-ip'] ?? req.socket.remoteAddress ?? '?');
-    if (area === 'auth' && (!limits.authIp.take(ipKey(ip)) || (path.endsWith('/options') && !limits.authOptions.take('*'))))
+    // Plafond global : demandes de challenge anonymes seulement (celles d'une session ouverte sont bornées par session)
+    if (area === 'auth' && (!limits.authIp.take(ipKey(ip)) || (ANON_OPTIONS.has(path) && !limits.authOptions.take('*'))))
       return finish(429, { error: 'trop de tentatives : réessaie dans une minute' });
     try {
       const out = await (area === 'auth' ? authRoutes : area === 'backup' ? backupRoutes : area === 'social' ? socialRoutes : relayRoutes)(req, res, path, ctx, url);

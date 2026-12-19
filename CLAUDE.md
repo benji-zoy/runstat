@@ -66,7 +66,12 @@ VO₂max et prédictions de la montre, ratio de charge, quota FIT) ; sans santé
   dans `fit/`, GPX/TCX dans `tracks/*.gz` lus par `src/engine/fit/track.ts` (même structure que `fit-file-parser`, puis `analyse()` du moteur).
   Lecteur zip maison (`zip.mjs`, zip64, sans dépendance). Le numéro du fichier de l'archive n'est pas l'id de l'activité.
   Bornes contre une archive piégée : une entrée du zip ne sert qu'une fois (même pointée par plusieurs lignes du CSV), 256 Mio par
-  entrée, `MAX_IMPORT_BYTES` (8 Gio décompressés par import), `MAX_CENTRAL_DIR` (64 Mio) ; `mem_limit: 1g` sur runstat-sync.
+  entrée, `MAX_IMPORT_BYTES` (8 Gio décompressés par import, ramenés à l'espace restant du compte : `RUNSTAT_IMPORT_MAX_BYTES` posé par
+  `server.mjs`), `MAX_CENTRAL_DIR` (64 Mio) ; envoi refusé si la taille annoncée dépasse l'espace restant ; `mem_limit: 1g` sur
+  runstat-sync. Run tué (signal) : `server.mjs` retire le verrou et l'archive et le compte comme un échec ; au démarrage, archives en
+  attente (`data-raw/import/`, file en mémoire perdue) et verrous effacés. Verrou `.sync.lock` créé en `wx`, repris si son processus
+  n'existe plus. Jetons (`nodeTokens`) : un fichier réécrit par un autre depuis la lecture du run (reconnexion depuis le site) n'est
+  pas écrasé ; « Envoyer dans COROS » ne reporte que le statut sur la version actuelle du plan (modifié entre-temps → `editedAt`).
 - **API REST Strava** (`strava.mjs`, GET sur la liste blanche `READ_PATHS`) : le MCP officiel `mcp.strava.com` est réservé à Claude et aux
   abonnés, et la politique API interdit de le relayer. Pas d'appli commune : chacun crée la sienne sur strava.com/settings/api
   (abonnement Strava requis pour la créer ; sinon, l'archive), avec pour **Authorization Callback Domain l'hôte ts.net du site**
@@ -311,7 +316,9 @@ l'invitation, de la passkey et du jeton de session (Bearer, sans cookie).
   passkey, supprimer la sauvegarde ; une session ouverte par un lien n'en vaut pas une.
 - `backup-store.mjs` (`users/<id>/backup/`) : objets chiffrés immuables nommés par un HMAC (64 hex, 32 Mio au plus), manifestes
   versionnés (`If-Match: "v<n>"` / `If-None-Match: *`, 412 si périmé, 409 si des objets manquent) avec en-tête clair (dérivation,
-  clé enveloppée) et blob chiffré ; manifestes et objets gardés 30 jours quel que soit leur nombre (le dernier toujours), ménage toutes
+  clé enveloppée) et blob chiffré, plus un résumé `<v>.meta.json` (version, date, taille : `list()` et le ménage ne reparsent pas les
+  manifestes) ; taille occupée gardée en mémoire et ajustée à chaque écriture ; ménage opportuniste au plus une fois par heure et par
+  compte ; quota atteint → historique ramené à 24 h (`SHORT_RETENTION_MS`) avant le 507 ; manifestes et objets gardés 30 jours quel que soit leur nombre (le dernier toujours), ménage toutes
   les 6 h (`gcAllBackups` : aussi les dossiers des comptes retirés, dont la sauvegarde restante passe en suppression douce, purgée
   après 30 jours, dossier effacé une fois vide ; données d'un hébergé retiré gardées) ; `DELETE /backup` = suppression douce (30 jours).
 - Relais : `POST /relay/google/token` et `GET /relay/google/client` (identifiant public du client et adresses de retour) seulement (secret du client Google du propriétaire ajouté côté serveur ; `authorization_code`
@@ -326,7 +333,9 @@ l'invitation, de la passkey et du jeton de session (Bearer, sans cookie).
   `MAX_FIT_BYTES`) acceptent le CORS. Les jetons Google des proches transitent donc en clair par le NAS à chaque renouvellement, et
   la clé, le jeton et les données Garmin à chaque synchro Garmin.
 - Limites : `/auth` 30/min par adresse (`ipKey` : le /64 en IPv6), plus 300/min au total pour les seules demandes de challenge
-  (`…/options`) : les saturer ne bloque ni les vérifications ni les sessions ouvertes ; sauvegarde 1 200 requêtes / 10 min par compte.
+  anonymes (`/auth/login/options`, `/auth/invitation/options`) : les saturer ne bloque ni les vérifications ni les sessions ouvertes ;
+  challenges anonymes : 500 en attente au plus, ceux d'une session (ré-authentification, ajout de passkey) : 5 par session, jamais
+  évincés par les anonymes ; sauvegarde 1 200 requêtes / 10 min par compte.
   En amont, `limit_req` de nginx sur `:82` par adresse du client (`$client_ip`) : `/auth/` 60/min (rafale 30), `/backup/` 10/s
   (rafale 300), `/relay/` 5/s (rafale 100), 429 au-delà ; zones lan et tailnet non limitées. Journal : méthode, route type,
   statut, compte ; jamais de corps, jeton, code ni URL relayée.

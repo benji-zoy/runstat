@@ -114,7 +114,7 @@ function readState(raw) {
 }
 
 /** Taille d'un dossier (octets), récursive */
-function dirSize(dir) {
+export function dirSize(dir) {
   if (!existsSync(dir)) return 0;
   let total = 0;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -241,6 +241,9 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
     const length = Number(req.headers['content-length'] ?? NaN);
     if (length > maxArchive) return send(res, 413, { error: 'archive trop volumineuse' });
     if (overQuota(accounts(), user, paths)) return send(res, 507, { error: 'espace du compte plein' });
+    // Taille annoncée comprise (archives déjà en attente aussi : elles sont dans data-raw/import/)
+    if (accounts().multi && Number.isFinite(length) && used(user.id, paths.base) + length > quotaBytes)
+      return send(res, 507, { error: 'archive trop volumineuse pour l’espace restant du compte' });
     if (uploading.has(user.id)) return send(res, 409, { error: 'une archive est déjà en cours d’envoi' });
     uploading.add(user.id);
     try {

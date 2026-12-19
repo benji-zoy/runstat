@@ -12,11 +12,12 @@
 // Usage : node scripts/sync/server.mjs [--no-schedule]
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import { root, usersDir } from '../paths.mjs';
 import { accountsLoader, runEnv, userPaths } from './accounts.mjs';
-import { createApp, ensureUserDirs } from './app.mjs';
+import { createApp, dirSize, ensureUserDirs } from './app.mjs';
 import { safeHandler } from './http-safe.mjs';
 import { RunQueue, jobs } from './queue.mjs';
 import { stravaConnectRoutes } from './strava-connect.mjs';
@@ -65,6 +66,8 @@ function startRun(userId, job, onLine) {
   const owner = acc.users.find((u) => u.role === 'owner');
   // Client Google du propriétaire, pour les proches qui n'ont pas le leur (google-health.mjs)
   const env = { ...runEnv(paths, dir), RUNSTAT_GOOGLE_CLIENT: join(userPaths(acc, owner).secrets, 'google-client.json') };
+  // Archive : ce qu'elle peut écrire une fois décompressée est borné par l'espace restant du compte (quota)
+  if (job.kind === 'archive' && acc.multi) env.RUNSTAT_IMPORT_MAX_BYTES = String(Math.max(0, QUOTA_BYTES - dirSize(paths.base)));
   console.log(`--- ${userId} : ${job.trigger}`);
   const child = spawn(process.execPath, [join(root, 'scripts/sync/run.mjs'), ...job.args], { cwd: root, env });
   children.add(child);
@@ -76,8 +79,32 @@ function startRun(userId, job, onLine) {
   child.stderr.on('data', (c) => keep(c, process.stderr));
   return new Promise((resolve) => {
     child.on('error', (e) => (onLine(`lancement impossible : ${e.message}`), resolve(1)));
-    child.on('close', (code) => (children.delete(child), resolve(code)));
+    child.on('close', (code, signal) => {
+      children.delete(child);
+      if (code !== null) return resolve(code);
+      // Tué (mem_limit du conteneur : import piégé, par exemple) : son `finally` n'a pas tourné. Verrou et archive retirés ici,
+      // sinon le compte restait figé une heure et l'archive (jusqu'à 2 Gio) restait sur le disque ; compté comme un échec.
+      onLine(`run.mjs arrêté par ${signal}`);
+      rmSync(join(paths.raw, '.sync.lock'), { force: true });
+      if (job.kind === 'archive') rmSync(job.args.at(-1), { force: true });
+      resolve(128 + (osConstants.signals[signal] ?? 9));
+    });
   });
+}
+
+/**
+ * Archives Strava en attente (data-raw/import/) : la file est en mémoire, celles d'avant un redémarrage ne seront jamais
+ * importées. Effacées au démarrage, pour chaque compte.
+ */
+function dropOrphanImports() {
+  const acc = accounts();
+  for (const user of acc.users) {
+    const raw = userPaths(acc, user).raw;
+    const dir = join(raw, 'import');
+    if (existsSync(dir)) for (const f of readdirSync(dir)) rmSync(join(dir, f), { force: true, recursive: true });
+    // Aucun run ne tourne encore : un verrou restant vient d'un run tué avec l'ancien conteneur
+    rmSync(join(raw, '.sync.lock'), { force: true });
+  }
 }
 
 /** Synchro complète de tous les comptes hébergés, l'un après l'autre (file), puis la suivante planifiée */
@@ -134,4 +161,5 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
 
 // Conteneur neuf : un verrou restant vient d'un run interrompu par l'arrêt précédent
 for (const u of accounts().users) rmSync(join(userPaths(accounts(), u).raw, '.sync.lock'), { force: true });
+dropOrphanImports();
 if (schedule) syncAll('démarrage');
