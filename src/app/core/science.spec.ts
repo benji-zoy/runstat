@@ -1,6 +1,8 @@
 import { Activity, Athlete } from './models';
+import { daysBetween } from './freshness';
+import { parseDay } from './stats';
 import {
-  PRIOR_EXPONENT, acwr, classify, officialDistance, raceDistance, lastMarathonRace, personalExponentFromRaces, wallAnalysis, criticalSpeed, foster, heatPenalty, kmEffort, personalExponent, polarizationIndex, riegel,
+  PRIOR_EXPONENT, acwr, classify, classifyAll, officialDistance, raceDistance, lastMarathonRace, personalExponentFromRaces, wallAnalysis, criticalSpeed, foster, heatPenalty, kmEffort, personalExponent, polarizationIndex, riegel,
   tanda, theilSen, timeForVdot, trimp, vdot, vickers,
 } from './science';
 
@@ -201,5 +203,37 @@ describe('dernier marathon', () => {
   it('tient compte de la distance officielle saisie', () => {
     const a = run('2026-04-12', 44.5, 12000, { id: 'm', result: { distanceKm: 42.195 } as Activity['result'] });
     expect(lastMarathonRace([a], races('m'))?.id).toBe('m');
+  });
+});
+
+
+describe('classifyAll', () => {
+  // Version naïve d'origine, gardée comme référence d'équivalence.
+  const naive = (acts: Activity[]) => {
+    const out = new Map<string, ReturnType<typeof classify>>();
+    for (const a of acts) {
+      const d = parseDay(a.date);
+      const kms = acts
+        .filter((x) => { const age = daysBetween(parseDay(x.date), d); return age > 0 && age <= 56; })
+        .map((x) => x.distanceKm).sort((x, y) => x - y);
+      out.set(a.id, classify(a, kms.length ? kms[Math.floor(kms.length / 2)] : a.distanceKm, ath));
+    }
+    return out;
+  };
+
+  it('donne les mêmes types que le calcul naïf (jours en double, ordre quelconque, passage d’heure)', () => {
+    const acts: Activity[] = [];
+    for (let i = 0; i < 160; i++) {
+      const date = new Date(2026, 0, 1 + Math.floor(i * 1.3) + (i % 7 === 0 ? 3 : 0));
+      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const km = 4 + ((i * 7) % 19);
+      acts.push(run(iso, km, km * (270 + (i % 5) * 20), { id: `a${i}`, avgHr: 130 + (i % 40) }));
+    }
+    const shuffled = [...acts].reverse().sort((x, y) => (x.id.length + x.id.charCodeAt(1)) % 5 - (y.id.length + y.id.charCodeAt(1)) % 5);
+    for (const list of [acts, shuffled]) {
+      const fast = classifyAll(list, ath);
+      const ref = naive(list);
+      expect([...fast.entries()]).toEqual([...ref.entries()]);
+    }
   });
 });
