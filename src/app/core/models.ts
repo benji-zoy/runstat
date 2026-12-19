@@ -157,6 +157,15 @@ export interface Fitness {
   predictions: Record<string, string | null>;
 }
 
+/** Jour de l'historique EvoLab de la montre (COROS) qui porte une évaluation */
+export interface EvoLabDay {
+  date: string;
+  vo2max: number;
+  runningLevel: number | null;
+  thresholdPace: string | null;
+  thresholdHr: number | null;
+}
+
 export interface LoadDay {
   date: string;
   comment: string | null;
@@ -270,6 +279,8 @@ export interface CorosData {
   activities: Activity[];
   fitness: Fitness | null;
   load: LoadDay[];
+  /** Historique EvoLab de la montre (COROS) : VO2max, niveau et seuil jour par jour ; absent sans historique */
+  evolab?: EvoLabDay[];
   /** Séances prévues au calendrier de la montre (COROS), absent sans calendrier */
   planned?: PlannedCalendar;
   /** Liens manuels séances prévues ↔ sorties (plan-links.json) */

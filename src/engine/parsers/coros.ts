@@ -130,6 +130,22 @@ export function mergeLoad(existingText: string | null | undefined, fetchedText: 
   return `Training Load Assessment\n========================\n\n${body}\n`;
 }
 
+/** Lignes datées de l'historique EvoLab (queryEvoLab section overview avec dates) : « AAAA-MM-JJ: VO2max 54, running level … » */
+export function evolabLines(text: string | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of unwrap(text).matchAll(/^(\d{4}-\d{2}-\d{2}):\s*(\S.*)$/gm)) out.set(m[1], `${m[1]}: ${m[2].trim()}`);
+  return out;
+}
+
+/** Historique EvoLab fusionné par date (data-raw/evolab.txt) : une réponse plus récente remplace la ligne du même jour */
+export function mergeEvoLab(existingText: string | null | undefined, fetchedText: string): { text: string; added: number } {
+  const byDate = evolabLines(existingText);
+  let added = 0;
+  for (const [date, line] of evolabLines(fetchedText)) (byDate.has(date) || added++, byDate.set(date, line));
+  const body = [...byDate.keys()].sort().reverse().map((d) => byDate.get(d)).join('\n');
+  return { text: `EvoLab history\n========================\n\n${body}\n`, added };
+}
+
 /** Message de quota FIT atteint (texte, sans code d'erreur) */
 export const isFitQuota = (text: string): boolean => /daily limit|limit of \d+ .*fit/i.test(unwrap(text));
 

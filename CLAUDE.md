@@ -26,7 +26,12 @@ dernière erreur, ré-autorisation) ; réponses brutes : `data-raw/raw/<source>/
   renommés par COROS le 17 déc. 2026 : `queryActivitySummary` (ex-`getActivityDetail`), `queryEvoLab` section `overview` / `trainingLoad`
   (ex-`queryFitnessAssessmentOverview` / `queryTrainingLoadAssessment`), même texte ; `queryRestingHeartRate` retiré). Détails, forme et
   charge sont des étapes **non bloquantes** (`optionalStep` : un outil retiré ou une réponse illisible est noté « … indisponible » dans le
-  résumé, le calendrier et les FIT continuent ; seules une ré-autorisation ou une limite de débit arrêtent la synchro), `strava.ts` (GET sur `READ_PATHS`), `garmin.ts` (Personal API,
+  résumé, le calendrier et les FIT continuent ; seules une ré-autorisation ou une limite de débit arrêtent la synchro). **Historique EvoLab**
+  (`syncEvoLab`) : `queryEvoLab` section `overview` avec `startDate`/`endDate` (366 jours au plus par appel, plus ancien accepté) → une ligne
+  par jour (VO2max, niveau, allure et FC seuil les jours d'évaluation, charge sinon) fusionnée dans `data-raw/evolab.txt` (`mergeEvoLab`) ;
+  premier passage jusqu'à la première sortie de `records.txt` par tranches (12 par synchro, `evolabDone` dans l'état), ensuite les
+  derniers jours ; `parseEvoLab` → `evolab` du snapshot (jours avec VO2max, absent sans fichier), courbe « VO2max montre » de
+  Comprendre › Est-ce que je progresse ? et évolution sur 12 mois, `strava.ts` (GET sur `READ_PATHS`), `garmin.ts` (Personal API,
   GET sur `READ_PATHS` + `READ_PARAMS`), `google.ts` (API v4 ; filtres en
   snake_case `daily_resting_heart_rate.date`, contrairement à la doc ; jeton par un point injecté), `run-sources.ts` (`sourceSync` : une
   synchro par source, `syncOne` pour « Affiner »), `http.ts` (`fetchRetry`, `ReauthRequired`, `RateLimited`, magasin de jetons `TokenStore`

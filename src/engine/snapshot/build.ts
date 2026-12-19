@@ -6,6 +6,7 @@
 //   details/*.jsonl  -> une ligne JSON par activité (dénivelé, cadence, charge…)
 //   fitness.txt      -> sortie brute de queryEvoLab section overview (ex-queryFitnessAssessmentOverview)
 //   load.txt         -> sortie brute de queryEvoLab section trainingLoad (ex-queryTrainingLoadAssessment)
+//   evolab.txt       -> historique quotidien de queryEvoLab section overview (VO2max, niveau, seuil), fusionné par date
 //   athlete.json     -> FC max / repos, sexe, poids (réglages)
 //   fit-derived/     -> analyses des fichiers FIT (pipeline/build-fit.ts), chronologies tous les 10 m recopiées dans la
 //                       zone snapshot (timelines/<clé>.json.gz, comparaison de tracés) par writeSnapshot
@@ -32,7 +33,7 @@ import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
 import { fileKey, normalizeSources, snapshotTimelinePath, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
-import { parseFitness, parseLoad, parseRecords, rawText, SPORTS, toSeconds, type Fitness, type LoadDay } from './coros-text.ts';
+import { parseEvoLab, parseFitness, parseLoad, parseRecords, rawText, SPORTS, toSeconds, type EvoLabDay, type Fitness, type LoadDay } from './coros-text.ts';
 
 /** Réglages de l'athlète (athlete.json) */
 export interface Athlete {
@@ -120,6 +121,8 @@ export interface Snapshot {
   cycles?: Record<string, unknown>[];
   /** Liens manuels séances prévues ↔ sorties (plan-links.json), absent sans lien */
   planLinks?: PlanLinksFile;
+  /** Historique EvoLab de la montre (evolab.txt) : VO2max, niveau et seuil jour par jour ; absent sans historique */
+  evolab?: EvoLabDay[];
 }
 
 export interface PlannedSnapshot {
@@ -404,6 +407,9 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
     health: await health(),
     goals,
   };
+  const evolabText = await corosText('evolab.txt');
+  const evolab = evolabText != null ? parseEvoLab(rawText(evolabText)) : [];
+  if (evolab.length) snapshot.evolab = evolab;
   // Calendrier : indépendant de la source d'activités (une montre COROS synchronisée par Strava garde son calendrier)
   const cycles = (await readJson<Record<string, unknown>[]>(raw, 'cycles.json')) ?? [];
   for (const c of cycles) {

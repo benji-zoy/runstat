@@ -25,6 +25,9 @@ import { GARMIN_KEY_FILE, type GarminClient } from './garmin.ts';
 export const SYNC_STATE = 'sync-state.json';
 /** Horizon du calendrier des séances prévues */
 export const PLAN_DAYS = 120;
+/** Fenêtre d'une requête d'historique EvoLab (COROS : 366 jours au plus) et tranches remontées par synchro */
+const EVOLAB_SPAN = 366;
+const EVOLAB_CHUNKS = 12;
 export type SourceKey = 'coros' | 'strava' | 'google' | 'corosHealth' | 'garmin' | 'garminHealth';
 export const GARMIN_FILE = 'garmin/activities.json';
 
@@ -39,6 +42,8 @@ export interface SourceState {
   fitFailures?: Record<string, number>;
   fitQuotaHitAt?: string;
   streamFailures?: Record<string, number>;
+  /** Historique EvoLab repris jusqu'à la première sortie (evolab.txt) : ensuite, seulement les derniers jours */
+  evolabDone?: boolean;
 }
 
 export type SyncState = Partial<Record<SourceKey, SourceState>> & Record<string, any>;
@@ -322,6 +327,12 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       await raw.write('load.txt', pc.mergeLoad(await raw.readText('load.txt'), load.text));
     });
 
+    // Historique EvoLab (VO2max, niveau, seuil jour par jour) : courbe VO2max de la montre
+    let evolab = '';
+    const evolabFailed = await optionalStep('historique EvoLab', async () => {
+      evolab = await syncEvoLab(s, all);
+    });
+
     const plan = await syncCorosPlan();
 
     // 4. Fichiers FIT : nouvelles sorties d'abord, puis la file triée par utilité (fit-queue.txt)
@@ -332,14 +343,52 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       merged.added.length && `${merged.added.length} nouvelles`,
       merged.removed.length && `${merged.removed.length} retirées (supprimées dans COROS)`,
       `${details} détails`,
+      evolab,
       plan,
       fits,
       detailsFailed,
       fitnessFailed,
       loadFailed,
+      evolabFailed,
     ]
       .filter(Boolean)
       .join(', ');
+  }
+
+  /**
+   * Historique EvoLab → evolab.txt, fusionné par date. Les derniers jours (depuis la dernière ligne connue moins le recouvrement)
+   * à chaque synchro ; puis, tant que `evolabDone` n'est pas posé, l'historique plus ancien par tranches de 366 jours (12 par
+   * synchro), jusqu'à la date de la première sortie connue.
+   */
+  async function syncEvoLab(s: SourceState, all: pc.RecordBlock[]): Promise<string> {
+    const to = today();
+    let text = await raw.readText('evolab.txt');
+    const known = [...pc.evolabLines(text).keys()].sort();
+    let added = 0;
+    const fetch = async (from: string, end: string) => {
+      const args = { section: 'overview', startDate: compact(from), endDate: compact(end) };
+      const res = await toolText('queryEvoLab', args);
+      await stage('coros', 'queryEvoLab-history', `${from}_${end}`, { args, text: res.text });
+      if (res.isError || !/EvoLab/i.test(res.text)) throw new Error(`réponse inattendue « ${res.text.slice(0, 120)} »`);
+      const m = pc.mergeEvoLab(text, res.text);
+      (text = m.text), (added += m.added);
+    };
+    // Derniers jours (premier passage : la dernière année)
+    const since = known.length ? addDays(known.at(-1)!, -overlapDays) : addDays(to, -(EVOLAB_SPAN - 1));
+    for (let from = since; from <= to; from = addDays(from, EVOLAB_SPAN)) await fetch(from, [addDays(from, EVOLAB_SPAN - 1), to].sort()[0]);
+    // Historique plus ancien, une tranche après l'autre, jusqu'à la première sortie
+    const floor = all.reduce((m, r) => (r.date && r.date < m ? r.date : m), to);
+    if (!s.evolabDone) {
+      let end = addDays([known[0] ?? since, since].sort()[0], -1);
+      for (let n = 0; n < EVOLAB_CHUNKS && end >= floor; n++) {
+        const from = [addDays(end, -(EVOLAB_SPAN - 1)), floor].sort().at(-1)!;
+        await fetch(from, end);
+        end = addDays(from, -1);
+      }
+      if (end < floor) s.evolabDone = true;
+    }
+    await raw.write('evolab.txt', text!);
+    return `${added} jour${added > 1 ? 's' : ''} EvoLab${s.evolabDone ? '' : ' (historique en cours)'}`;
   }
 
   async function syncFits(s: SourceState, merged: { added: { id: string }[] }, all: pc.RecordBlock[]): Promise<string> {

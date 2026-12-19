@@ -5,6 +5,7 @@
 import { MemoryStore } from '../storage/memory.ts';
 import { zipStream } from '../archive/zip-writer.ts';
 import { corosClient } from './coros.ts';
+import { parseEvoLab, rawText } from '../snapshot/coros-text.ts';
 import { stravaClient } from './strava.ts';
 import { googleClient } from './google.ts';
 import { GARMIN_KEY_FILE, GARMIN_TOKEN_PATH, garminClient, validateGarminKey } from './garmin.ts';
@@ -57,6 +58,8 @@ function fakeCoros({
   removed = [] as string[],
 } = {}) {
   const calls: string[] = [];
+  const evolabCalls: string[] = [];
+  const compactDay = (t: number) => new Date(t).toISOString().slice(0, 10).replaceAll('-', '');
   let refreshes = 0;
   /** Tout jeton d'accès refusé (accès révoqué chez COROS) */
   const state = { refuseAll: false };
@@ -89,6 +92,16 @@ function fakeCoros({
         case 'queryEvoLab':
           if (args.section === 'trainingLoad' && !args.startDate)
             return text('Training Load Assessment\n\n2026-03-09\nShort-Term Load: 60\nLong-Term Load: 55\nLoad Ratio: 1.09');
+          if ((args.section ?? 'overview') === 'overview' && args.startDate) {
+            evolabCalls.push(`${args.startDate}-${args.endDate}`);
+            // Historique : une évaluation tous les 3 jours depuis le 2025-06-01, la charge les autres jours
+            const lines: string[] = [];
+            for (let d = String(args.endDate); d >= String(args.startDate) && d >= '20250601'; d = compactDay(Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`) - 86_400_000)) {
+              const iso = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`;
+              lines.push(Number(d.slice(6)) % 3 ? `${iso}: load 6-week 80, load 7-day 70, ratio 0.88` : `${iso}: VO2max ${d < '20260101' ? 50 : 52}, running level 85.5, threshold pace 4:25 /km, threshold HR 176 bpm, load 6-week 80, load 7-day 70, ratio 0.88`);
+            }
+            return text(`EvoLab — ${args.startDate} to ${args.endDate}\n${lines.join('\n')}`);
+          }
           if ((args.section ?? 'overview') === 'overview' && !args.days)
             return text('Fitness Assessment Overview\n\nVO2max: 54\nThreshold HR: 175 bpm');
           return text('?');
@@ -105,7 +118,7 @@ function fakeCoros({
     }
     throw new Error(`requête inattendue ${url}`);
   };
-  return { fetch, calls, state };
+  return { fetch, calls, state, evolabCalls };
 }
 
 async function tokenStore(store: MemoryStore, { expired = false, access = 'acc-0' } = {}) {
@@ -193,7 +206,8 @@ describe('synchro des sources', () => {
     expect(await raw.readText('fitness.txt')).toContain('VO2max: 54');
     expect(await raw.readText('load.txt')).toContain('Load Ratio: 1.09');
     expect((await raw.list('fit')).sort()).toEqual(['200001.fit', '200002.fit']);
-    expect(state.coros?.lastSummary).toMatch(/2 activités du .* 2 détails, 2 séances prévues, 2 FIT/);
+    expect(state.coros?.lastSummary).toMatch(/2 activités du .* 2 détails, \d+ jours EvoLab, 2 séances prévues, 2 FIT/);
+    expect(await raw.readText('evolab.txt')).toMatch(/^EvoLab history\n=+\n\n2026-03-10: load/);
     // Calendrier : séances à partir d'aujourd'hui, la séance passée est écartée
     const planned = JSON.parse((await raw.readText('planned.json'))!);
     expect(planned).toMatchObject({ source: 'coros', from: '2026-03-10', to: '2026-07-08' });
@@ -276,7 +290,7 @@ describe('synchro des sources', () => {
     expect(await raw.readText('fitness.txt')).toBeNull();
     expect(await raw.readText('load.txt')).toContain('2026-03-01');
     expect(state.coros?.lastError).toBeUndefined();
-    expect(state.coros?.lastSummary).toMatch(/0 détails, 2 séances prévues, 2 FIT, détails indisponible .*-32602.*, forme indisponible .*, charge indisponible/);
+    expect(state.coros?.lastSummary).toMatch(/0 détails, 2 séances prévues, 2 FIT, détails indisponible .*-32602.*, forme indisponible .*, charge indisponible .*, historique EvoLab indisponible/);
   });
 
   it('santé COROS : sommeil, VFC et FC de repos du jour (« Test RHR ») sans queryRestingHeartRate', async () => {
@@ -290,6 +304,29 @@ describe('synchro des sources', () => {
     expect(health.days['2026-03-10']).toMatchObject({ rhr: 47 });
     expect(health.days['2026-03-09']).toMatchObject({ sleepMain: 420, hrv: 61 });
     expect(server.calls).not.toContain('queryRestingHeartRate');
+  });
+
+  it('COROS : historique EvoLab repris par tranches de 366 jours jusqu’à la première sortie, puis les derniers jours seulement', async () => {
+    const old = '\n\n3. Outdoor Run — 2023-05-01\n   Time Window: startTimestamp=1682920800 | endTimestamp=1682924400\n   Duration: 50:00 | Distance: 10.00 km\n   LabelId: 100001 | SportType: 100';
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"none"}' });
+    const tokens = await tokenStore(raw);
+    const server = fakeCoros({ records: () => RECORDS + old });
+    const coros = corosClient({ tokens, fetch: server.fetch });
+    const sync = sourceSync(raw, { coros, tokens }, { ...quiet, stage: false });
+    const first = await sync.syncAll();
+    // Dernière année, puis deux tranches plus anciennes, la dernière arrêtée à la première sortie
+    expect(server.evolabCalls).toEqual(['20250310-20260310', '20240309-20250309', '20230501-20240308']);
+    expect(first.state.coros?.evolabDone).toBe(true);
+    const text = (await raw.readText('evolab.txt'))!;
+    expect(text.split('\n').filter((l) => /^\d{4}/.test(l))).toHaveLength(283);
+    const days = parseEvoLab(rawText(text));
+    expect(days[0]).toEqual({ date: '2025-06-03', vo2max: 50, runningLevel: 85.5, thresholdPace: '4:25', thresholdHr: 176 });
+    expect(days.at(-1)!.vo2max).toBe(52);
+    // Synchro suivante : depuis la dernière ligne moins le recouvrement, sans refaire l'historique
+    server.evolabCalls.length = 0;
+    await sync.syncAll();
+    expect(server.evolabCalls).toEqual(['20260307-20260310']);
+    expect(await raw.readText('evolab.txt')).toBe(text);
   });
 
   it('COROS : quota FIT atteint, la synchro réussit quand même', async () => {
