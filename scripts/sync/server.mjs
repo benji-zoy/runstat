@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { root, usersDir } from '../paths.mjs';
 import { accountsLoader, runEnv, userPaths } from './accounts.mjs';
 import { createApp, dirSize, ensureUserDirs } from './app.mjs';
-import { safeHandler } from './http-safe.mjs';
+import { proxyGuard, safeHandler } from './http-safe.mjs';
 import { RunQueue, jobs } from './queue.mjs';
 import { stravaConnectRoutes } from './strava-connect.mjs';
 import { oauthConnectRoutes } from './oauth-connect.mjs';
@@ -38,6 +38,13 @@ const APP_ORIGINS = parseOrigins(process.env.RUNSTAT_APP_ORIGINS ?? (APP_URL ? n
 const BACKUP_QUOTA = Number(process.env.RUNSTAT_BACKUP_QUOTA_MB ?? 1024) * 2 ** 20;
 /** Adresses de retour Google acceptées par le relais (page de connexion de l'appli publique) */
 const GOOGLE_REDIRECTS = (process.env.RUNSTAT_GOOGLE_REDIRECTS ?? (APP_URL ? `${APP_URL}connexion/google` : '')).split(',').map((s) => s.trim()).filter(Boolean);
+
+// Secret partagé avec nginx (même valeur dans les deux services du YAML) : seules les requêtes relayées par nginx passent
+const PROXY_SECRET = (process.env.RUNSTAT_PROXY_SECRET ?? '').trim();
+if (PROXY_SECRET && !/^[A-Za-z0-9_-]{32,}$/.test(PROXY_SECRET)) {
+  console.error('RUNSTAT_PROXY_SECRET invalide : 32 caractères au moins, lettres, chiffres, - et _ (openssl rand -hex 32).');
+  process.exit(1);
+}
 
 const dir = usersDir();
 // Nouveau YAML monté avant la migration : un dossier des comptes vide, sans users.json, ferait synchroniser dans un
@@ -128,11 +135,15 @@ const common = { accounts, queue, strava, oauth, appUrl: APP_URL, publicUrl: PUB
 // Délai de toute la requête : 5 min par défaut dans Node, trop court pour une archive Strava de quelques centaines de Mo par Tailscale
 // (nginx relaie sans tampon, 600 s entre deux écritures) ; les en-têtes restent limités à 60 s (headersTimeout).
 const ARCHIVE_TIMEOUT_MS = 2 * 3600_000;
+if (!PROXY_SECRET && existsSync(join(dir, 'users.json'))) {
+  console.warn('RUNSTAT_PROXY_SECRET absent : les ports 8787-8789 croient tout appelant du réseau Docker (voir deploy/docker-compose.yml).');
+}
+const guarded = (handle) => safeHandler(proxyGuard(handle, PROXY_SECRET));
 const listen = (zone, port) =>
-  createServer({ requestTimeout: ARCHIVE_TIMEOUT_MS }, safeHandler(createApp({ zone, ...common }))).listen(port, () => console.log(`API (${zone}) sur le port ${port}`));
+  createServer({ requestTimeout: ARCHIVE_TIMEOUT_MS }, guarded(createApp({ zone, ...common }))).listen(port, () => console.log(`API (${zone}) sur le port ${port}`));
 listen('lan', PORT);
 listen('tailnet', PORT + 1);
-createServer(safeHandler(createPublicApi({ accounts, usersDir: dir, appOrigins: APP_ORIGINS, googleRedirects: GOOGLE_REDIRECTS, quotaBytes: BACKUP_QUOTA })))
+createServer(guarded(createPublicApi({ accounts, usersDir: dir, appOrigins: APP_ORIGINS, googleRedirects: GOOGLE_REDIRECTS, quotaBytes: BACKUP_QUOTA })))
   .listen(PORT + 2, () => console.log(`API (public) sur le port ${PORT + 2}${APP_ORIGINS.length ? ` pour ${APP_ORIGINS.join(', ')}` : ', aucune origine autorisée'}`));
 
 // Ménage des sauvegardes local-first (manifestes de plus de 30 jours, objets orphelins, suppressions anciennes) et de celles des

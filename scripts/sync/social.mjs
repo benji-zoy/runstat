@@ -64,11 +64,12 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
     return store
       .challenges()
       .filter((c) => c.owner === user.id || (friends.has(c.owner) && !c.solo))
-      .map((c) => ({
-        ...c,
-        ownerName: userOf(c.owner)?.name ?? c.owner,
-        members: c.members.filter(userOf).map((id) => person(id)),
-      }))
+      .map((c) => {
+        // Participants nommés : moi, le créateur et mes amis seulement (un non-ami ne lit rien, pas même un nom) ; les autres comptés
+        const members = c.members.filter(userOf);
+        const seen = members.filter((id) => id === user.id || id === c.owner || friends.has(id));
+        return { ...c, ownerName: userOf(c.owner)?.name ?? c.owner, members: seen.map((id) => person(id)), others: members.length - seen.length };
+      })
       .sort((a, b) => b.end.localeCompare(a.end));
   }
 
@@ -90,7 +91,12 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
       friends: s.friends.map(({ id, name, since }) => ({ id, name, since })),
       requestsReceived: s.incoming.map(({ id, name, at }) => ({ id, name, at })),
       requestsSent: s.outgoing.map(({ id, name, at }) => ({ id, name, at })),
-      challenges: mine.map((c) => ({ ...c, ownerName: userOf(c.owner)?.name ?? c.owner, members: c.members.filter(userOf).map((id) => person(id)) })),
+      challenges: mine.map((c) => {
+        const friends = new Set(store.friendIds(user.id));
+        const members = c.members.filter(userOf);
+        const seen = members.filter((id) => id === user.id || id === c.owner || friends.has(id));
+        return { ...c, ownerName: userOf(c.owner)?.name ?? c.owner, members: seen.map((id) => person(id)), others: members.length - seen.length };
+      }),
       reactionsGiven: all.filter((r) => r.from === user.id).map(({ to, item, kind, at }) => ({ to, toName: userOf(to)?.name ?? to, item, kind, at })),
       reactionsReceived: all.filter((r) => r.to === user.id && userOf(r.from)).map(({ from, item, kind, at }) => ({ from, fromName: userOf(from).name, item, kind, at })),
       traces,

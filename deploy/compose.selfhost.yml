@@ -1,11 +1,14 @@
 # Auto-hébergement de RunStat avec les images publiées (docs/auto-hebergement.md) : un serveur Docker chez toi (NAS, mini-PC),
 # accès hors de chez toi par Tailscale seulement (Serve pour le tableau de bord, Funnel pour les proches local-first).
-# Remplace les valeurs entre <…>, puis : docker compose -f compose.selfhost.yml up -d
+# Remplace les valeurs entre <…> (RUNSTAT_PROXY_SECRET : même valeur dans les deux services, openssl rand -hex 32), puis : docker compose -f compose.selfhost.yml up -d
+# Images : remplacer latest par un numéro de version (v1.2.3) pour ne changer qu'à ton initiative.
 # Les données de chaque compte vivent dans ./users (users.json, puis users/<id>/data-raw, snapshot, secrets, backup).
 services:
   runstat:
     image: ghcr.io/benji-zoy/runstat-web:latest
     container_name: runstat
+    environment:
+      RUNSTAT_PROXY_SECRET: "<secret du relais>"
     ports:
       # Réseau local : adresse locale du serveur, jamais 0.0.0.0 (ce port sert le compte du propriétaire sans authentification)
       - "<adresse locale du serveur>:8080:80"
@@ -13,6 +16,11 @@ services:
       - "127.0.0.1:8090:81"
       # Tailscale Funnel (proches local-first, facultatif) : tailscale funnel --bg --https=8443 http://127.0.0.1:8091
       - "127.0.0.1:8091:82"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
     networks: [runstat]
     restart: unless-stopped
 
@@ -31,10 +39,14 @@ services:
       RUNSTAT_APP_URL: "https://benji-zoy.github.io/runstat/"
       RUNSTAT_PUBLIC_URL: "https://<machine>.<tailnet>.ts.net:8443"
       RUNSTAT_BACKUP_QUOTA_MB: "1024"
+      RUNSTAT_PROXY_SECRET: "<secret du relais>"
     volumes:
       - ./users:/app/users
     # Mémoire bornée (archive Strava piégée, rafale de requêtes) : le conteneur est tué et relancé plutôt que le NAS saturé.
     mem_limit: 1g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
     networks: [runstat]
     restart: unless-stopped
 

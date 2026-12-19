@@ -29,7 +29,8 @@ export interface SocialState {
   outgoing: (Person & { at: string })[];
 }
 /** Défi vu du client : participants nommés */
-export type ChallengeView = Omit<Challenge, 'members'> & { ownerName: string; members: Person[] };
+/** `others` : participants qui ne sont pas mes amis (le serveur ne donne pas leur nom) */
+export type ChallengeView = Omit<Challenge, 'members'> & { ownerName: string; members: Person[]; others?: number };
 export interface Reactions {
   given: { to: string; item: string; kind: Reaction }[];
   received: { from: string; name: string; item: string; kind: Reaction; at: string }[];

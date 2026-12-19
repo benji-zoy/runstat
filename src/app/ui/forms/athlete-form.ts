@@ -1,3 +1,4 @@
+import { clearLocalKeys } from '../../core/local-keys';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -496,6 +497,7 @@ export class AthleteFormComponent {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      clearLocalKeys();
       location.reload();
     } catch (e) {
       this.errors.set([`Suppression impossible (${(e as Error).message})`]);

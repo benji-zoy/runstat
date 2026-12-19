@@ -103,10 +103,22 @@ export function cleanName(value) {
 }
 
 /** Change le nom d'un compte dans users.json (vu par le propriétaire dans Proches et par les amis) */
+/** Forme comparable d'un nom (casse, accents, espaces, ponctuation et caractères invisibles ignorés) : deux comptes ne se ressemblent pas */
+export function nameKey(name) {
+  return String(name)
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
 export function renameUser(usersDir, accounts, id, value) {
   const name = cleanName(value);
   if (!accounts.multi) throw new InvalidEntry(['instance sans comptes']);
   if (!accounts.users.some((u) => u.id === id)) throw new InvalidEntry(['compte inconnu']);
+  // Pas le nom d'un autre compte (usurpation dans le Club et dans Proches)
+  const key = nameKey(name);
+  if (!key || accounts.users.some((u) => u.id !== id && nameKey(u.name) === key)) throw new InvalidEntry(['name : ce nom est déjà celui d’un autre compte']);
   const users = saveUsers(
     usersDir,
     accounts.users.map(({ legacy: _legacy, ...u }) => (u.id === id ? { ...u, name } : u)),

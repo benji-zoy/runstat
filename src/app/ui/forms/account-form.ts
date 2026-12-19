@@ -1,3 +1,4 @@
+import { clearLocalKeys } from '../../core/local-keys';
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccountService, accountError } from '../../core/account.service';
@@ -281,6 +282,7 @@ export class AccountFormComponent {
       else if (this.account.state()) await this.account.logout();
       await this.local.wipe();
       sessionStorage.clear();
+      clearLocalKeys();
       location.assign(new URL('aujourdhui', document.baseURI).href);
     });
   }

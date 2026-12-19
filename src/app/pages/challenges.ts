@@ -123,6 +123,9 @@ interface Person {
                 </li>
               }
             </ol>
+            @if (c.others) {
+              <p class="muted small">Et {{ c.others }} participant{{ c.others > 1 ? 's' : '' }} qui ne {{ c.others > 1 ? 'sont' : 'est' }} pas de tes amis.</p>
+            }
             }
           </article>
         } @empty {
