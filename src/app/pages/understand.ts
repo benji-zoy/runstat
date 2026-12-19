@@ -90,7 +90,7 @@ export class UnderstandPage {
   private readonly store = inject(DataService);
   private readonly sci = inject(ScienceService);
   protected readonly clock = clock;
-  protected readonly nextGoal = computed(() => this.sci.upcomingGoals()[0] ?? null);
+  protected readonly nextGoal = computed(() => this.sci.firstUpcoming());
 
   /** Sans source de santé, pas de carte Récupération */
   protected readonly groups = computed(() => {

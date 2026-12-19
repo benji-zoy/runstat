@@ -178,8 +178,8 @@ export class CyclePage {
   protected readonly tracking = computed(() => (this.cycle() ? this.sci.cycleTracking(this.cycle()!) : null));
   protected readonly target = computed(() => (this.cycle() ? cycleTarget(this.cycle()!) : null));
   protected readonly test = computed(() => (this.cycle() ? cycleTest(this.cycle()!, this.data.data()?.goals ?? []) : null));
-  protected readonly testEval = computed(() => this.sci.goals().find((e) => e.goal.id === this.test()?.id) ?? null);
-  protected readonly testDone = computed(() => this.sci.debriefs().get(this.test()?.id ?? '')?.official ?? null);
+  protected readonly testEval = computed(() => this.sci.evaluation(this.test()?.id ?? '')());
+  protected readonly testDone = computed(() => this.sci.debrief(this.test()?.id ?? '')?.official ?? null);
   private readonly maxKm = computed(() => Math.max(1, ...(this.tracking()?.weeks ?? []).flatMap((w) => [w.plannedKm, w.doneKm])));
 
   protected pct = (km: number) => Math.min(100, (km / this.maxKm()) * 100);

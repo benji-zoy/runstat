@@ -9,6 +9,7 @@ import { EntryError } from './entry-error';
 import { buildFriendCard } from './friend-card';
 import { goalResult } from './goals';
 import { predictionPoint } from './history';
+import { isoDay } from './stats';
 import { MeService } from './me.service';
 import type { Activity } from './models';
 import { PeriodService } from './period.service';
@@ -135,7 +136,12 @@ export class FriendsService {
       this.store.data();
       if (!state || !Object.values(state.share).some(Boolean)) return;
       clearTimeout(timer);
-      timer = setTimeout(() => untracked(() => void this.publish()), 1500);
+      // Calcul lourd (matrice, prédictions) : quand le navigateur est au repos
+      timer = setTimeout(() => {
+        const run = () => untracked(() => void this.publish());
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 10000 });
+        else run();
+      }, 1500);
     });
   }
 
@@ -320,11 +326,16 @@ export class FriendsService {
   /** Envoie ma carte si elle a changé depuis le dernier envoi (ou `force`) */
   private async publish(force = false): Promise<void> {
     const state = this.state();
-    const card = this.myCard();
-    if (!state || !card) return;
+    if (!state) return;
     const key = `${HASH_KEY}-${state.me.id}`;
+    // Entrées inchangées depuis le dernier envoi (snapshot, parties cochées, jour) et carte déjà chez le serveur : rien à calculer
+    const inputs = `${this.store.data()?.generatedAt ?? ''}|${isoDay(this.today)}|${JSON.stringify(state.share)}`;
+    const inputKey = `${key}-entrees`;
+    if (!force && state.card && stored(inputKey) === inputs) return;
+    const card = this.myCard();
+    if (!card) return;
     const hash = await digest(JSON.stringify(card));
-    if (!force && state.card && stored(key) === hash) return;
+    if (!force && state.card && stored(key) === hash) return store(inputKey, inputs);
     const updatedAt = new Date().toISOString();
     try {
       await this.call('PUT', '/card', { ...card, updatedAt });
@@ -334,6 +345,7 @@ export class FriendsService {
       return;
     }
     store(key, hash);
+    store(inputKey, inputs);
     this.state.update((s) => (s ? { ...s, card: { updatedAt } } : s));
   }
 }

@@ -477,7 +477,7 @@ export class PlanWizardComponent {
   /** Objectif ouvert : relu dans les évaluations à jour (un objectif secondaire ajouté change tout) */
   private readonly goalId = signal<string | null>(null);
   private readonly ev = signal<GoalEvaluation | null>(null);
-  protected readonly live = computed(() => (this.kind() === 'goal' ? (this.sci.goals().find((e) => e.goal.id === this.goalId()) ?? this.ev()) : null));
+  protected readonly live = computed(() => (this.kind() === 'goal' ? (this.sci.evaluation(this.goalId() ?? '')() ?? this.ev()) : null));
   protected readonly steps = computed(() => (this.kind() === 'cycle' ? CYCLE_STEPS : GOAL_STEPS));
   protected readonly index = signal(0);
   protected readonly step = computed(() => this.steps()[this.index()].id);
@@ -586,7 +586,7 @@ export class PlanWizardComponent {
     if (!c) return null;
     const { secondaries, checks, ...choices } = this.request();
     const test = cycleTest(c, this.data.data()?.goals ?? []);
-    const testEv = test ? this.sci.goals().find((e) => e.goal.id === test.id) : null;
+    const testEv = test ? this.sci.evaluation(test.id)() : null;
     const prev = this.previous() ? this.sci.cycles().find((x) => x.id === this.previous()) : null;
     return {
       ...choices,

@@ -377,7 +377,7 @@ export class TodayPage {
   });
   /** Fiche de l'objectif dont le plan est suivi */
   protected readonly planLink = computed(() => {
-    const e = this.sci.upcomingGoals().find((x) => x.goal.plan?.sessions.length);
+    const e = this.sci.firstUpcoming((g) => !!g.plan?.sessions.length);
     return e ? ['/courses', e.goal.id] : null;
   });
   protected names = (list: PlannedSession[]) => list.map((s) => s.name).join(' + ');
@@ -395,7 +395,7 @@ export class TodayPage {
 
   // Prochaine course
   /** Prochaine vraie course (le test de fin d'un cycle s'affiche dans la carte du cycle) */
-  protected readonly nextGoal = computed(() => this.sci.upcomingGoals().find((e) => !e.goal.cycle) ?? null);
+  protected readonly nextGoal = computed(() => this.sci.firstUpcoming((g) => !g.cycle));
 
   // Forme du jour
   protected readonly health = computed(() => {

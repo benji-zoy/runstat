@@ -1,4 +1,4 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { SessionType, bestEfforts, classifyAll, criticalSpeed, personalExponentFromRaces, references } from './science';
@@ -114,11 +114,42 @@ export class ScienceService {
     return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today)), this.today, acts);
   }
 
+  private readonly evaluations = new Map<string, Signal<GoalEvaluation | null>>();
+
+  /** Évaluation d'un seul objectif, mémorisée : les autres ne sont pas calculés (page d'un objectif, carte « Prochaine course ») */
+  evaluation(id: string): Signal<GoalEvaluation | null> {
+    let c = this.evaluations.get(id);
+    if (!c) {
+      c = computed(() => {
+        const g = this.store.data()?.goals?.find((x) => x.id === id);
+        return g ? this.evaluate(g) : null;
+      });
+      this.evaluations.set(id, c);
+    }
+    return c;
+  }
+
+  /**
+   * Premier objectif à venir (ni passé, ni terminé) dont l'objectif vérifie `accept`, du plus proche au plus lointain, en
+   * n'évaluant que les objectifs à venir jusqu'à lui : mêmes résultats que `upcomingGoals().find(…)` sans tout calculer.
+   */
+  firstUpcoming(accept: (g: Goal) => boolean = () => true): GoalEvaluation | null {
+    const goals = this.store.data()?.goals ?? [];
+    const today = isoDay(this.today);
+    const ordered = goals.filter((g) => g.date >= today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    for (const g of ordered) {
+      if (!accept(g)) continue;
+      const e = this.evaluation(g.id)();
+      if (e && !isArchived(e)) return e;
+    }
+    return null;
+  }
+
   /** Objectifs évalués : à venir (du plus proche au plus lointain), puis passés (du plus récent) */
   readonly goals = computed<GoalEvaluation[]>(() => {
     const d = this.store.data();
     if (!d?.goals?.length) return [];
-    const evals = d.goals.map((g) => this.evaluate(g)).filter((e): e is GoalEvaluation => e !== null);
+    const evals = d.goals.map((g) => this.evaluation(g.id)()).filter((e): e is GoalEvaluation => e !== null);
     const upcoming = evals.filter((e) => e.daysLeft >= 0).sort((a, b) => a.daysLeft - b.daysLeft);
     const past = evals.filter((e) => e.daysLeft < 0).sort((a, b) => b.daysLeft - a.daysLeft);
     return [...upcoming, ...past];
@@ -127,6 +158,13 @@ export class ScienceService {
   /** Objectifs à venir et terminés (sous-onglet Archives : dès que le résultat est synchronisé) */
   readonly upcomingGoals = computed(() => this.goals().filter((e) => !isArchived(e)));
   readonly archivedGoals = computed(() => this.goals().filter(isArchived));
+
+  /** Bilan d'un objectif terminé (sans évaluer les autres) ; null si l'objectif n'est pas terminé */
+  debrief(id: string): RaceDebrief | null {
+    const e = this.evaluation(id)();
+    if (!e || !isArchived(e) || !e.result) return null;
+    return raceDebrief(e, e.result, this.athlete(), this.store.activities(), this.firstUpcoming()?.goal ?? null);
+  }
 
   /** Bilans des objectifs terminés, par identifiant d'objectif */
   readonly debriefs = computed(() => {
@@ -156,8 +194,8 @@ export class ScienceService {
     const t = this.cycleTracking(c);
     const goals = this.store.data()?.goals ?? [];
     const test = cycleTest(c, goals);
-    const ev = test ? this.goals().find((e) => e.goal.id === test.id) : null;
-    const d = test ? this.debriefs().get(test.id) : null;
+    const ev = test ? this.evaluation(test.id)() : null;
+    const d = test ? this.debrief(test.id) : null;
     return {
       name: c.name,
       focus: FOCUS[c.focus].label,

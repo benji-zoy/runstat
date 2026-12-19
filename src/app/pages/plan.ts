@@ -228,7 +228,7 @@ export class PlanPage {
 
   /** Plan suivi : course à venir qui a un plan, sinon cycle en cours, sinon calendrier COROS */
   protected readonly planName = computed(() => {
-    const goal = this.sci.upcomingGoals().find((e) => e.goal.plan?.sessions.length && !e.goal.cycle);
+    const goal = this.sci.firstUpcoming((g) => !!g.plan?.sessions.length && !g.cycle);
     if (goal) return `Plan · ${goal.goal.name}`;
     const cycle = this.sci.cycles().find((c) => c.start <= this.today() && cycleLastDay(c) >= this.today());
     if (cycle) return `Cycle · ${cycle.name}`;
