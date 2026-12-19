@@ -3,6 +3,9 @@
 Dashboard Angular 21 (standalone + signals, Chart.js) alimenté par un snapshot JSON (`public/data/coros.json`, nom historique)
 des données COROS ou Strava (voir Sources).
 Interface en français. Node local : 24.14 → rester sur Angular 21 (le CLI 22 exige Node ≥ 24.15).
+`overrides` de `package.json` : vite 7.3.8, undici ≥ 7.30.5, semver 7 ≥ 7.8.6 (failles de l'outillage d'Angular 21, audit du 17 déc.) ;
+à retirer au passage à Angular 22, qui corrige aussi le reste de `npm audit` (tar, glob, minimatch, css-what : outillage seulement,
+`npm audit --omit=dev` = 0).
 
 ## Synchronisation automatique (NAS, `scripts/sync/`)
 
