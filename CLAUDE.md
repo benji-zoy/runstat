@@ -499,16 +499,31 @@ rythme du chrono visé sur 6 semaines, face à 30 % de la durée visée (90 min 
 une préparation d'ultra remplissait toutes les cibles d'un trail court visé au-delà du niveau (indice 97, 10 % de chances).
 Projection sur le calendrier : seul ce qu'il dit est projeté (volumes, durées, nuit d'après le nom ; allures des étapes d'un plan
 importé par `plannedPaceWork`) ; km et bloc à l'allure sans étapes, et D+ (jamais donné), comptés tels qu'aujourd'hui, et dit sous le
-critère. Chaque critère porte `explain` (ce qu'il mesure, d'où vient sa cible), affiché avec le lien indice / probabilité dans
-« Comment se calcule l'indice » (partie Préparation de `sections/goal-card.ts`).
+critère. Chaque critère porte `explain` (ce qu'il mesure, d'où vient sa cible), affiché dans « Comment la préparation pèse sur la
+confiance » (partie Préparation de `sections/goal-card.ts`).
+**Confiance** (`index`, seule note affichée ; spec de la refonte du 16 déc. 2026) : chances de faire le chrono visé **avec le niveau projeté au
+jour J** (`probability`, en %), ou pour « finir » la préparation projetée sur 100 (`readinessVerdict`). Niveau le jour J = niveau
+d'aujourd'hui (`base`, consensus des modèles) × entraînement d'ici l'affûtage (`trainingProjection`, `projection`) × ajustements :
+- `trainingProjection` : modèle de Tanda, volume et allure des 8 semaines avant l'affûtage (sorties déjà faites dans la fenêtre + semaines à
+  venir) face aux 8 dernières ; semaines à venir = séances du plan × assiduité (`plan`, quand le calendrier couvre la préparation) ou rythme des
+  4 dernières semaines (`trend`, « si tu continues comme maintenant ») ; allure à venir = celle des 4 dernières semaines ; effet atténué sous le
+  marathon (½ sur 5 km), ±5 % au plus ; incertitude de projection 0,6 % × √semaines jusqu'à l'affûtage (2,5 % au plus).
+- **Affûtage** (`taperDays` : 14 jours en trail et au-delà de 30 km, sinon 10) : `ctx.trainingRef` = début de l'affûtage au plus tard ;
+  volume, allure, sortie longue, régularité (`readiness`, `progressionSince`, Tanda et Vickers) y sont mesurés, et la projection vaut 1
+  (`taper`) : la baisse voulue du volume et de l'intensité ne fait jamais baisser la confiance, la fraîcheur qui revient la fait monter.
+- Critères de préparation : `score` aujourd'hui, `projected` au début de l'affûtage avec le plan (sans plan : comme aujourd'hui), `reachable`
+  en suivant le conseil. Le volume passe par la projection ; les autres (préparation spécifique) par l'ajustement « Préparation » = 4 % × ce
+  qui manque (sans seuil, pour que chaque critère compte).
+- `withoutPlan` : la même évaluation en `trend` (« Sans le plan : … », ce que vaut le plan) ; `safe` / `bold` : chronos à 8 chances sur 10 et
+  1 sur 4 ; `levers` : chaque piste simulée seule (volume atteignable à +10 %/sem, toutes les séances clés du plan, chaque critère porté à ce
+  qui est atteignable), gardée dès 1 point de confiance, 4 au plus ; leurs conseils ne sont pas répétés dans `advice`.
 Ajustements : fraîcheur projetée, VFC/FC repos, Hadley, nuit **simulée sur le profil** (crépuscule civil `nightWindow`, `nightCost` : +3 % roulant,
-+8 % descente raide, +2 % de 2 h à 6 h), préparation. Incertitude log-normale : dispersion des modèles ⊕ jour de course (`daySd` : 2 % sur 5 km
-→ 4 % au marathon, 6 % trail, 8 % ultra) ⊕ extrapolation en ultra (4 % × ln(durée / plus longue sortie de l'année)) → probabilité.
-Le chrono prédit est le **niveau le jour J** (médian : une chance sur deux de faire mieux). L'indice affiché (`index`, sur 100) est
-toujours l'indice de préparation pondéré (projeté quand le calendrier couvre la préparation ; `readinessVerdict` : Prêt, En bonne voie,
-À consolider, Insuffisant), comme Campus Coach ; la probabilité situe à part l'objectif face au niveau (`targetVerdict`, aussi pour le
-chrono ambitieux d'une fourchette) : ≥ 70 % Avec de la marge, ≥ 30 % À ton niveau (± ½ écart-type autour du médian), ≥ 10 % Au-delà
-de ton niveau, sinon Hors de portée ; `oddsWords` la dit en mots (« 1 chance sur 2 »).
++8 % descente raide, +2 % de 2 h à 6 h), préparation spécifique. Incertitude log-normale : dispersion des modèles ⊕ jour de course (`daySd` : 2 % sur 5 km
+→ 4 % au marathon, 6 % trail, 8 % ultra) ⊕ extrapolation en ultra (4 % × ln(durée / plus longue sortie de l'année)) ⊕ projection → probabilité.
+Le chrono prédit est le **niveau le jour J** (médian : une chance sur deux de faire mieux ; viser pile ce chrono donne 50 %, « À ton
+niveau »). Lecture de la confiance (`targetVerdict`, aussi pour le chrono ambitieux d'une fourchette) : ≥ 70 % Avec de la marge, ≥ 30 % À
+ton niveau (± ½ écart-type autour du médian), ≥ 10 % Au-delà de ton niveau, sinon Hors de portée ; `oddsWords` la dit en mots (« 1 chance
+sur 2 ») ; `confidenceText` l'écrit (« 41 % », « 72/100 » pour finir).
 Stratégie de course (`src/app/core/race-plan.ts`) : allures par tronçon et temps de passage, allure montre corrigée de
 l'écart GPS mesuré sur les courses de référence, cardio, ravitaillement, derniers jours, échauffement, tenue, leçons. En trail (et sur route
 avec un GPX), temps de passage par `fitTimeline` : la simulation (pente, usure, nuit, arrêts aux points de passage, plan d'allure sur route)
@@ -572,7 +587,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 - **`runstat-plan-update`** (`PLAN_UPDATE_FORMAT`, export « Ajuster mon plan », `parsePlanMarkdown` → `update`, `restDays`, `mergePlanDays`) : l'IA ne rend que les jours modifiés, qui remplacent ceux du plan ; le futur seulement.
 - **`fit.blocks`** (`analyse()`, `FIT_VERSION` 9) : blocs de travail `[début m, distance m, durée s, vitesse m/s, FC, début s]` (40 au plus ; le chrono de départ cale le réalisé du graphique sur les vrais temps, récupérations comprises), d'abord depuis les tours de la montre (dès 60 m et 15 s, lignes droites comprises, sauf un dernier tour court) s'ils ressemblent à une séance structurée, sinon par la vitesse ajustée à la pente (deux groupes) ; aucun bloc si la sortie est régulière. Réglages : PR #49.
 - **Structure (lot 6)** : structure des séances (`src/engine/plan/structure.ts` : blocs de travail prévus d'après les étapes face à `fit.blocks`, score 0,4 nature + 0,3 volume + 0,3 structure, complétion bloc par bloc ± 5 s/km, plus ±1,5 s sur le bloc pour les blocs courts (15 s/km sur 100 m) ; blocs non appariés 10 % plus lents que les répétitions ignorés ; structure ≥ 0,8 face à une autre séance sous 0,5 = pas de doute ; appariement dans l'ordre par alignement pondéré : un bloc en trop, échauffement vif ou retour au calme, est écarté sans décaler les répétitions), graphique prévu / réalisé et feu sur la fiche d'une séance à venir.
-- **Effets** : *indice de préparation* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, sortie longue, bloc et km à l'allure) est multiplié par
+- **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, sortie longue, bloc et km à l'allure) est multiplié par
   l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
   plan suivi, assiduité sur 4 semaines, séances manquées ou sautées avec la raison, complétion moyenne, jamais un nom de sortie ; *cycles* (`cycleTracking` prend les états du rapprochement ; seule une séance inconnue du rapprochement
   retombe sur « une sortie le même jour ») ; *Aujourd'hui* (séance du jour faite d'après le lien).
@@ -698,11 +713,15 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
   passage coché (`C.good` / `C.bad`), tableau des tronçons. Partie comparée = bout commun à tous (portion commune s'il y en a une).
 - **Courses** (`pages/goals.ts`) : petites cartes À venir et Passées, courbe des chronos estimés (`sections/prediction-history.ts` : 5 km →
   marathon, période 3 mois → tout) ; anciennes adresses `?section=<objectif>` → `/courses/<id>`, `?section=classements` → Comprendre.
-  Fiche d'un objectif `/courses/:id` (`pages/goal.ts`) : l'essentiel en tête (indice et chrono probable), puis une petite carte par partie
-  (évolution de l'indice `sections/confidence-history.ts`, stratégie, préparation, références, modèles, ajustements, conseils ; bilan pour une
-  course passée), la partie ouverte en dessous (`?partie=`, rendue par `sections/goal-card.ts` `[part]`).
+  Fiche d'un objectif `/courses/:id` (`pages/goal.ts`) : l'essentiel en tête (confiance, « sans le plan », niveau projeté au jour J et
+  chronos repères), puis une petite carte par partie : évolution de la confiance (`sections/confidence-history.ts`), stratégie, préparation
+  (critères acquis / couverts par le plan / à renforcer, sans note sur 100), « D'où vient le chrono » (`origine` : cascade niveau
+  d'aujourd'hui → entraînement → ajustements → jour J, courses de référence, modèles), leviers (gain simulé, puis conseils) ; bilan pour une
+  course passée. La partie ouverte en dessous (`?partie=`, rendue par `sections/goal-card.ts` `[part]` ; anciennes `references`,
+  `modeles`, `ajustements` → `origine`, `conseils` → `leviers`).
   Historiques (`core/history.ts`, `core/history.service.ts`) : chaque point rejoue `roadModels` / `evaluateGoal` avec les sorties connues ce
-  jour-là, sans la prédiction Coros (instantané du jour) ; calculés par tranches de 25 ms et gardés en cache tant que les données ne changent pas.
+  jour-là, sans la prédiction Coros (instantané du jour), et pour la confiance le plan importé (le sien, celui de l'objectif principal ou
+  d'un cycle) dès le jour de son import (assiduité non rejouée) ; calculés par tranches de 25 ms et gardés en cache tant que les données ne changent pas.
 - **Comprendre** (`pages/understand.ts`) : une carte par question du coureur (`core/topics.ts`, trois thèmes : Courses et chronos, Forme,
   Entraînement), avec le constat en une phrase et une vignette ; la carte ouvre `/comprendre/<id>` (`pages/topic.ts`) avec le détail.
   Chaque section a un mode carte (`[compact]="true"` : `analysis`, `recovery`, `race-standing`, `places`, `habits`, `records`).

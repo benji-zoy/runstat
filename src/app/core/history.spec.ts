@@ -40,7 +40,7 @@ describe('historiques', () => {
     const goal: Goal = { id: 'g', name: '10 km', date: '2026-12-06', distanceKm: 10, targetSec: 2550, kind: 'road' };
     const now = evaluateGoal(goal, goalContext(goal, acts, types, ath, today, {}, null), today, acts)!;
     const h = confidenceHistory(now, acts, types, ath, null, today, 12);
-    expect(h.at(-1)).toEqual({ date: '2026-11-03', daysLeft: 33, index: now.index, predicted: now.predicted });
+    expect(h.at(-1)).toEqual({ date: '2026-11-03', daysLeft: 33, index: now.index, predicted: now.predicted, scenario: 'trend' });
     expect(h[0].date).toBe('2026-08-11');
     // Avant le 10 km de septembre, l'objectif semblait moins accessible
     expect(h[0].index).toBeLessThan(now.index);

@@ -4,6 +4,7 @@ import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
 import { GoalEvaluation } from './goals';
 import { ConfidencePoint, PredictionPoint, confidenceDates, confidencePoint, currentPoint, predictionPoint } from './history';
+import { goalPlanned, planOf } from './plan';
 import { isoDay } from './stats';
 
 /** Temps de calcul d'affilée avant de rendre la main au navigateur (ms) */
@@ -37,9 +38,18 @@ export class HistoryService {
   confidence(e: GoalEvaluation): ConfidencePoint[] | null {
     const [acts, types, athlete, health] = this.fresh();
     const g = e.goal;
-    const key = `c|${JSON.stringify(g)}|`;
+    const data = this.store.data();
+    const goals = data?.goals ?? [];
+    const cycles = data?.cycles ?? [];
+    // Plan importé (le sien, celui de l'objectif principal ou d'un cycle) : rejoué à partir du jour de son import
+    const owner = g.plan?.sessions.length ? g.plan : goals.find((x) => x.id === g.parent)?.plan;
+    const sessions = planOf(g, goals, cycles);
+    const since = owner?.importedAt ? isoDay(new Date(owner.importedAt)) : sessions[0]?.date ?? null;
+    const rates = this.sci.loadRates();
+    const plannedAt = (d: Date) => (since && sessions.length && isoDay(d) >= since ? goalPlanned(g, goals, null, rates, d, cycles) : null);
+    const key = `c|${JSON.stringify(g)}|${since ?? ''}|`;
     const points = this.read<ConfidencePoint | null>(
-      confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health)]),
+      confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health, plannedAt(d))]),
     );
     return points && [...points.filter((p): p is ConfidencePoint => p !== null), currentPoint(e, this.today)];
   }

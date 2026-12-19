@@ -52,14 +52,14 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
             </div>
             <span class="muted small">{{ fmt(e.goal.date) }} · {{ km(e) }}{{ mainOf(e.goal.parent) ? ' · préparation de ' + mainOf(e.goal.parent) : '' }}{{ e.goal.plan?.sessions?.length ? ' · plan importé' : '' }}</span>
             <div class="figures">
-              <div><span class="v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">ton niveau</span></div>
+              <div><span class="v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">niveau le jour J</span></div>
               <div>
-                <span class="v tone"><span [appCountUp]="'' + e.index"></span><small>/100</small></span>
-                <span class="muted small">préparation</span>
+                <span class="v tone"><span [appCountUp]="'' + e.index"></span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span>
+                <span class="muted small">confiance</span>
               </div>
             </div>
             <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-            <span class="verdict">{{ e.verdict.label }}@if (e.targetVerdict; as t) {<span class="muted"> · objectif {{ clock(e.goal.targetSec!) }} {{ t.label.toLowerCase() }}</span>} <app-icon name="arrow" /></span>
+            <span class="verdict">{{ e.verdict.label }}@if (e.goal.targetSec) {<span class="muted"> · objectif {{ clock(e.goal.targetSec) }}</span>} <app-icon name="arrow" /></span>
           </a>
         } @empty {
           <div class="card empty">

@@ -282,7 +282,8 @@ const read = (k: string) => {
                 </div>
                 @if (live(); as e) {
                   @if (e.probability !== null) {
-                    <p class="muted small">Objectif {{ clock(e.goal.targetSec!) }} : {{ e.targetVerdict!.label.toLowerCase() }} aujourd'hui ({{ num(e.probability * 100) }} % de chances).
+                    @let p = e.withoutPlan?.probability ?? e.probability;
+                    <p class="muted small">Objectif {{ clock(e.goal.targetSec!) }} : {{ num(p! * 100) }} % de chances si tu continues comme ces 4 dernières semaines.
                       {{ advisedAmbitious() ? 'Le mode ambitieux t’aide à combler l’écart.' : 'Le mode normal suffit pour le tenir.' }}</p>
                   }
                 } @else {
@@ -554,7 +555,7 @@ export class PlanWizardComponent {
     const b = this.chosenBand();
     return recommendedSessions(b ? (b.max ?? b.min + 20) - 10 : this.recommended());
   });
-  protected readonly advisedAmbitious = computed(() => (this.kind() === 'cycle' ? this.focus() === 'speed' : ambitiousAdvised(this.live()?.probability ?? null)));
+  protected readonly advisedAmbitious = computed(() => (this.kind() === 'cycle' ? this.focus() === 'speed' : ambitiousAdvised(this.live()?.withoutPlan?.probability ?? this.live()?.probability ?? null)));
 
   /** Objectifs à venir avant celui-ci, sauf ceux qui préparent un autre objectif principal ou en ont eux-mêmes */
   protected readonly candidates = computed(() => {
@@ -650,7 +651,7 @@ export class PlanWizardComponent {
     this.kind.set('goal');
     this.ev.set(e);
     this.goalId.set(e.goal.id);
-    this.restore(e.goal.id, ambitiousAdvised(e.probability));
+    this.restore(e.goal.id, ambitiousAdvised(e.withoutPlan?.probability ?? e.probability));
   }
 
   /** Cycle sans course : `cycle` à modifier, ou null pour un nouveau ; `previous` : cycle dont il prend la suite */
