@@ -299,7 +299,40 @@ function officialResult(doc: MdDoc, a: Activity): void {
   ]);
 }
 
+/** Séance structurée (au moins deux blocs de travail avec chrono de départ) : échauffement, blocs, récupérations, retour au calme */
+function blockRows(a: Activity): (string | number | null)[][] | null {
+  const bs = a.fit?.blocks;
+  if (!bs || bs.length < 2 || bs.some((b) => b[5] == null)) return null;
+  const totalM = a.distanceKm * 1000;
+  const dist = (m: number) => (m < 1000 ? `${n(Math.round(m / 10) * 10)} m` : `${n(m / 1000, 2)} km`);
+  const row = (label: string, m: number, s: number, hr: number | null | undefined) =>
+    [label, dist(m), clock(s), m > 0 && s > 0 ? pace(s / (m / 1000)) : null, hr ? n(hr) : null];
+  const rows: (string | number | null)[][] = [];
+  const first = bs[0];
+  if ((first[0] as number) > 0 || (first[5] as number) > 0) rows.push(row('Échauffement', first[0] as number, first[5] as number, null));
+  bs.forEach((b, i) => {
+    rows.push(row(`Bloc ${i + 1}`, b[1] as number, b[2] as number, b[4]));
+    const next = bs[i + 1];
+    if (next) {
+      const m = (next[0] as number) - (b[0] as number) - (b[1] as number);
+      const s = (next[5] as number) - (b[5] as number) - (b[2] as number);
+      if (m > 0 || s > 0) rows.push(row('Récupération', Math.max(0, m), Math.max(0, s), null));
+    }
+  });
+  const last = bs[bs.length - 1];
+  const endM = (last[0] as number) + (last[1] as number);
+  const endS = (last[5] as number) + (last[2] as number);
+  if (totalM - endM > 30 || a.durationSec - endS > 15) rows.push(row('Retour au calme', Math.max(0, totalM - endM), Math.max(0, a.durationSec - endS), null));
+  return rows;
+}
+
 function lapsSection(doc: MdDoc, a: Activity, opts: AiOptions): void {
+  const blocks = blockRows(a);
+  if (blocks) {
+    doc.h(3, 'Déroulé de la séance (échauffement, blocs de travail, retour au calme)');
+    doc.table(['Phase', 'Distance', 'Durée', 'Allure', 'FC'], blocks);
+    return;
+  }
   const laps = lapRows(a, opts.detail === 'full');
   if (!laps) return;
   doc.h(3, laps.grouped > 1 ? `Déroulé (par blocs de ${laps.grouped} km)` : 'Déroulé kilomètre par kilomètre');
