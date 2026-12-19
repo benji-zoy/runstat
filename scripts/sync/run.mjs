@@ -66,13 +66,37 @@ const sync = sourceSync(new NodeStore(raw), clients, {
 });
 const state = await sync.loadState();
 
-/** Un seul run à la fois (boucle du conteneur + lancement manuel) */
+/**
+ * Un seul run à la fois (boucle du conteneur + lancement manuel). Verrou créé de façon atomique (`wx`) ; un verrou dont le
+ * processus n'existe plus (run tué) ou de plus d'une heure est repris.
+ */
 const lockFile = join(raw, '.sync.lock');
-if (existsSync(lockFile) && Date.now() - statSync(lockFile).mtimeMs < 3_600_000) {
-  log('Synchro déjà en cours (data-raw/.sync.lock), abandon.');
-  process.exit(0);
+const alive = (pid) => {
+  try {
+    return process.kill(pid, 0), true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+for (let attempt = 0; ; attempt++) {
+  try {
+    writeFileSync(lockFile, String(process.pid), { flag: 'wx' });
+    break;
+  } catch (e) {
+    if (e.code !== 'EEXIST' || attempt) throw e;
+    let pid = NaN, age = 0;
+    try {
+      pid = Number(readFileSync(lockFile, 'utf8'));
+      age = Date.now() - statSync(lockFile).mtimeMs;
+    } catch {}
+    if (Number.isInteger(pid) && pid > 0 && alive(pid) && age < 3_600_000) {
+      log('Synchro déjà en cours (data-raw/.sync.lock), abandon.');
+      process.exit(0);
+    }
+    log('Verrou d’un run interrompu retiré.');
+    rmSync(lockFile, { force: true });
+  }
 }
-writeFileSync(lockFile, String(process.pid));
 
 function step(script, ...flags) {
   const res = spawnSync(process.execPath, [join(root, 'scripts', script), ...flags], { cwd: root, stdio: 'inherit' });
@@ -109,15 +133,21 @@ try {
     const goal = [...readJson(join(raw, 'goals.json'), []), ...readJson(join(raw, 'cycles.json'), [])].find((g) => g.id === corosPlan);
     if (plan && goal) {
       log(`Envoi du plan « ${goal.name} » dans COROS…`);
+      let status;
       try {
-        const coros = await pushPlanToCoros(clients.coros, plan, goal.name, new Date().toLocaleDateString('sv-SE'));
-        plan.coros = coros;
-        log(`Plan COROS : ${coros.sessions} séances sur ${coros.weeks} semaines`);
+        status = await pushPlanToCoros(clients.coros, plan, goal.name, new Date().toLocaleDateString('sv-SE'));
+        log(`Plan COROS : ${status.sessions} séances sur ${status.weeks} semaines`);
       } catch (e) {
-        plan.coros = { ...(plan.coros ?? {}), error: e.message.slice(0, 500), errorAt: new Date().toISOString() };
+        status = { ...(plan.coros ?? {}), error: e.message.slice(0, 500), errorAt: new Date().toISOString() };
         log(`Plan COROS : ÉCHEC — ${e.message}`);
       }
-      writeJsonAtomic(file, validatePlan(corosPlan, plan));
+      // L'envoi est lent : le plan a pu être modifié ou supprimé entre-temps depuis le site. Seul le statut COROS est reporté
+      // sur la version actuelle du fichier ; un plan supprimé le reste.
+      const current = readJson(file, null);
+      // Modifié pendant l'envoi : ce que COROS a reçu n'est plus le plan actuel, il est « à renvoyer »
+      if (current && !status.error && JSON.stringify(current.sessions) !== JSON.stringify(plan.sessions)) status = { ...status, editedAt: new Date().toISOString() };
+      if (current) writeJsonAtomic(file, validatePlan(corosPlan, { ...current, coros: status }));
+      else log('Plan supprimé pendant l’envoi : statut COROS non enregistré');
     }
     step('build-data.mjs');
   } else if (rebuildOnly) {

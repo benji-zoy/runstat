@@ -336,11 +336,15 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
   const mcp = `http://127.0.0.1:${server.address().port}/mcp`;
   writeFileSync(join(secrets, 'coros-client.json'), JSON.stringify({ issuer: new URL(mcp).origin, client_id: 'c', redirect: 'x' }));
   writeFileSync(join(secrets, 'coros-tokens.json'), JSON.stringify({ access_token: 'old', refresh_token: 'ref-0', expires_at: 0 }));
+  // Verrou laissé par un run tué (processus disparu) : repris aussitôt, pas une heure d'attente
+  writeFileSync(join(raw, '.sync.lock'), '2147483646');
   try {
     const env = { ...process.env, RUNSTAT_USERS: join(base, 'aucun'), RUNSTAT_RAW: raw, RUNSTAT_SECRETS: secrets, RUNSTAT_SNAPSHOT: join(base, 'snap'), COROS_MCP_URL: mcp };
     const out = await new Promise((resolve, reject) =>
       execFile(process.execPath, [`${dir}run.mjs`, '--no-build'], { env, encoding: 'utf8' }, (e, stdout) => (e ? reject(e) : resolve(stdout))),
     );
+    assert.match(out, /Verrou d’un run interrompu retiré/);
+    assert.equal(existsSync(join(raw, '.sync.lock')), false);
     assert.match(out, /COROS : 1 activités .* 1 détails, 0 FIT \(quota de 50\/jour atteint/);
     assert.deepEqual(calls.slice(0, 2), ['token:ref-0', 'initialize']);
     assert.match(readFileSync(join(raw, 'records.txt'), 'utf8'), /LabelId: 300001/);
@@ -356,7 +360,7 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
 
 // ---------- saisie depuis le site (entries.mjs) ----------
 
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as en from './entries.mjs';
@@ -460,5 +464,32 @@ test('classement : écriture atomique, remplacement du fichier par date, suppres
     assert.equal(en.deleteResult(raw, '42'), false);
   } finally {
     rmSync(raw, { recursive: true, force: true });
+  }
+});
+
+test('jetons : un fichier réécrit par une reconnexion pendant le run n’est pas écrasé', async () => {
+  const { nodeTokens } = await import('./secrets.mjs');
+  const { utimesSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'runstat-jetons-'));
+  try {
+    const logs = [];
+    const run = nodeTokens(dir, { log: (m) => logs.push(m) });
+    writeFileSync(join(dir, 'coros-tokens.json'), JSON.stringify({ refresh_token: 'ancien' }));
+    assert.equal((await run.read('coros-tokens.json')).refresh_token, 'ancien');
+    // Le site reconnecte COROS (nouveau client, nouveaux jetons) pendant le run
+    writeFileSync(join(dir, 'coros-tokens.json'), JSON.stringify({ refresh_token: 'nouveau' }));
+    utimesSync(join(dir, 'coros-tokens.json'), new Date(), new Date(Date.now() + 5000));
+    await run.write('coros-tokens.json', { refresh_token: 'renouvelé-par-le-run' });
+    assert.equal(JSON.parse(readFileSync(join(dir, 'coros-tokens.json'), 'utf8')).refresh_token, 'nouveau');
+    assert.match(logs.join(), /modifié pendant le run/);
+    // Sans écriture d'un autre, le run enregistre normalement (et peut réécrire ensuite)
+    const other = nodeTokens(dir);
+    await other.read('strava-tokens.json');
+    await other.write('strava-tokens.json', { refresh_token: 'a' });
+    await other.write('strava-tokens.json', { refresh_token: 'b' });
+    assert.equal(JSON.parse(readFileSync(join(dir, 'strava-tokens.json'), 'utf8')).refresh_token, 'b');
+    assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith('.tmp')), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
