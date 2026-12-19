@@ -22,7 +22,16 @@ de travailler sur les données. Les objectifs, bilans, classements et réglages 
 dernière erreur, ré-autorisation) ; réponses brutes : `data-raw/raw/<source>/<type>/`. Logs : Container Manager.
 - Clients et synchro dans le moteur (`src/engine/sync/`, les mêmes que sur l'appareil, voir Appli publique) : `coros.ts` (MCP HTTP sans
   session, **liste blanche `READ_TOOLS`** pour `callTool` ; seules écritures : `WRITE_TOOLS` = `createTrainingPlan`, `updateTrainingPlan`
-  par `callWriteTool`, sans nouvel essai, et seulement pour « Envoyer dans COROS » d'un plan importé, voir Plan d'entraînement), `strava.ts` (GET sur `READ_PATHS`), `garmin.ts` (Personal API,
+  par `callWriteTool`, sans nouvel essai, et seulement pour « Envoyer dans COROS » d'un plan importé, voir Plan d'entraînement ; outils
+  renommés par COROS le 17 déc. 2026 : `queryActivitySummary` (ex-`getActivityDetail`), `queryEvoLab` section `overview` / `trainingLoad`
+  (ex-`queryFitnessAssessmentOverview` / `queryTrainingLoadAssessment`), même texte ; `queryRestingHeartRate` retiré). Détails, forme et
+  charge sont des étapes **non bloquantes** (`optionalStep` : un outil retiré ou une réponse illisible est noté « … indisponible » dans le
+  résumé, le calendrier et les FIT continuent ; seules une ré-autorisation ou une limite de débit arrêtent la synchro). **Historique EvoLab**
+  (`syncEvoLab`) : `queryEvoLab` section `overview` avec `startDate`/`endDate` (366 jours au plus par appel, plus ancien accepté) → une ligne
+  par jour (VO2max, niveau, allure et FC seuil les jours d'évaluation, charge sinon) fusionnée dans `data-raw/evolab.txt` (`mergeEvoLab`) ;
+  premier passage jusqu'à la première sortie de `records.txt` par tranches (12 par synchro, `evolabDone` dans l'état), ensuite les
+  derniers jours ; `parseEvoLab` → `evolab` du snapshot (jours avec VO2max, absent sans fichier), courbe « VO2max montre » de
+  Comprendre › Est-ce que je progresse ? et évolution sur 12 mois, `strava.ts` (GET sur `READ_PATHS`), `garmin.ts` (Personal API,
   GET sur `READ_PATHS` + `READ_PARAMS`), `google.ts` (API v4 ; filtres en
   snake_case `daily_resting_heart_rate.date`, contrairement à la doc ; jeton par un point injecté), `run-sources.ts` (`sourceSync` : une
   synchro par source, `syncOne` pour « Affiner »), `http.ts` (`fetchRetry`, `ReauthRequired`, `RateLimited`, magasin de jetons `TokenStore`
@@ -94,8 +103,9 @@ VO₂max et prédictions de la montre, ratio de charge, quota FIT) ; sans santé
   streams de 40 sorties par run → `tracks/strava-<id>.json.gz`, arrêt à 90 % du quota des 15 min. `STRAVA_API_URL` pour la nouvelle
   adresse obligatoire au 1er juin 2027. Politique Strava : cache de 7 jours au plus (§ 6.2), assumé pour l'historique personnel ;
   accès révoqué → supprimer `data-raw/strava` et les fichiers `strava-*` sous 30 jours.
-- **Santé COROS** (`src/engine/parsers/coros-health.ts`, source `corosHealth` de l'état, jetons COROS) : `queryDailyHealthData` (sommeil, score),
-  `querySleepHrv` (VFC, 7 jours par appel), `queryRestingHeartRate` → `data-raw/health-coros.json` (un an au premier passage).
+- **Santé COROS** (`src/engine/parsers/coros-health.ts`, source `corosHealth` de l'état, jetons COROS) : `queryDailyHealthData` (sommeil, score,
+  FC de repos du jour « Test RHR » ; la FC de repos « current » de l'en-tête n'a pas de date), `querySleepHrv` (VFC, 7 jours par appel)
+  → `data-raw/health-coros.json` (un an au premier passage).
   Pas de poids, de préparation ni de température.
 - **Garmin** (Personal API, pour les Garmin sans abonnement Strava ; `src/engine/sync/garmin.ts`, `parsers/garmin.ts`, champs d'après le
   Swagger officiel : developer.garmin.com/gc-developer-program/personal/swagger-docs) : chacun crée sa **clé personnelle** sur
@@ -451,12 +461,12 @@ la file est triée par utilité.
    `sportTypeCodes: [100, 101, 102, 103]`, `limit: 1000`, filtres numériques à 0 / grandes valeurs, chaînes vides.
    La sortie dépasse la limite et est sauvegardée dans un fichier : le copier tel quel dans `data-raw/records.txt`.
 2. `npm run data` → écrit `data-raw/missing-details.txt` (activités sans détail, format `<labelId> <sportType> <date>`).
-3. Pour chaque ligne manquante, `mcp__coros__getActivityDetail` puis ajouter une ligne à
+3. Pour chaque ligne manquante, `mcp__coros__queryActivitySummary` (`labelId` + `sportType`) puis ajouter une ligne à
    `data-raw/details/part-AAAAMMJJ.jsonl` :
    `{"id":"…","elevGain":25,"elevLoss":20,"cadence":171,"stride":1.04,"power":223,"trainingLoad":93,"aerobicTE":2.6,"anaerobicTE":1.2,"focus":"Base","bestKm":"4:59"}`
    (null si absent). Au-delà d'une cinquantaine, répartir entre sous-agents.
-4. `mcp__coros__queryFitnessAssessmentOverview` → texte brut dans `data-raw/fitness.txt`.
-   `mcp__coros__queryTrainingLoadAssessment` avec `days: 365` (Coros ne renvoie que ~31 jours) → fusionner dans
+4. `mcp__coros__queryEvoLab` avec `section: "overview"` (sans dates) → texte brut dans `data-raw/fitness.txt`.
+   `mcp__coros__queryEvoLab` avec `section: "trainingLoad"`, `days: 365` (pas de dates ; Coros ne renvoie que ~31 jours) → fusionner dans
    `data-raw/load.txt` par date (`mergeLoad` de `src/engine/parsers/coros.ts`), sans écraser l'historique accumulé.
 5. Fichiers FIT (seconde par seconde) : `npm run fit-queue` régénère `data-raw/fit-queue.txt` (courses → sorties
    longues → fractionné/tempo → reste).

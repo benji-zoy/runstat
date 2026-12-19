@@ -69,7 +69,7 @@ async function spikeCoros() {
   const labelId = text.match(/LabelId:\s*(\d+)/)?.[1];
   const sportType = Number(text.match(/SportType:\s*(\d+)/)?.[1]);
   if (labelId) {
-    await call('getActivityDetail', 'getActivityDetail', { labelId, sportType });
+    await call('queryActivitySummary', 'queryActivitySummary', { labelId, sportType });
     await call('queryActivityLapData', 'queryActivityLapData', { labelId, sportType });
     // Compte 1 fichier dans le quota FIT du jour (50) : uniquement labelId + sportType
     await call('queryActivityFitFileDownloadUrls', 'queryActivityFitFileDownloadUrls', {
@@ -83,11 +83,9 @@ async function spikeCoros() {
     endDate: ymd(day(0)),
     days: 7,
   });
-  await call('queryRestingHeartRate', 'queryRestingHeartRate', { days: 7 });
   await call('queryDailyHealthData', 'queryDailyHealthData', { days: 7 });
-  await call('queryRecoveryStatus', 'queryRecoveryStatus', {});
-  await call('queryTrainingLoadAssessment', 'queryTrainingLoadAssessment', { days: 7 });
-  await call('queryFitnessAssessmentOverview', 'queryFitnessAssessmentOverview', {});
+  await call('queryEvoLab-trainingLoad', 'queryEvoLab', { section: 'trainingLoad', days: 365 });
+  await call('queryEvoLab-overview', 'queryEvoLab', { section: 'overview' });
 }
 
 async function spikeGoogle() {

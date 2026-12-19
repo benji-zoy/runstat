@@ -324,12 +324,18 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
       calls.push(name);
       const texts = {
         querySportRecords: 'Sport Records — x\n\n1. Outdoor Run — 2026-03-09\n   LabelId: 300001 | SportType: 100',
-        getActivityDetail: 'Training Load: 70',
-        queryFitnessAssessmentOverview: 'VO2max: 52',
-        queryTrainingLoadAssessment: '2026-03-09\nLoad Ratio: 1.0',
+        queryActivitySummary: 'Training Load: 70',
+        'queryEvoLab:overview': 'VO2max: 52',
+        'queryEvoLab:history': 'EvoLab — x\n2026-03-09: VO2max 52, running level 85, threshold pace 4:30 /km, threshold HR 175 bpm',
+        'queryEvoLab:trainingLoad': '2026-03-09\nLoad Ratio: 1.0',
         queryActivityFitFileDownloadUrls: 'daily limit reached',
       };
-      send({ jsonrpc: '2.0', id: msg.id, result: msg.method === 'initialize' ? {} : { content: [{ type: 'text', text: texts[name] ?? '' }] } });
+      const args = msg.params?.arguments ?? {};
+      const key = name === 'queryEvoLab' ? `${name}:${args.startDate ? 'history' : args.section}` : name;
+      // Outil inconnu du serveur (retiré ou renommé) : même erreur que le MCP COROS
+      if (msg.method === 'tools/call' && !(key in texts) && name !== 'queryTrainingSchedule')
+        return send({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Unknown tool: invalid_tool_name' } });
+      send({ jsonrpc: '2.0', id: msg.id, result: msg.method === 'initialize' ? {} : { content: [{ type: 'text', text: texts[key] ?? '' }] } });
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -345,10 +351,13 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
     );
     assert.match(out, /Verrou d’un run interrompu retiré/);
     assert.equal(existsSync(join(raw, '.sync.lock')), false);
-    assert.match(out, /COROS : 1 activités .* 1 détails, 0 FIT \(quota de 50\/jour atteint/);
+    assert.match(out, /COROS : 1 activités .* 1 détails, 1 jour EvoLab, 0 FIT \(quota de 50\/jour atteint/);
     assert.deepEqual(calls.slice(0, 2), ['token:ref-0', 'initialize']);
     assert.match(readFileSync(join(raw, 'records.txt'), 'utf8'), /LabelId: 300001/);
     assert.match(readFileSync(join(raw, 'fitness.txt'), 'utf8'), /VO2max: 52/);
+    assert.match(readFileSync(join(raw, 'load.txt'), 'utf8'), /2026-03-09\nLoad Ratio: 1.0/);
+    assert.doesNotMatch(out, /indisponible/);
+    assert.match(readFileSync(join(raw, 'evolab.txt'), 'utf8'), /2026-03-09: VO2max 52/);
     assert.equal(JSON.parse(readFileSync(join(secrets, 'coros-tokens.json'), 'utf8')).refresh_token, 'ref-1');
     assert.ok(JSON.parse(readFileSync(join(raw, 'sync-state.json'), 'utf8')).coros.lastSuccess);
     assert.ok(existsSync(join(raw, 'raw', 'coros', 'querySportRecords')));

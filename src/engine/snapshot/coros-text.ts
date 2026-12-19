@@ -70,7 +70,7 @@ export interface Fitness {
   predictions: Record<'5K' | '10K' | 'Semi' | 'Marathon', string | null>;
 }
 
-/** fitness.txt (queryFitnessAssessmentOverview) */
+/** fitness.txt (queryEvoLab, section overview) */
 export function parseFitness(text: string): Fitness {
   const get = (label: string) => text.match(new RegExp(`^${label}:\\s*([^\\n]+)`, 'm'))?.[1].trim() ?? null;
   return {
@@ -94,7 +94,7 @@ export interface LoadDay {
   ratio: number;
 }
 
-/** load.txt (queryTrainingLoadAssessment, historique fusionné) */
+/** load.txt (queryEvoLab, section trainingLoad, historique fusionné) */
 export function parseLoad(text: string): LoadDay[] {
   return text
     .split(/\n\s*\n/)
@@ -111,5 +111,38 @@ export function parseLoad(text: string): LoadDay[] {
       };
     })
     .filter((x): x is LoadDay => Boolean(x))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Jour de l'historique EvoLab qui porte une évaluation (les jours sans VO2max n'ont que la charge) */
+export interface EvoLabDay {
+  date: string;
+  vo2max: number;
+  runningLevel: number | null;
+  thresholdPace: string | null;
+  thresholdHr: number | null;
+}
+
+/** evolab.txt (queryEvoLab section overview, historique quotidien fusionné) → jours avec VO2max, du plus ancien au plus récent */
+export function parseEvoLab(text: string): EvoLabDay[] {
+  return text
+    .split('\n')
+    .map((line) => {
+      const date = line.match(/^(\d{4}-\d{2}-\d{2}):/)?.[1];
+      const vo2max = Number(line.match(/VO2max\s+([\d.]+)/i)?.[1]);
+      if (!date || !vo2max) return null;
+      const num = (re: RegExp) => {
+        const v = Number(line.match(re)?.[1]);
+        return Number.isFinite(v) && v > 0 ? v : null;
+      };
+      return {
+        date,
+        vo2max,
+        runningLevel: num(/running level\s+([\d.]+)/i),
+        thresholdPace: line.match(/threshold pace\s+(\d+:\d{2})/i)?.[1] ?? null,
+        thresholdHr: num(/threshold HR\s+(\d+)/i),
+      };
+    })
+    .filter((x): x is EvoLabDay => x !== null)
     .sort((a, b) => a.date.localeCompare(b.date));
 }

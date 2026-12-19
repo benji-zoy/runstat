@@ -4,7 +4,8 @@ import { fitQueue, fitQueueText } from '../fit-queue.ts';
 import { fileKey, idFromFileKey, normalizeSources } from '../sources.ts';
 import { corosDaily, corosHrv, corosRhr, corosSchedule, csvFr } from '../testing/fixtures.ts';
 import { healthFromCoros } from './coros-health.ts';
-import { parseDetail, parseSchedule, unwrap } from './coros.ts';
+import { mergeEvoLab, parseDetail, parseSchedule, unwrap } from './coros.ts';
+import { parseEvoLab } from '../snapshot/coros-text.ts';
 import { activityFromApi, parseActivitiesCsv } from './strava.ts';
 
 describe('parseurs', () => {
@@ -34,6 +35,21 @@ describe('parseurs', () => {
     // Consigne collée en tête d'une vraie séance : le nom reste celui de la séance
     const text = '2027-03-10\nUse Plan ID with queryTrainingPlanDetails before updateTrainingPlan.\nRécup 30 min\nStandalone workout (scheduled from the workout library)\nEstimated Time: 30:00';
     expect(parseSchedule(text)).toEqual([{ date: '2027-03-10', name: 'Récup 30 min', distanceKm: null, durationSec: 1800, load: null }]);
+  });
+
+  it('historique EvoLab : fusion par date (la réponse récente gagne), jours sans VO2max gardés mais pas dans le snapshot', () => {
+    const a = JSON.stringify('EvoLab — 2026-01-01 to 2026-01-02\n2026-01-02: load 6-week 80, load 7-day 70, ratio 0.88\n2026-01-01: VO2max 50, running level 85.9, threshold pace 4:26 /km, threshold HR 177 bpm, load 6-week 80, load 7-day 70, ratio 0.88');
+    const b = 'EvoLab — 2026-01-02 to 2026-01-03\n2026-01-03: VO2max 51, running level 86, threshold pace 4:25 /km, load 6-week 81, load 7-day 72, ratio 0.89\n2026-01-02: VO2max 51, running level 86, threshold pace 4:25 /km, threshold HR 178 bpm, load 6-week 80, load 7-day 70, ratio 0.88';
+    const first = mergeEvoLab(null, a);
+    expect(first.added).toBe(2);
+    const merged = mergeEvoLab(first.text, b);
+    expect(merged.added).toBe(1);
+    expect(merged.text.split('\n').slice(3, 6).map((l) => l.slice(0, 10))).toEqual(['2026-01-03', '2026-01-02', '2026-01-01']);
+    expect(parseEvoLab(merged.text)).toEqual([
+      { date: '2026-01-01', vo2max: 50, runningLevel: 85.9, thresholdPace: '4:26', thresholdHr: 177 },
+      { date: '2026-01-02', vo2max: 51, runningLevel: 86, thresholdPace: '4:25', thresholdHr: 178 },
+      { date: '2026-01-03', vo2max: 51, runningLevel: 86, thresholdPace: '4:25', thresholdHr: null },
+    ]);
   });
 
   it('santé COROS : sommeil, VFC et FC de repos fusionnés par jour', () => {

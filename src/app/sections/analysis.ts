@@ -235,8 +235,21 @@ export class AnalysisSection {
     return c.length > 4 ? theilSen(c.map((p) => ({ x: p.date.getTime() / 86_400_000, y: p.value }))) * 30 : null;
   });
 
+  /** VO2max de la montre jour par jour (historique EvoLab COROS) : courbe et évolution sur 12 mois */
+  private readonly watchVo2 = computed(() => (this.sci.caps().corosFitness ? (this.store.data()?.evolab ?? []) : []));
+  protected readonly watchVo2Delta = computed(() => {
+    const h = this.watchVo2();
+    if (h.length < 2) return null;
+    const yearAgo = new Date(this.today.getTime() - 365 * 86_400_000).toISOString().slice(0, 10);
+    const then = h.filter((d) => d.date <= yearAgo).at(-1) ?? h[0];
+    if (then === h.at(-1)) return null;
+    const months = Math.max(1, Math.round((parseDay(h.at(-1)!.date).getTime() - parseDay(then.date).getTime()) / (30.44 * 86_400_000)));
+    return { delta: h.at(-1)!.vo2max - then.vo2max, months };
+  });
+
   protected readonly formChart = computed<ChartConfiguration>(() => {
     const curve = this.formCurve();
+    const watch = this.watchVo2();
     const races = this.acts().filter((a) => this.sci.types().get(a.id) === 'race' && a.kind === 'road' && a.distanceKm >= 3);
     return {
       type: 'line',
@@ -269,6 +282,19 @@ export class AnalysisSection {
             pointRadius: 6,
             pointHoverRadius: 8,
           },
+          ...(watch.length
+            ? [
+                {
+                  label: 'VO2max montre',
+                  data: watch.map((d) => ({ x: parseDay(d.date).getTime(), y: d.vo2max })),
+                  borderColor: C.s2,
+                  backgroundColor: C.s2,
+                  borderWidth: 2,
+                  pointRadius: 0,
+                  stepped: true as const,
+                },
+              ]
+            : []),
         ],
       },
       options: {
@@ -997,6 +1023,8 @@ export class AnalysisSection {
         : 'Aucune sortie à FC anormale ce dernier mois.',
     );
     const vo2 = this.store.data()?.fitness?.vo2max;
+    const watch = this.watchVo2Delta();
+    if (vo2 && watch) points.push(`VO2max de la montre ${vo2}, ${watch.delta > 0 ? '+' : watch.delta < 0 ? '−' : '±'}${num(Math.abs(watch.delta), 0)} en ${watch.months} mois.`);
     const ref = this.best();
     if (vo2 && ref) points.push(`VO2max Coros ${vo2} contre VDOT ${num(ref.vdot, 1)} en course : l'écart entre le moteur et la performance réelle est normal, il se réduit avec l'économie de course.`);
     return { title: up && !down ? 'Ta forme progresse' : down && !up ? 'Ta forme marque le pas' : 'Forme stable', points };

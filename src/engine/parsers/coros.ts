@@ -91,7 +91,7 @@ export interface ActivityDetail {
   bestKm: string | null;
 }
 
-/** getActivityDetail → ligne de data-raw/details/*.jsonl */
+/** queryActivitySummary (ex-getActivityDetail, même texte) → ligne de data-raw/details/*.jsonl */
 export function parseDetail(id: string | number, text: string): ActivityDetail {
   const t = unwrap(text);
   const elev = field(t, 'Elevation Gain / Loss')?.match(/(-?[\d.]+)\s*m\s*\/\s*(-?[\d.]+)\s*m/);
@@ -113,7 +113,7 @@ export function parseDetail(id: string | number, text: string): ActivityDetail {
 /** Un détail exploitable contient au moins la charge ou la cadence */
 export const isUsableDetail = (d: ActivityDetail): boolean => d.trainingLoad != null || d.cadence != null || d.focus != null;
 
-/** Blocs datés (queryTrainingLoadAssessment) fusionnés par date : l'historique dépasse les 31 jours renvoyés */
+/** Blocs datés (queryEvoLab section trainingLoad) fusionnés par date : l'historique dépasse les 31 jours renvoyés */
 export function mergeLoad(existingText: string | null | undefined, fetchedText: string): string {
   const blocks = (text: string) =>
     unwrap(text)
@@ -128,6 +128,22 @@ export function mergeLoad(existingText: string | null | undefined, fetchedText: 
     .map((d) => byDate.get(d))
     .join('\n\n');
   return `Training Load Assessment\n========================\n\n${body}\n`;
+}
+
+/** Lignes datées de l'historique EvoLab (queryEvoLab section overview avec dates) : « AAAA-MM-JJ: VO2max 54, running level … » */
+export function evolabLines(text: string | null | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of unwrap(text).matchAll(/^(\d{4}-\d{2}-\d{2}):\s*(\S.*)$/gm)) out.set(m[1], `${m[1]}: ${m[2].trim()}`);
+  return out;
+}
+
+/** Historique EvoLab fusionné par date (data-raw/evolab.txt) : une réponse plus récente remplace la ligne du même jour */
+export function mergeEvoLab(existingText: string | null | undefined, fetchedText: string): { text: string; added: number } {
+  const byDate = evolabLines(existingText);
+  let added = 0;
+  for (const [date, line] of evolabLines(fetchedText)) (byDate.has(date) || added++, byDate.set(date, line));
+  const body = [...byDate.keys()].sort().reverse().map((d) => byDate.get(d)).join('\n');
+  return { text: `EvoLab history\n========================\n\n${body}\n`, added };
 }
 
 /** Message de quota FIT atteint (texte, sans code d'erreur) */

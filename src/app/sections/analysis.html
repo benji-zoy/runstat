@@ -226,12 +226,17 @@
       <div class="card stat">
         <span class="label">VO2max Coros</span>
         <span class="display big">{{ store.data()?.fitness?.vo2max ?? '–' }}</span>
-        <span class="muted small">Valeur de type laboratoire : plus élevée que le VDOT, qui reflète la performance réelle.</span>
+        <span class="muted small">
+          @if (watchVo2Delta(); as d) {
+            {{ d.delta > 0 ? '+' : d.delta < 0 ? '−' : '' }}{{ num(Math.abs(d.delta), 0) }} en {{ d.months }} mois.
+          }
+          Valeur de type laboratoire : plus élevée que le VDOT, qui reflète la performance réelle.
+        </span>
       </div>
     }
   </div>
   <div class="card">
-    <h3>Indice de forme et VDOT des courses</h3>
+    <h3>Indice de forme{{ store.data()?.evolab?.length && sci.caps().corosFitness ? ', VO2max de la montre' : '' }} et VDOT des courses</h3>
     <app-chart [config]="formChart()" style="--chart-h: 280px" />
   </div>
   <div class="two">
