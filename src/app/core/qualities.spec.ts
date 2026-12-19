@@ -1,0 +1,118 @@
+import { Activity, FitAnalysis } from './models';
+import { QualityContext, Quality, fastFinish, sessionQualities, speedOfPace } from './qualities';
+
+const THR = speedOfPace('4:22')!; // 3,82 m/s
+const ctx: QualityContext = { thresholdSpeed: THR, thresholdSource: 'coros', lt1: 153, lt2: 177, goal: null };
+
+function fit(extra: Partial<FitAnalysis> = {}): FitAnalysis {
+  return {
+    duration: 0, distance: 0, gapDistance: 0, maxHr: null, lt: [153, 177], zones5: [0, 0, 0, 0, 0], zones3: [0, 0, 0], trimp: 0,
+    efforts: {}, effortsGap: {}, curve: {}, decoupling: null, durability: null, lapCount: 0, lapCv: null, avgPower: null,
+    terrain: [[0], [0], [0], [0], [0], [0], [0]], blocks: [], ...extra,
+  };
+}
+function run(name: string, km: number, sec: number, f: Partial<FitAnalysis> | null, extra: Partial<Activity> = {}): Activity {
+  return {
+    id: name, sportType: 100, kind: 'road', date: '2026-12-15', name, start: null, durationSec: sec, distanceKm: km,
+    avgHr: 150, calories: null, lat: null, lon: null, fit: f ? fit(f) : undefined, ...extra,
+  };
+}
+const dose = (a: Activity, q: Quality, c = ctx) => sessionQualities(a, c).doses.find((d) => d.quality === q)!.dose;
+const terrain = (secs: number[]) => secs.map((s) => [s]);
+
+describe('qualités travaillées par une sortie', () => {
+  it('footing : base aérobie seulement', () => {
+    const a = run('Footing', 7.5, 2775, { zones3: [2500, 275, 0], zones5: [100, 500, 2175, 0, 0], terrain: terrain([0, 0, 0, 2775, 0, 0, 0]) });
+    expect(dose(a, 'base')).toBeCloseTo((2500 + 275) / 60, 1);
+    for (const q of ['threshold', 'vo2', 'durability', 'climb', 'descent', 'economy'] as Quality[]) expect(dose(a, q)).toBe(0);
+  });
+
+  it('seuil 3 × 8\' : 24 min au seuil, l\'échauffement plus lent ne compte pas', () => {
+    const a = run('Seuil 3 × 8\'', 11, 3390, {
+      zones3: [588, 2081, 720], zones5: [19, 147, 741, 1855, 627],
+      blocks: [[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1821, 480, 3.79, 176, 1500], [6961, 1842, 480, 3.84, 177, 2100]],
+    });
+    const q = sessionQualities(a, ctx);
+    expect(dose(a, 'threshold')).toBe(24);
+    expect(dose(a, 'vo2')).toBe(0);
+    expect(q.doses.find((d) => d.quality === 'threshold')!.detail).toMatch(/3 blocs au seuil.*4:22/);
+  });
+
+  it('fractionné au-delà du seuil : VO₂max × 1,5', () => {
+    const blocks = Array.from({ length: 6 }, (_, i) => [i * 1500, 1000, 230, 4.35, 182, i * 400]);
+    const a = run('6 × 1000 m', 10, 3000, { zones3: [1500, 900, 600], blocks });
+    expect(dose(a, 'vo2')).toBeCloseTo(1.5 * 23, 1);
+  });
+
+  it('lignes droites : économie et foulée', () => {
+    const blocks = Array.from({ length: 6 }, (_, i) => [5900 + i * 250, 100, 22, 4.5, 160, 2000 + i * 80]);
+    const a = run('Footing + lignes droites', 7.6, 2608, { zones3: [1371, 1211, 26], blocks });
+    expect(dose(a, 'economy')).toBe(3);
+    expect(dose(a, 'threshold')).toBe(0);
+  });
+
+  it('séance de côte : montée, et l\'effort jugé à la FC, pas à la vitesse', () => {
+    // 8 × 1'30 en côte, lentes en vitesse (2,8 m/s), FC 165-174
+    const blocks = Array.from({ length: 8 }, (_, i) => [3000 + i * 520, 256, 90, 2.8, i < 2 ? 175 : 166, 1100 + i * 190]);
+    const a = run('Côtes 8 x 1\'30', 11, 4000, { zones3: [1900, 1900, 200], blocks, terrain: terrain([0, 330, 700, 1880, 620, 410, 0]) }, { elevGain: 259 });
+    const q = sessionQualities(a, ctx);
+    expect(q.hill).toBe('repeats');
+    expect(dose(a, 'climb')).toBe(12);
+    expect(dose(a, 'vo2')).toBe(3);
+    expect(dose(a, 'threshold')).toBe(4.5);
+  });
+
+  it('montée hors séance de côte : comptée au rabais', () => {
+    const a = run('Sortie vallonnée', 12, 4200, { zones3: [3800, 400, 0], terrain: terrain([0, 0, 300, 3000, 600, 300, 0]) }, { elevGain: 180 });
+    expect(sessionQualities(a, ctx).hill).toBeNull();
+    expect(dose(a, 'climb')).toBeCloseTo(0.5 * 5 + 0.15 * 10, 1);
+  });
+
+  it('sortie longue finie plus vite : durabilité avec bonus (× 1,3 au plus)', () => {
+    const km = Array.from({ length: 18 }, (_, i) => [1000, 360, 150, 3, 3, i >= 14 ? 340 : 360, 0, 170]);
+    const flat = run('Sortie longue', 18, 6300, { zones3: [5800, 500, 0] }, { km: km.map((k, i) => (i >= 14 ? [...k] : k.map((v, j) => (j === 5 ? 360 : v)))) });
+    expect(fastFinish(flat).bonus).toBeGreaterThan(0.2);
+    expect(dose(flat, 'durability')).toBeCloseTo((6300 / 60 - 75) * (1 + fastFinish(flat).bonus), 1);
+    // Même sortie, allure régulière : pas de bonus
+    const even = run('Sortie longue', 18, 6300, { zones3: [5800, 500, 0] }, { km: km.map((k) => k.map((v, j) => (j === 5 ? 360 : v))) });
+    expect(fastFinish(even).bonus).toBe(0);
+    expect(dose(even, 'durability')).toBeCloseTo(6300 / 60 - 75, 1);
+  });
+
+  it('spécifique : temps près de l\'allure de la course préparée', () => {
+    const km = [[1000, 258, 170, 0, 0, 258], [1000, 300, 150, 0, 0, 300], [1000, 252, 172, 0, 0, 252]];
+    const a = run('Allure 10 km', 3, 810, { zones3: [300, 400, 110] }, { km });
+    const c = { ...ctx, goal: { name: '10 km de Blagnac', paceSec: 252, trail: false } };
+    // 258 s/km : à 2,4 % de l'allure (poids 0,6) ; 252 : poids 1 ; 300 : hors bande
+    expect(dose(a, 'specific', c)).toBeCloseTo((0.603 * 258 + 252) / 60, 1);
+    expect(dose(a, 'specific')).toBe(0);
+  });
+
+  it('sortie continue : les tours au km disent l\'intensité, pas la FC qui dérive', () => {
+    // Footing à 6:00 /km, FC qui monte à 80-90 % de la FC max : rien au seuil
+    const easy = Array.from({ length: 8 }, () => [1000, 360, 160, 3, 3, 360]);
+    const footing = run('Footing', 8, 2880, { zones3: [1200, 1680, 0], zones5: [0, 300, 1500, 1080, 0] }, { km: easy });
+    expect(dose(footing, 'threshold')).toBe(0);
+    // 10 km de course à 4:12 /km (104 % de l'allure au seuil) : du seuil, pas de la VO₂max
+    const race = run('10 km', 10, 2520, { zones3: [100, 900, 1520] }, { km: Array.from({ length: 10 }, () => [1000, 252, 178, 2, 2, 252]) });
+    expect(dose(race, 'threshold')).toBe(42);
+    expect(dose(race, 'vo2')).toBe(0);
+  });
+
+  it('trail : la montée compte pleinement, un effort de plus de 8 min ne compte pas pour la VO₂max', () => {
+    const a = run('Trail', 22, 10000, { zones3: [100, 6000, 3900], blocks: [[0, 9000, 5000, 1.8, 178, 0]], terrain: terrain([300, 1400, 1000, 3300, 1600, 1800, 600]) },
+      { kind: 'trail', elevGain: 1300, elevLoss: 1300 });
+    expect(sessionQualities(a, ctx).hill).toBeNull();
+    expect(dose(a, 'vo2')).toBe(0);
+    expect(dose(a, 'threshold')).toBe(65);
+    expect(dose(a, 'climb')).toBeCloseTo(2400 / 60 + 0.4 * 1600 / 60, 1);
+    expect(dose(a, 'descent')).toBeCloseTo(0.5 * 1700 / 60 + 0.1 * 1000 / 60, 1);
+  });
+
+  it('sans FIT : estimé d\'après la FC moyenne et le nom', () => {
+    const a = run('Footing', 8, 2900, null, { avgHr: 145 });
+    const q = sessionQualities(a, ctx);
+    expect(q.estimated).toBe(true);
+    expect(dose(a, 'base')).toBeCloseTo(2900 / 60, 1);
+  });
+});

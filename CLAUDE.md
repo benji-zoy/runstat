@@ -631,6 +631,21 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 - **Étapes COROS** : non lues. `queryScheduledWorkoutDetails` ne répond que pour une séance **isolée** (date + `idInPlan`), pas pour celles d'un plan (`queryTrainingPlanDetails`), qui sont le cas courant, et la forme de sa réponse n'est pas vérifiée : l'outil n'est pas dans `READ_TOOLS`.
 - Tests : `engine/plan/match.spec.ts`, `core/goals.spec.ts` (assiduité), `core/ai/exports.spec.ts`, `core/plan.spec.ts`, `accounts.test.mjs`.
 
+## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
+
+Lot 1 codé : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
+affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; **rien ne pèse encore dans la confiance** (lots 3-4 :
+mémoire par qualité, poids des courses, remplacement des critères de préparation ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
+repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
+à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort).
+- Base aérobie : minutes sous LT2, au-delà pour moitié. Seuil : blocs (`fit.blocks`) à 92-106 % de la vitesse au seuil (85-92 % pour moitié),
+  sortie continue par les tours au km ajustés à la pente ; VO₂max : blocs au-delà, 8 min au plus, × 1,5. Côtes et trail jugés à la FC
+  (au-delà de 8 min : seuil). Durabilité : minutes au-delà de 75 min, × 1,3 au plus si le dernier quart est plus rapide que la
+  première moitié sans perte d'efficacité (`fastFinish`). Spécifique : tours à ± 6 % de l'allure visée (noyau triangulaire). Montée :
+  séance de côte reconnue (`hillKind` : 4 blocs réguliers ≤ 8 min dans le temps en montée ou un nom de côte ; long bloc en côte sur route),
+  sinon terrain (plein en trail, au rabais sur route). Descente : pentes ≤ −8 %, affichée en trail seulement. Économie : lignes droites
+  (blocs < 30 s), côtes courtes, éducatifs nommés. Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
+
 ## Cycles sans course (`core/cycle.ts`, `pages/cycle.ts`, `/cycles/:id`)
 
 Même système que le plan d'une course, pour qui n'a pas d'objectif précis. `data-raw/cycles.json` (`validateCycles` : `{ id, name,
