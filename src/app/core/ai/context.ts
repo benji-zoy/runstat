@@ -43,6 +43,13 @@ export interface PlanFollowDoc {
   missed: { date: string; name: string; kind: string; state: 'missed' | 'skipped' | 'late'; reason?: string }[];
   /** Séances faites ou adaptées des 4 dernières semaines */
   completion: { n: number; adapted: number; volume: number | null; intensity: number | null; global: number | null };
+  /** Bilan du plan sur les 4 dernières semaines (core/plan-review.ts) : verdict, prévu / fait par qualité, constats */
+  review?: {
+    verdict: string;
+    qualities: { label: string; unit: string; planned: number; done: number }[];
+    keep: { text: string; proof: string }[];
+    fix: { text: string; proof: string }[];
+  } | null;
 }
 
 const mean = (xs: (number | null)[]): number | null => {
@@ -94,6 +101,14 @@ export function followSection(doc: MdDoc, f: PlanFollowDoc | null | undefined): 
   if (f.missed.length) {
     doc.h(3, 'Séances prévues sans sortie');
     doc.table(['Date', 'Séance', 'Nature', 'État', 'Motif'], f.missed.map((m) => [m.date, inline(m.name), KIND_NAME[m.kind] ?? m.kind, STATE_NAME[m.state], m.reason ? inline(m.reason) : null]));
+  }
+  const r = f.review;
+  if (r) {
+    doc.h(3, 'Bilan : prévu, fait, et ce qu\'on en retient').use('bilan');
+    doc.p(r.verdict);
+    if (r.qualities.length) doc.table(['Qualité', 'Prévu', 'Fait'], r.qualities.map((q) => [q.label, `${q.planned} ${q.unit}`, `${q.done} ${q.unit}`]));
+    if (r.keep.length) doc.p('À garder :').list(r.keep.map((x) => `${x.text} (${x.proof})`));
+    if (r.fix.length) doc.p('À corriger :').list(r.fix.map((x) => `${x.text} (${x.proof})`));
   }
 }
 

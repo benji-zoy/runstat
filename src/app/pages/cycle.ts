@@ -14,6 +14,7 @@ import { IconComponent } from '../ui/icon';
 import { TrainingPlanComponent } from '../sections/training-plan';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 import { errorList } from '../ui/forms/form-dialog';
+import { PlanReviewComponent } from '../ui/plan-review';
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
 const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
@@ -24,7 +25,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
  */
 @Component({
   selector: 'app-cycle',
-  imports: [RouterLink, IconComponent, TrainingPlanComponent, PlanWizardComponent],
+  imports: [RouterLink, IconComponent, TrainingPlanComponent, PlanWizardComponent, PlanReviewComponent],
   template: `
     <a class="back" routerLink="/courses"><app-icon name="back" />Courses</a>
     <app-plan-wizard #wizard />
@@ -94,6 +95,10 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
           </div>
           <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance est faite quand une sortie de la semaine la réalise, même un autre jour (Journal › Plan)</p>
         }
+        @if (review(); as r) {
+          <h3 class="sub">{{ st.status === 'done' ? 'Ce qu’on en retient' : 'Ce qu’on en retient, à ce jour' }}</h3>
+          <app-plan-review [review]="r" />
+        }
       </section>
 
       @if (test(); as g) {
@@ -129,6 +134,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin: -0.4rem 0 -0.3rem; }
     .panel { display: grid; gap: 1rem; }
     .panel h2 { margin: 0; }
+    .panel .sub { margin: 0.4rem 0 0; font-size: 1rem; }
     .figures { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); }
     .figures > div { display: grid; gap: 0.2rem; align-content: start; }
     .label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
@@ -176,6 +182,14 @@ export class CyclePage {
   protected readonly focus = computed(() => FOCUS[this.cycle()?.focus ?? 'endurance']);
   protected readonly state = computed(() => (this.cycle() ? this.sci.cycleState(this.cycle()!) : null));
   protected readonly tracking = computed(() => (this.cycle() ? this.sci.cycleTracking(this.cycle()!) : null));
+  /** Bilan du plan sur le cycle (prévu, fait, constats) ; l'efficacité et le VDOT sont déjà dans le suivi */
+  protected readonly review = computed(() => {
+    const c = this.cycle();
+    const st = this.state();
+    if (!c || !st || st.status === 'upcoming') return null;
+    const r = this.sci.planReview(c.start, st.end);
+    return r && r.due ? r : null;
+  });
   protected readonly target = computed(() => (this.cycle() ? cycleTarget(this.cycle()!) : null));
   protected readonly test = computed(() => (this.cycle() ? cycleTest(this.cycle()!, this.data.data()?.goals ?? []) : null));
   protected readonly testEval = computed(() => this.sci.evaluation(this.test()?.id ?? '')());

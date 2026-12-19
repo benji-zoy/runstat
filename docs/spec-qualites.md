@@ -1,6 +1,6 @@
 # Qualités travaillées : ce que chaque sortie apporte à la course préparée
 
-Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 à 4 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
+Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 à 5 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
 règles ajustées sur les vraies sorties, voir § 3. Remplace l'idée d'une charge unique par séance (TRIMP, Tanda) par
 un vecteur de **qualités** : chaque sortie en travaille plusieurs, plus ou moins, et chaque course en demande un mélange
 différent.
@@ -217,7 +217,16 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
    fatigue relève de la durabilité (sorties longues et volume : économie mieux tenue). Dose en minutes équivalentes : renfo coché
    15, seuil × ½, tempo × ¼, intervalles ≥ 2 min × ½, plus courts × ¼, côtes en répétitions × 1, lignes droites ½ min, éducatifs 5 ;
    repère 50 min par semaine (5 et 10 km), 45 (semi), 40 (marathon, trail), 30 (ultra) ; plafond d'une séance 30.
-5. Bilan du plan (semaine, cycle, course) ; export IA.
+5. Bilan du plan (semaine, cycle, course) ; export IA. **Fait** (`core/plan-review.ts`, `ui/plan-review.ts`,
+   `ScienceService.planReview` / `goalPlanReview`) : Journal › Plan (« Semaine » / « Tout le plan »), fiche d'un cycle (« Ce qu'on
+   en retient »), bilan d'une course (« La préparation vue après coup », du début de son plan à la veille, sinon les 12 semaines
+   d'avant ; avec l'efficacité des footings), export IA (« Bilan : prévu, fait… » dans le suivi des 4 dernières semaines). Choix en
+   codant : sur route, la montée « prévue » d'une séance sans côte nommée vient des habitudes de terrain (doses types), pas du plan :
+   écartée, comme la descente ; une course (SaintéLyon) faisait bondir le ratio aigu / chronique : les 7 jours qui suivent une course
+   ne comptent pas ; le prévu s'arrête au dernier jour jugé (semaine en cours : à ce jour). Effet mesuré : efficacité des footings
+   seulement (le cycle montre déjà son VDOT ; les chronos et la confiance au début et à la fin restent à faire, par l'historique).
+   Sur tes données (plan du 10 km de Blagnac, 30 nov. → 19 déc.) : plan suivi à 89 %, seuil au rendez-vous (24 min sur 24),
+   économie en retrait (15 sur 49, renfo non coché) ; à corriger : footings au-dessus de LT1 (3 sur 5, 42 % du temps).
 6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu).
 
 ## 12. Décisions (19 déc. 2026)

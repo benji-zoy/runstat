@@ -627,6 +627,16 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 - **`runstat-plan-update`** (`PLAN_UPDATE_FORMAT`, export « Ajuster mon plan », `parsePlanMarkdown` → `update`, `restDays`, `mergePlanDays`) : l'IA ne rend que les jours modifiés, qui remplacent ceux du plan ; le futur seulement.
 - **`fit.blocks`** (`analyse()`, `FIT_VERSION` 10) : blocs de travail `[début m, distance m, durée s, vitesse m/s, FC, début s, D+ m, D− m]` (D+ et D− : altitude lissée, hystérésis de 1 m, null sans altitude ; 40 au plus ; le chrono de départ cale le réalisé du graphique sur les vrais temps, récupérations comprises), d'abord depuis les tours de la montre (dès 60 m et 15 s, lignes droites comprises, sauf un dernier tour court) s'ils ressemblent à une séance structurée, sinon par la vitesse ajustée à la pente (deux groupes) ; aucun bloc si la sortie est régulière. Réglages : PR #49.
 - **Structure (lot 6)** : structure des séances (`src/engine/plan/structure.ts` : blocs de travail prévus d'après les étapes face à `fit.blocks`, score 0,4 nature + 0,3 volume + 0,3 structure, complétion bloc par bloc ± 5 s/km, plus ±1,5 s sur le bloc pour les blocs courts (15 s/km sur 100 m) ; blocs non appariés 10 % plus lents que les répétitions ignorés ; structure ≥ 0,8 face à une autre séance sous 0,5 = pas de doute ; appariement dans l'ordre par alignement pondéré : un bloc en trop, échauffement vif ou retour au calme, est écarté sans décaler les répétitions), graphique prévu / réalisé et feu sur la fiche d'une séance à venir.
+- **Bilan du plan** (`core/plan-review.ts`, pur ; `ui/plan-review.ts` ; `ScienceService.planReview(from, to, effect)` et `goalPlanReview`) :
+  verdict (« Plan suivi à 89 % : seuil au rendez-vous, économie en retrait »), séances et km, doses prévues (`plannedQualities`, jusqu'au
+  dernier jour jugé ; sur route, montée des seules séances de côte nommées, pas de descente) face aux doses faites (toutes les sorties,
+  renfo coché), au rendez-vous à 90 %, en retrait sous 60 % ; trois constats au plus de chaque côté, chacun avec son chiffre : séances
+  clés, footings au-dessus de LT1 plus d'un quart du temps (`zones3`), blocs hors cible (`completion.checks`), dernière fraction 4 %
+  plus lente (`fadeOf`), sortie longue finie vite (`fastFinish`), deux séances dures d'affilée hors du plan, ACWR > 1,5 (hors 7 jours
+  après une course), séance manquée après une semaine chargée (> 120 % du prévu) ou pour fatigue, renfo coché ; effet (cycle, course) :
+  EF des footings comparables. Affiché dans Journal › Plan (Semaine / Tout le plan), la fiche d'un cycle, le bilan d'une course (du
+  début de son plan à la veille, sinon 12 semaines) ; dans l'export IA (`review` de `PlanFollowDoc`, 4 dernières semaines, glossaire
+  `bilan`). Tests : `core/plan-review.spec.ts`.
 - **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, doses des qualités des séances prévues) est multiplié par
   l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
   plan suivi, assiduité sur 4 semaines, séances manquées ou sautées avec la raison, complétion moyenne, jamais un nom de sortie ; *cycles* (`cycleTracking` prend les états du rapprochement ; seule une séance inconnue du rapprochement
@@ -636,9 +646,9 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 
 ## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
 
-Lots 1 à 4 codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
+Lots 1 à 5 codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
-de la confiance (lot 4 ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
+de la confiance (lot 4) et le bilan du plan (lot 5, voir Suivi du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
 à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort).
 - Base aérobie : minutes sous LT2, au-delà pour moitié. Seuil : blocs (`fit.blocks`) à 92-106 % de la vitesse au seuil (85-92 % pour moitié),
