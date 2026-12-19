@@ -11,7 +11,7 @@
   </nav>
 
   <div class="tools">
-    @if (sync.available()) {
+    @if (sync.writable()) {
       <button type="button" class="icon-btn sync" [class.spinning]="sync.running()" [class.done]="synced()"
         [class.warn]="sync.problems().length > 0" [disabled]="sync.running()" (click)="sync.trigger()"
         (mouseenter)="sync.refresh()" [title]="sync.title()" [attr.aria-label]="sync.running() ? 'Synchronisation en cours' : 'Synchroniser les données'">

@@ -1507,10 +1507,17 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
 /** Sortie correspondant à un objectif passé (même jour ou lendemain, distance à ±15 %) */
 export function goalResult(goal: Goal, acts: Activity[]): Activity | null {
   const race = parseDay(goal.date);
-  return acts.find((a) => {
+  // Jamais la veille (un déblocage de 5 km avant un 5 km passait sinon pour la course) ; le jour même avant le lendemain,
+  // puis la distance la plus proche
+  let best: Activity | null = null, bestKey = Infinity;
+  for (const a of acts) {
     const d = daysBetween(race, parseDay(a.date));
-    return d >= -1 && d <= 1 && Math.abs(a.distanceKm - goal.distanceKm) / goal.distanceKm < 0.15;
-  }) ?? null;
+    const gap = Math.abs(a.distanceKm - goal.distanceKm) / goal.distanceKm;
+    if (d < 0 || d > 1 || gap >= 0.15) continue;
+    const key = d + gap;
+    if (key < bestKey) (best = a), (bestKey = key);
+  }
+  return best;
 }
 
 function paceStr(sec: number): string {

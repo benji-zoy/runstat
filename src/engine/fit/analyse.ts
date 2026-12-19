@@ -4,6 +4,7 @@
 // moyenne et caps (coût des conditions), blocs de travail (rapprochement avec le plan). Fonction pure : le cache (data-raw/fit-derived/) est géré par
 // pipeline/build-fit.ts.
 import type { FitAthlete, FitData, FitDerived } from './types.ts';
+import { trimpOf } from './trimp.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
@@ -401,7 +402,7 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
     zones5[pct < 0.6 ? 0 : pct < 0.7 ? 1 : pct < 0.8 ? 2 : pct < 0.9 ? 3 : 4] += dt;
     zones3[h < lt1 ? 0 : h < lt2 ? 1 : 2] += dt;
     const hrr = Math.max(0, Math.min(1, (h - hrRest) / (hrMax - hrRest)));
-    trimp += (dt / 60) * hrr * 0.64 * Math.exp(1.92 * hrr);
+    trimp += trimpOf(dt / 60, hrr, athlete.sex);
   }
 
   // Efficacité (vitesse ajustée à la pente / FC) par blocs, pour le découplage et la durabilité

@@ -39,6 +39,8 @@ export interface FitAthlete {
   hrRest: number;
   lt1Hr?: number | null;
   lt2Hr?: number | null;
+  /** « F » : coefficients féminins du TRIMP */
+  sex?: string | null;
 }
 
 /** Résumé d'une sortie (data-raw/fit-derived/<clé>.json) */

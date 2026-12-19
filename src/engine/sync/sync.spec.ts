@@ -9,7 +9,7 @@ import { stravaClient } from './strava.ts';
 import { googleClient } from './google.ts';
 import { GARMIN_KEY_FILE, GARMIN_TOKEN_PATH, garminClient, validateGarminKey } from './garmin.ts';
 import { fileTokenStore, type Fetch, type TokenStore } from './http.ts';
-import { sourceSync } from './run-sources.ts';
+import { addDays, sourceSync } from './run-sources.ts';
 
 const MCP = 'https://mcpeu.coros.com/mcp';
 const TOKEN = 'https://mcpeu.coros.com/oauth/token';
@@ -49,7 +49,7 @@ const FIT = (() => {
 })();
 
 /** Serveur COROS simulé : métadonnées OAuth, jeton (rotation du refresh token), MCP JSON-RPC, hôte des FIT */
-function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros.com/fit/${id}.fit` } = {}) {
+function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros.com/fit/${id}.fit`, records = (_args: Record<string, unknown>) => RECORDS } = {}) {
   const calls: string[] = [];
   let refreshes = 0;
   const fetch: Fetch = async (input, init) => {
@@ -73,7 +73,7 @@ function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros
       if (msg.method === 'initialize') return json({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18' } });
       switch (msg.params.name) {
         case 'querySportRecords':
-          return text(RECORDS);
+          return text(records(msg.params.arguments));
         case 'getActivityDetail':
           return text('Training Load: 80\nAverage Cadence: 172 spm\nElevation Gain / Loss: 40 m / 38 m');
         case 'queryFitnessAssessmentOverview':
@@ -220,6 +220,29 @@ describe('synchro des sources', () => {
     // Une seconde synchro ne change rien (idempotent) ; la séance d'aujourd'hui attend le lendemain
     await sourceSync(raw, { coros, tokens }, { ...quiet, stage: false }).syncAll();
     expect(JSON.parse((await raw.readText('planned-history.json'))!).sessions).toHaveLength(3);
+  });
+
+  it('COROS : premier passage au-delà de la limite de 1 000 sorties, tout l’historique est repris', async () => {
+    // 2 500 sorties, une tous les deux jours ; le serveur ne renvoie que les `limit` plus récentes de la fenêtre
+    const all = Array.from({ length: 2500 }, (_, i) => {
+      const date = addDays('2026-03-09', -2 * i);
+      const ts = Date.parse(`${date}T07:00:00Z`) / 1000;
+      return { date, block: (n: number) => [`${n}. Outdoor Run — ${date}`, `   Time Window: startTimestamp=${ts} | endTimestamp=${ts + 3600}`, '   Duration: 1:00:00 | Distance: 10.00 km', `   LabelId: ${300000 + i} | SportType: 100`].join('\n') };
+    });
+    const dash = (c: unknown) => String(c).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    const records = (args: Record<string, unknown>) => {
+      const inside = all.filter((a) => a.date >= dash(args['startDate']) && a.date <= dash(args['endDate'])).slice(0, Number(args['limit']));
+      return [`Sport Records — x (${inside.length} records)`, '========================', '', ...inside.map((a, i) => a.block(i + 1))].join('\n\n');
+    };
+    const raw = new MemoryStore();
+    const tokens = await tokenStore(raw);
+    const server = fakeCoros({ records });
+    const coros = corosClient({ tokens, fetch: server.fetch });
+    const { state } = await sourceSync(raw, { coros, tokens }, { ...quiet, stage: false, detailsPerRun: 0, fitPerRun: 0 }).syncAll();
+    expect(state.coros?.lastError ?? null).toBeNull();
+    const text = (await raw.readText('records.txt'))!;
+    expect((text.match(/LabelId: /g) ?? []).length).toBe(2500);
+    expect(server.calls.filter((c) => c === 'querySportRecords').length).toBeLessThan(20);
   });
 
   it('COROS : quota FIT atteint, la synchro réussit quand même', async () => {

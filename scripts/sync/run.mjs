@@ -28,6 +28,7 @@ import { importStravaArchive } from './strava-archive.mjs';
 import { ACTIVITY_ID, readSources } from './sources.mjs';
 import { GOAL_ID, validatePlan, writeJsonAtomic } from './entries.mjs';
 import { pushPlanToCoros } from '#engine/plan/coros-plan.ts';
+import { athleteFitKey } from '#engine/fit/trimp.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 // Données de l'utilisateur du run (RUNSTAT_RAW posé par server.mjs, sinon data-raw/ du dépôt)
@@ -141,7 +142,7 @@ try {
       // seuils → tout recalculer ; poids, taille ou poids des courses ne touchent pas aux FIT
       const athlete = join(raw, 'athlete.json');
       const a = readJson(athlete, {});
-      const fitKey = JSON.stringify([a.hrMax, a.hrRest, a.lt1Hr ?? null, a.lt2Hr ?? null]);
+      const fitKey = athleteFitKey(a);
       const changed =
         state.athleteFit !== undefined
           ? state.athleteFit !== fitKey

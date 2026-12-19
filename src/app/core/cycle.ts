@@ -82,7 +82,9 @@ export function cycleState(c: Cycle, goals: Goal[], today: Date): CycleState {
   const end = relay ? isoDay(addDays(parseDay(relay.date), -1)) : cycleLastDay(c);
   const t = isoDay(today);
   const status: CycleStatus = t < c.start ? 'upcoming' : t > end ? 'done' : 'active';
-  const week = status === 'active' ? Math.floor((today.getTime() - parseDay(c.start).getTime()) / (7 * 86_400_000)) + 1 : null;
+  // Arrondi en jours d'abord : une semaine qui contient le passage à l'heure d'été ne fait que 167 h
+  const days = Math.round((parseDay(t).getTime() - parseDay(c.start).getTime()) / 86_400_000);
+  const week = status === 'active' ? Math.floor(days / 7) + 1 : null;
   return { status, end, relay, week };
 }
 

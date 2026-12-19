@@ -17,7 +17,23 @@ export class PeriodService {
   private readonly store = inject(DataService);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
 
+  /**
+   * Jour courant, figé pour toute l'appli (près de 200 usages lisent une date, pas un signal). Appli installée ou onglet gardé
+   * ouvert après minuit : au retour sur l'onglet, la page est rechargée si le jour a changé (séance du jour, jours restants,
+   * états du plan), sauf pendant une saisie (fenêtre ouverte).
+   */
   readonly today = startOfDay(new Date());
+
+  constructor() {
+    if (typeof document === 'undefined') return;
+    const check = () => {
+      if (document.visibilityState !== 'visible' || isoDay(startOfDay(new Date())) === isoDay(this.today)) return;
+      if (document.querySelector('dialog[open]')) return;
+      location.reload();
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+  }
 
   readonly gran = computed<Granularity>(() => PARAM_GRAN[this.params()?.get('vue') ?? ''] ?? 'year');
 

@@ -52,7 +52,7 @@ import { IconComponent } from './icon';
             </li>
           }
         </ul>
-        @if (r.estimated && sync.available()) {
+        @if (r.estimated && sync.writable()) {
           <p class="refine">
             <button type="button" (click)="refine()" [disabled]="sync.running()">
               {{ sync.refining() === activity().id ? 'Téléchargement du tracé…' : 'Affiner avec le tracé' }}

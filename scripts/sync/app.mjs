@@ -57,12 +57,21 @@ const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
 const LAN_LOCKED = ['/api/export', '/api/strava/client', '/api/garmin/key', '/api/strava/archive', '/api/strava/connect', '/api/coros/connect', '/api/google/connect'];
 /**
- * Actions réservées à l'adresse Tailscale : export complet, secrets et connexions, import d'archive. La zone `lan` n'a aucune
- * authentification (HTTP clair, tout appareil du Wi-Fi agit en propriétaire). Les callbacks OAuth restent ouverts : sans state
- * valide (créé par un connect, donc en tailnet) ils n'écrivent rien. Instance mono-utilisateur (sans users.json : poste, ng serve,
- * ancien NAS) : comportement historique, la zone n'y distingue rien.
+ * Zone `lan` d'une instance à comptes = lecture seule : elle n'a aucune authentification (HTTP clair, tout appareil du Wi-Fi
+ * agit en propriétaire). Refusés : toute méthode autre que GET/HEAD (saisie, suppressions, synchro, envoi dans COROS…), l'export
+ * complet, les connexions aux sources et tout le Club (lecture comprise : carte, tracés, export). Les callbacks OAuth restent ouverts : sans state valide (créé par un connect, donc en
+ * tailnet) ils n'écrivent rien. Instance mono-utilisateur (sans users.json : poste, ng serve, ancien NAS) : comportement
+ * historique, la zone n'y distingue rien.
  */
-export const lanLocked = (zone, multi, path) => zone === 'lan' && multi && LAN_LOCKED.includes(path);
+export function lanLocked(zone, multi, path, method = 'GET') {
+  if (zone !== 'lan' || !multi) return false;
+  if (LAN_LOCKED.includes(path)) return true;
+  if (path === '/api/social' || path.startsWith('/api/social/')) return true;
+  // Lecture seule : aucune écriture, saisie ni synchro (choix du propriétaire, 19 déc. 2026)
+  return method !== 'GET' && method !== 'HEAD';
+}
+
+const LAN_REFUSED = 'possible seulement par l’adresse Tailscale (réseau local non protégé)';
 
 const send = (res, status, body) => {
   res.writeHead(status, {
@@ -433,7 +442,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       },
     };
 
-    if (lanLocked(zone, acc.multi, path)) return send(res, 403, { error: 'possible seulement par l’adresse Tailscale (réseau local non protégé)' });
+    if (lanLocked(zone, acc.multi, path, req.method)) return send(res, 403, { error: LAN_REFUSED });
 
     // Navigations du navigateur (redirections OAuth) : sans en-tête X-RunStat, protégées par le state lié au compte
     if (STRAVA_NAV.includes(path)) {

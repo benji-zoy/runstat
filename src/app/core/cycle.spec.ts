@@ -69,3 +69,12 @@ describe('cycles sans course', () => {
     expect(cycleVolume('speed', 30, 8)).toBe(30);
   });
 });
+
+describe('cycleState et changement d’heure', () => {
+  it('semaine 2 dès le lundi qui suit le passage à l’heure d’été', () => {
+    const c = { id: 'c-ete', name: 'Printemps', focus: 'endurance' as const, start: '2026-03-23', weeks: 8 };
+    expect(cycleState(c, [], parseDay('2026-03-29')).week).toBe(1);
+    expect(cycleState(c, [], parseDay('2026-03-30')).week).toBe(2);
+    expect(cycleState(c, [], parseDay('2026-10-26')).status).toBe('done');
+  });
+});

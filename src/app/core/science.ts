@@ -5,6 +5,7 @@
 import { Activity, Athlete, Goal } from './models';
 import { addDays, parseDay } from './stats';
 import { minetti } from '../../engine/fit/analyse';
+import { trimpOf } from '../../engine/fit/trimp';
 import { C } from '../ui/palette';
 
 const DAY_MS = 86_400_000;
@@ -418,8 +419,7 @@ export function trimp(a: Activity, ath: Athlete): number | null {
   if (a.fit?.trimp) return a.fit.trimp;
   if (!a.avgHr) return null;
   const hrr = Math.max(0, Math.min(1, (a.avgHr - ath.hrRest) / (ath.hrMax - ath.hrRest)));
-  const [k, b] = ath.sex === 'F' ? [0.86, 1.67] : [0.64, 1.92];
-  return (a.durationSec / 60) * hrr * k * Math.exp(b * hrr);
+  return trimpOf(a.durationSec / 60, hrr, ath.sex);
 }
 
 /** Charge journalière (charge Coros par défaut) sur une plage de jours */

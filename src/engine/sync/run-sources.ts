@@ -212,11 +212,11 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     // ensuite la dernière date connue moins le recouvrement
     const from = latest ? addDays([s.lastSuccessDate, latest].filter((x): x is string => Boolean(x)).sort()[0], -overlapDays) : '2010-01-01';
 
-    // 1. Activités de la fenêtre, fusionnées dans records.txt
+    // 1. Activités de la fenêtre, fusionnées dans records.txt. Réponse limitée à LIMIT sorties : une fenêtre pleine est coupée
+    // en deux, jusqu'à ce que chaque morceau tienne (sinon, au premier passage, l'historique au-delà des 1 000 premières
+    // sorties n'était jamais redemandé). Ordre de la réponse indifférent.
     const LIMIT = latest ? 200 : 1000;
-    const recArgs = {
-      startDate: compact(from),
-      endDate: compact(to),
+    const baseArgs = {
       sportTypeCodes: [100, 101, 102, 103],
       minDistanceKm: 0,
       maxDistanceKm: 1000,
@@ -226,15 +226,32 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       locationKeyword: '',
       limit: LIMIT,
     };
-    const rec = await toolText('querySportRecords', recArgs);
-    await stage('coros', 'querySportRecords', to, { args: recArgs, text: rec.text });
-    const fetched = pc.recordBlocks(rec.text);
-    if (rec.isError || (!fetched.length && !/Sport Records/i.test(rec.text))) {
-      throw new Error(`querySportRecords : réponse inattendue « ${rec.text.slice(0, 160)} »`);
+    const pages: { from: string; to: string; text: string; truncated: boolean }[] = [];
+    let fetchedCount = 0;
+    const query = async (a: string, b: string, depth: number): Promise<void> => {
+      const recArgs = { startDate: compact(a), endDate: compact(b), ...baseArgs };
+      const rec = await toolText('querySportRecords', recArgs);
+      await stage('coros', 'querySportRecords', depth ? `${a}_${b}` : to, { args: recArgs, text: rec.text });
+      const blocks = pc.recordBlocks(rec.text);
+      if (rec.isError || (!blocks.length && !/Sport Records/i.test(rec.text))) {
+        throw new Error(`querySportRecords : réponse inattendue « ${rec.text.slice(0, 160)} »`);
+      }
+      const span = Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+      if (blocks.length >= LIMIT && span >= 1 && depth < 16) {
+        const mid = addDays(a, Math.floor(span / 2));
+        await query(a, mid, depth + 1);
+        return query(addDays(mid, 1), b, depth + 1);
+      }
+      fetchedCount += blocks.length;
+      // Sans en-tête reconnu, on n'efface rien : seule une vraie liste vide prouve une suppression
+      pages.push({ from: a, to: b, text: rec.text, truncated: blocks.length >= LIMIT || !/Sport Records/i.test(rec.text) });
+    };
+    await query(from, to, 0);
+    let merged = { text: existing ?? '', added: [] as pc.RecordBlock[], removed: [] as pc.RecordBlock[] };
+    for (const p of pages) {
+      const m = pc.mergeRecords(merged.text, p.text, { from: p.from, to: p.to, truncated: p.truncated });
+      merged = { text: m.text, added: [...merged.added, ...m.added], removed: [...merged.removed, ...m.removed] };
     }
-    // Sans en-tête reconnu, on n'efface rien : seule une vraie liste vide prouve une suppression
-    const truncated = fetched.length >= LIMIT || !/Sport Records/i.test(rec.text);
-    const merged = pc.mergeRecords(existing, rec.text, { from, to, truncated });
     await raw.write('records.txt', merged.text);
 
     // 2. Détails des activités qui n'en ont pas
@@ -272,7 +289,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const fits = await syncFits(s, merged, all);
 
     return [
-      `${fetched.length} activités du ${from} au ${to}`,
+      `${fetchedCount} activités du ${from} au ${to}`,
       merged.added.length && `${merged.added.length} nouvelles`,
       merged.removed.length && `${merged.removed.length} retirées (supprimées dans COROS)`,
       `${details} détails`,

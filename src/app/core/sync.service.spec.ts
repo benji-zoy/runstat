@@ -67,7 +67,7 @@ describe('SyncService (NAS)', () => {
       await flush();
       expect(s.available()).toBe(true);
       expect(s.running()).toBe(false);
-      expect(calls[0]).toMatchObject({ url: 'api/sync', method: 'GET' });
+      expect(calls.find((c) => c.url === 'api/sync')).toMatchObject({ url: 'api/sync', method: 'GET' });
     });
 
     it('indisponible si ng serve renvoie index.html, sur une erreur HTTP ou un réseau coupé', async () => {

@@ -24,7 +24,7 @@ export class EntriesService {
   private readonly local = inject(LocalService);
   private readonly device = inject(DeviceSyncService);
   /** Peut saisir : NAS joignable, ou mode local-first */
-  readonly available = computed(() => LOCAL_MODE || this.sync.available());
+  readonly available = computed(() => LOCAL_MODE || this.sync.writable());
   readonly saving = signal(false);
   /** Envoi de l'archive Strava : part envoyée (0 à 1), null hors envoi */
   readonly uploading = signal<number | null>(null);

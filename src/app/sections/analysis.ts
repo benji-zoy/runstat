@@ -181,7 +181,7 @@ export class AnalysisSection {
         let best = 0;
         for (const a of this.acts()) {
           if (!a.fit || a.kind === 'indoor') continue;
-          if (days !== null && (this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000 > days) continue;
+          if (days !== null && Math.round((this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000) > days) continue;
           best = Math.max(best, a.fit.curve[s] ?? 0);
         }
         return best ? Math.round(s / (best / 1000)) : null;
@@ -231,7 +231,7 @@ export class AnalysisSection {
   private readonly formCurve = computed(() => vo2maxCurve(this.acts(), this.ath(), this.today));
   protected readonly formNow = computed(() => this.formCurve().at(-1)?.value ?? null);
   protected readonly formTrend = computed(() => {
-    const c = this.formCurve().filter((p) => (this.today.getTime() - p.date.getTime()) / 86_400_000 <= 182);
+    const c = this.formCurve().filter((p) => Math.round((this.today.getTime() - p.date.getTime()) / 86_400_000) <= 182);
     return c.length > 4 ? theilSen(c.map((p) => ({ x: p.date.getTime() / 86_400_000, y: p.value }))) * 30 : null;
   });
 
@@ -294,7 +294,7 @@ export class AnalysisSection {
 
   protected readonly ef = computed(() => efSeries(this.acts(), this.sci.types()));
   protected readonly efTrend = computed(() => {
-    const pts = this.ef().filter((p) => (this.today.getTime() - parseDay(p.activity.date).getTime()) / 86_400_000 <= 365);
+    const pts = this.ef().filter((p) => Math.round((this.today.getTime() - parseDay(p.activity.date).getTime()) / 86_400_000) <= 365);
     if (pts.length < 6) return null;
     const slope = theilSen(pts.map((p) => ({ x: parseDay(p.activity.date).getTime() / 86_400_000, y: p.ef })));
     const mean = pts.reduce((s, p) => s + p.ef, 0) / pts.length;
@@ -990,7 +990,7 @@ export class AnalysisSection {
       points.push(`Efficacité en endurance ${ef >= 0 ? '+' : '−'}${num(Math.abs(ef), 1)} % par trimestre sur 12 mois : ${ef >= 0 ? 'tu cours plus vite à FC égale.' : 'à FC égale, tu cours moins vite qu\'avant.'}`);
     }
     if (now !== null) points.push(`Indice de forme FC/allure ${num(now, 1)}${trend !== null ? ` (${trend >= 0 ? '+' : '−'}${num(Math.abs(trend), 1)} par mois sur 6 mois)` : ''}.`);
-    const recent = this.anomalies().filter((p) => (this.today.getTime() - parseDay(p.activity.date).getTime()) / 86_400_000 <= 30);
+    const recent = this.anomalies().filter((p) => Math.round((this.today.getTime() - parseDay(p.activity.date).getTime()) / 86_400_000) <= 30);
     points.push(
       recent.length
         ? `${recent.length} sortie${recent.length > 1 ? 's' : ''} à FC anormalement haute ce dernier mois (dernière : ${recent[0].activity.name}, ${this.fmt(recent[0].activity.date)}) : chaleur, fatigue ou capteur.`
@@ -1056,7 +1056,7 @@ export class AnalysisSection {
   });
 
   private readonly sumHeat = computed<LabSummary | null>(() => {
-    const year = this.acts().filter((a) => a.weather && a.kind !== 'indoor' && a.distanceKm >= 3 && (this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000 <= 365);
+    const year = this.acts().filter((a) => a.weather && a.kind !== 'indoor' && a.distanceKm >= 3 && Math.round((this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000) <= 365);
     if (!year.length) return null;
     const pen = year.map((a) => ({ a, p: heatPenalty(a.weather!.temp, a.weather!.dew) }));
     const hit = pen.filter((x) => x.p >= 1);
@@ -1078,7 +1078,7 @@ export class AnalysisSection {
   });
 
   private readonly sumTypes = computed<LabSummary | null>(() => {
-    const recent = this.acts().filter((a) => (this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000 < 56);
+    const recent = this.acts().filter((a) => Math.round((this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000) < 56);
     if (!recent.length) return null;
     const counts = new Map<SessionType, number>();
     for (const a of recent) {

@@ -13,9 +13,28 @@ export function haversine(lat1: number, lon1: number, lat2: number, lon2: number
 
 const num = (s: string | null | undefined): number | null =>
   s == null || s === '' ? null : Number.isFinite(Number(s)) ? Number(s) : null;
-/** Contenu de la première balise `name` (préfixe d'espace de noms quelconque : gpxtpx:hr, ns3:hr…) */
-const tag = (xml: string, name: string): string | undefined =>
-  xml.match(new RegExp(`<(?:[\\w-]+:)?${name}\\b[^>]*>\\s*([^<]*?)\\s*</(?:[\\w-]+:)?${name}>`))?.[1];
+/**
+ * Blocs `<name …>contenu</name>` (préfixe d'espace de noms quelconque : gpxtpx:hr, ns3:hr…), dans l'ordre. Parcours linéaire :
+ * chaque recherche repart de la fin de la précédente, et une balise jamais fermée arrête tout (pas de retour arrière qui relit le
+ * reste du fichier pour chaque balise ouverte : un fichier piégé figeait sinon le tracé, voire la file du NAS).
+ */
+export function* xmlBlocks(xml: string, name: string): Generator<{ attrs: string; body: string }> {
+  const open = new RegExp(`<(?:[\\w-]+:)?${name}\\b([^<>]*)>`, 'g');
+  const close = new RegExp(`</(?:[\\w-]+:)?${name}>`, 'g');
+  for (let m = open.exec(xml); m; m = open.exec(xml)) {
+    close.lastIndex = open.lastIndex;
+    const c = close.exec(xml);
+    if (!c) return;
+    yield { attrs: m[1], body: xml.slice(open.lastIndex, c.index) };
+    open.lastIndex = close.lastIndex;
+  }
+}
+
+/** Contenu texte de la première balise `name` (sans balise imbriquée), espaces retirés */
+const tag = (xml: string, name: string): string | undefined => {
+  for (const b of xmlBlocks(xml, name)) if (!b.body.includes('<')) return b.body.trim();
+  return undefined;
+};
 
 /** Point horodaté d'un tracé */
 export interface TrackPoint {
@@ -77,8 +96,7 @@ const sessionOf = (records: FitRecord[]): FitSession[] => {
 
 export function parseGpx(xml: string): FitData {
   const points: TrackPoint[] = [];
-  for (const m of xml.matchAll(/<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g)) {
-    const attrs = m[1], body = m[2];
+  for (const { attrs, body } of xmlBlocks(xml, 'trkpt')) {
     points.push({
       t: Date.parse(tag(body, 'time')!),
       lat: num(attrs.match(/lat="([^"]+)"/)?.[1]),
@@ -97,15 +115,14 @@ export function parseGpx(xml: string): FitData {
 export function parseTcx(xml: string): FitData {
   const points: TrackPoint[] = [];
   const laps: FitLap[] = [];
-  for (const lap of xml.matchAll(/<(?:[\w-]+:)?Lap\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?Lap>/g)) {
+  for (const { body: lapBody } of xmlBlocks(xml, 'Lap')) {
     // Totaux du tour : avant le premier point
-    const head = lap[1].split(/<(?:[\w-]+:)?Track\b/)[0];
+    const head = lapBody.split(/<(?:[\w-]+:)?Track\b/)[0];
     const total_distance = num(tag(head, 'DistanceMeters'));
     const total_timer_time = num(tag(head, 'TotalTimeSeconds'));
     if (total_distance != null && total_timer_time != null) laps.push({ total_distance, total_timer_time });
-    for (const tp of lap[1].matchAll(/<(?:[\w-]+:)?Trackpoint\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?Trackpoint>/g)) {
-      const b = tp[1];
-      const hrBlock = b.match(/<(?:[\w-]+:)?HeartRateBpm\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?HeartRateBpm>/)?.[1];
+    for (const { body: b } of xmlBlocks(lapBody, 'Trackpoint')) {
+      const hrBlock = xmlBlocks(b, 'HeartRateBpm').next().value?.body;
       points.push({
         t: Date.parse(tag(b, 'Time')!),
         lat: num(tag(b, 'LatitudeDegrees')),
