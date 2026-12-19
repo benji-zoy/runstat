@@ -11,6 +11,8 @@ export class DataService {
   private readonly motion = inject(MotionService);
   readonly data = signal<CorosData | null>(null);
   readonly error = signal<string | null>(null);
+  /** Date de génération du dernier snapshot reçu, même quand ses données sont identiques à celles gardées */
+  readonly generatedAt = signal<string | null>(null);
   /** Compte sans données pour l'instant (nouveau compte hébergé : réglages et sources à renseigner, puis synchro) */
   readonly empty = signal(false);
   private upgradeChecked = false;
@@ -54,6 +56,7 @@ export class DataService {
   /** Nouvelles données : les sorties qui n'existaient pas encore sont signalées (surbrillance dans les listes) */
   private setData(d: CorosData, text?: string): void {
     // Rien de changé (hors date de génération) : ni nouveau signal, ni calculs relancés, ni historiques invalidés
+    this.generatedAt.set(d.generatedAt ?? null);
     const fp = fingerprintOf(text ?? JSON.stringify(d));
     if (this.data() && fp === this.fingerprint) return;
     this.fingerprint = fp;

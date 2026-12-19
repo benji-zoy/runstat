@@ -411,7 +411,7 @@ export class TodayPage {
   protected readonly age = computed(() => {
     const h = this.health();
     if (h) return dataAge(h.date, this.today);
-    const g = this.store.data()?.generatedAt;
+    const g = this.store.generatedAt();
     return g ? dataAge(new Date(g), this.today) : null;
   });
   protected readonly hrvState = computed(() => hrvStatus(this.health()?.hrv));
