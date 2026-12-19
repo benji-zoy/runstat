@@ -46,14 +46,15 @@ export async function rebuild(storage: Storage, { weather = true, fetch: get = g
     if (weather) {
       try {
         await fetchWeather(raw, storage.snapshot, { fetch: get, now, log });
-        result = await buildSnapshot(raw, { now });
-        await writeSnapshot(storage, result);
         delete state.lastWeatherError;
       } catch (e) {
-        // Hors ligne : le snapshot reste valable, la météo sera complétée la prochaine fois
+        // Hors ligne ou une case en échec : le snapshot reste valable, la météo sera complétée la prochaine fois ; ce qui a
+        // été téléchargé sert quand même (une case en échec n'arrête plus les autres)
         state.lastWeatherError = (e as Error).message;
         log(`Météo : ${state.lastWeatherError}`);
       }
+      result = await buildSnapshot(raw, { now });
+      await writeSnapshot(storage, result);
     }
     state.lastBuild = now.toISOString();
     state.fitVersion = FIT_VERSION;

@@ -151,11 +151,12 @@ export function corosClient({ tokens, fetch = globalFetch, mcp = COROS_MCP_URL, 
     return { scope: t.scope, refresh: Boolean(t.refresh_token), expiresAt: t.expires_at };
   }
 
-  async function accessToken(): Promise<string> {
+  /** `rejected` : jeton refusé (401) avant son expiration, renouvelé une fois avant de demander une reconnexion */
+  async function accessToken(rejected?: string): Promise<string> {
     const current = await tokens.read<CorosTokens>('coros-tokens.json');
     const client = await tokens.read<CorosClientInfo>('coros-client.json');
     if (!current || !client) throw new ReauthRequired('coros', 'aucun token');
-    if (current.expires_at - 60_000 > Date.now()) return current.access_token;
+    if (rejected === undefined && current.expires_at - 60_000 > Date.now()) return current.access_token;
     return guardedRefresh<CorosTokens>(tokens, 'coros-tokens.json', async (t) => {
       if (!t?.refresh_token) throw new ReauthRequired('coros', 'token expiré sans refresh token');
       const res = await postForm(fetch, (await metadata()).token_endpoint, {
@@ -167,25 +168,30 @@ export function corosClient({ tokens, fetch = globalFetch, mcp = COROS_MCP_URL, 
       if (res.status === 400 || res.status === 401) throw new ReauthRequired('coros', res.body['error'] ?? `HTTP ${res.status}`);
       if (res.status !== 200) throw new Error(`Refresh COROS : HTTP ${res.status}`);
       return (await saveTokens(res.body, t)).access_token;
-    });
+    }, rejected);
   }
 
   /** Requête JSON-RPC ; la réponse peut être du JSON ou un flux SSE */
   async function rpc(method: string, params?: unknown, { notification = false, retry = true } = {}): Promise<any> {
-    const token = await accessToken();
     const message: Record<string, unknown> = { jsonrpc: '2.0', method, ...(params !== undefined && { params }) };
     if (!notification) message['id'] = ++rpcId;
     // Outils en lecture seule : renvoyer la requête après une erreur 5xx est sans effet de bord ; une écriture part une fois
-    const res = await fetchRetry(fetch, mcp, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        'MCP-Protocol-Version': PROTOCOL,
-      },
-      body: JSON.stringify(message),
-    }, retry ? undefined : { tries: 1, timeoutMs: 120_000 });
+    // (un 401 n'a rien exécuté : la renvoyer avec un jeton renouvelé reste sans risque)
+    const send = (token: string) =>
+      fetchRetry(fetch, mcp, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': PROTOCOL,
+        },
+        body: JSON.stringify(message),
+      }, retry ? undefined : { tries: 1, timeoutMs: 120_000 });
+    const token = await accessToken();
+    let res = await send(token);
+    // 401 avant l'expiration (jeton invalidé, passerelle) : un renouvellement forcé, puis seulement la pause « reconnexion »
+    if (res.status === 401) res = await send(await accessToken(token));
     if (res.status === 401) throw new ReauthRequired('coros', 'token refusé par le serveur MCP');
     if (notification) return null;
     const text = await res.text();

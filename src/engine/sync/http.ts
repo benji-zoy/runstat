@@ -92,10 +92,13 @@ export async function guardedRefresh<T extends { access_token: string; expires_a
   tokens: TokenStore,
   name: string,
   renew: (current: T) => Promise<string>,
+  /** Jeton d'accès refusé par l'API (401) avant son expiration : renouvelé quand même, sauf si un autre l'a déjà remplacé */
+  rejected?: string,
 ): Promise<string> {
   const run = async () => {
     const current = await tokens.read<T>(name);
-    if (current && current.expires_at - 60_000 > Date.now()) return current.access_token;
+    if (current && rejected !== undefined && current.access_token !== rejected) return current.access_token;
+    if (current && rejected === undefined && current.expires_at - 60_000 > Date.now()) return current.access_token;
     return renew(current as T);
   };
   return tokens.refresh ? tokens.refresh(name, run) : run();

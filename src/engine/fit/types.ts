@@ -86,4 +86,6 @@ export interface FitDerived {
 export interface FitEmpty {
   v: number;
   empty: true;
+  /** Fichier illisible (cache négatif) */
+  error?: string;
 }

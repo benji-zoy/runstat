@@ -116,16 +116,17 @@ export function stravaClient({ tokens, fetch = globalFetch, api = STRAVA_API_URL
     return { athleteId: t.athleteId, athleteName: t.athleteName, scope: t.scope };
   }
 
-  async function accessToken(): Promise<string> {
+  /** `rejected` : jeton refusé (401) avant son expiration, renouvelé une fois avant de demander une reconnexion */
+  async function accessToken(rejected?: string): Promise<string> {
     const current = await tokens.read<StravaTokens>('strava-tokens.json');
     if (!current?.refresh_token) throw new ReauthRequired('strava', 'aucun token');
-    if (current.expires_at - 60_000 > Date.now()) return current.access_token;
+    if (rejected === undefined && current.expires_at - 60_000 > Date.now()) return current.access_token;
     return guardedRefresh<StravaTokens>(tokens, 'strava-tokens.json', async (t) => {
       const res = await postToken({ grant_type: 'refresh_token', refresh_token: t.refresh_token });
       if (res.status === 400 || res.status === 401) throw new ReauthRequired('strava', res.body['message'] ?? 'refus');
       if (res.status !== 200) throw new Error(`Refresh Strava : HTTP ${res.status}`);
       return (await saveTokens(res.body, t)).access_token;
-    });
+    }, rejected);
   }
 
   /** GET authentifié sur un chemin de la liste blanche ; JSON ou erreur */
@@ -135,7 +136,11 @@ export function stravaClient({ tokens, fetch = globalFetch, api = STRAVA_API_URL
     const url = new URL(`${api}${path}`);
     for (const [k, v] of Object.entries(params)) if (v != null) url.searchParams.set(k, String(v));
     // Pas de nouvel essai sur 429 : la fenêtre est de 15 minutes
-    const res = await fetchRetry(fetch, url, { headers: { Authorization: `Bearer ${await accessToken()}` } }, { tries: 2, retry429: false });
+    const send = (token: string) => fetchRetry(fetch, url, { headers: { Authorization: `Bearer ${token}` } }, { tries: 2, retry429: false });
+    const token = await accessToken();
+    let res = await send(token);
+    // 401 avant l'expiration : un renouvellement forcé, puis seulement la pause « reconnexion »
+    if (res.status === 401) res = await send(await accessToken(token));
     if (res.status === 429) throw new RateLimited('limite de débit Strava atteinte, suite au prochain run');
     if (nearLimit(res.headers)) throttled = true;
     if (res.status === 401) throw new ReauthRequired('strava', 'token refusé par l’API');
