@@ -637,7 +637,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 
 ## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
 
-Lots 1 et 2 codés : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
+Lots 1 à 3 codés : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; **rien ne pèse encore dans la confiance** (lots 3-4 :
 mémoire par qualité, poids des courses, remplacement des critères de préparation ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
@@ -650,7 +650,14 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   6 blocs de travail sur 10 ou la moitié du temps ; un nom de côte, « endurance de force » compris, divise la pente par deux et tolère ± 40 % ;
   long bloc ≥ 6 min à ≥ 5 % sur route ; analyse sans D+ par bloc : temps de travail face au temps en montée), sinon terrain (plein en trail,
   au rabais sur route), temps des blocs retiré. Descente : répétitions en descente (trail, ≥ 8 %), sinon pentes ≤ −8 %, affichée en trail
-  seulement. Hors côte, la vitesse d'un bloc est ramenée au plat (Minetti, pente nette du bloc) avant d'être comparée au seuil. Économie : lignes droites
+  seulement. Hors côte, la vitesse d'un bloc est ramenée au plat (Minetti, pente nette du bloc) avant d'être comparée au seuil.
+- Lot 3 (`core/quality-load.ts`, `sections/qualities.ts`, Comprendre › Quelles qualités je travaille ?) : mémoire exponentielle par qualité
+  (`TAU` : base 42 j … VO₂max 21 j), dose d'une séance plafonnée (`SESSION_CAP`, un quart au-delà : base 150 min, durabilité 120…) ;
+  `raceDemand` : poids fixes (somme 1) interpolés sur le log de la distance (5 km → marathon), trail et ultra avec montée et descente
+  selon le D+ et le D− par km, repères en dose par semaine (base = volume conseillé de la préparation × allure des footings de
+  `paceTable`) × ambition (`goalDemand`) ; niveau = 1 − exp(−acquis / repère), ramené à 100 % au repère tenu chaque semaine ;
+  `ScienceService.qualityLoad` face à la prochaine course (repères d'un 10 km sans course). Rien dans la confiance (lot 4).
+  Tests : `core/quality-load.spec.ts`. Économie : lignes droites
   (blocs < 30 s), côtes courtes, éducatifs nommés. Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
 
 ## Cycles sans course (`core/cycle.ts`, `pages/cycle.ts`, `/cycles/:id`)
@@ -785,7 +792,7 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
   Entraînement), avec le constat en une phrase et une vignette ; la carte ouvre `/comprendre/<id>` (`pages/topic.ts`) avec le détail.
   Chaque section a un mode carte (`[compact]="true"` : `analysis`, `recovery`, `race-standing`, `places`, `habits`, `records`).
   Questions : prêt (→ Courses), potentiel, records, classements (barème FFA), récupération (avec santé), charge, progrès (efficacité, chaleur),
-  endurance (durabilité), séances, habitudes (Quand / Comment), carte (`sections/places.ts` : carte thermique des parcours `core/heat.ts` +
+  endurance (durabilité), séances, qualités (`sections/qualities.ts`, voir Qualités travaillées), habitudes (Quand / Comment), carte (`sections/places.ts` : carte thermique des parcours `core/heat.ts` +
   `ui/heat-map.ts`, rendu canvas, cadrée sur la zone la plus fréquentée ; lieux de départ), profil (Runner Matrix).
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable

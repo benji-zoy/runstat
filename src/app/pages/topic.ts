@@ -9,6 +9,7 @@ import { AnalysisSection } from '../sections/analysis';
 import { RecoveryComponent } from '../sections/recovery';
 import { RaceStandingSection } from '../sections/race-standing';
 import { PlacesSection } from '../sections/places';
+import { QualitiesSection } from '../sections/qualities';
 import { HabitsPage } from './habits';
 import { RecordsPage } from './records';
 import { IconComponent } from '../ui/icon';
@@ -16,7 +17,7 @@ import { IconComponent } from '../ui/icon';
 /** Une question de Comprendre en grand : tous ses graphiques (agrandissables) et sa méthode. */
 @Component({
   selector: 'app-topic',
-  imports: [IconComponent, AnalysisSection, RecoveryComponent, RaceStandingSection, PlacesSection, HabitsPage, RecordsPage],
+  imports: [IconComponent, AnalysisSection, RecoveryComponent, RaceStandingSection, PlacesSection, QualitiesSection, HabitsPage, RecordsPage],
   template: `
     @if (topic(); as t) {
       <a class="back" [attr.href]="listHref" (click)="back($event)"><app-icon name="back" />Comprendre</a>
@@ -37,6 +38,7 @@ import { IconComponent } from '../ui/icon';
         @case ('progres') { <app-analysis view="efficacite" /> }
         @case ('endurance') { <app-analysis view="durabilite" /> }
         @case ('seances') { <app-analysis view="seances" /> }
+        @case ('qualites') { <app-qualities /> }
         @case ('habitudes') { <app-habits /> }
         @case ('carte') { <app-places /> }
         @case ('profil') { <app-analysis view="matrice" /> }
