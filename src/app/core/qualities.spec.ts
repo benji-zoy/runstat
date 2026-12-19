@@ -109,6 +109,73 @@ describe('qualités travaillées par une sortie', () => {
     expect(dose(a, 'descent')).toBeCloseTo(0.5 * 1700 / 60 + 0.1 * 1000 / 60, 1);
   });
 
+  describe('séances de côte reconnues au D+ de chaque bloc (lot 2)', () => {
+    // 8 × 90 s à 6 % (2,8 m/s : 252 m, 15 m de D+), FC 168, sans nom de côte, plus un échauffement plat
+    const repeats = (grade: number, kind: Activity['kind'] = 'road', name = 'Séance du mardi') => {
+      const b: (number | null)[][] = [[0, 2000, 720, 2.78, 140, 0, 2, 2]];
+      for (let i = 0; i < 8; i++) b.push([2500 + i * 600, 252, 90, 2.8, 168, 900 + i * 240, Math.round(252 * grade), 0]);
+      return run(name, 9, 3000, { zones3: [1800, 1200, 0], blocks: b, terrain: terrain([0, 0, 400, 1900, 700, 0, 0]) }, { kind });
+    };
+
+    it('répétitions qui montent : séance de côte, même sans le nom', () => {
+      const q = sessionQualities(repeats(0.06), ctx);
+      expect(q.hill).toBe('repeats');
+      expect(dose(repeats(0.06), 'climb')).toBe(12);
+      expect(q.doses.find((d) => d.quality === 'climb')!.detail).toMatch(/8 répétitions en côte.*6 % de pente moyenne/);
+      expect(dose(repeats(0.06), 'threshold')).toBe(6);
+    });
+
+    it('répétitions sur le plat : pas une séance de côte, même avec du terrain vallonné', () => {
+      expect(sessionQualities(repeats(0.01), ctx).hill).toBeNull();
+      expect(dose(repeats(0.01), 'climb')).toBeCloseTo(0.15 * 700 / 60, 0);
+    });
+
+    it('le nom d\'une côte abaisse la pente demandée de moitié', () => {
+      expect(sessionQualities(repeats(0.025), ctx).hill).toBeNull();
+      expect(sessionQualities(repeats(0.025, 'road', 'Côtes 8 × 1\'30'), ctx).hill).toBe('repeats');
+    });
+
+    it('côtes suivies d\'un fartlek sur le plat, pyramide de côtes courtes nommée', () => {
+      const b: (number | null)[][] = [];
+      for (let i = 0; i < 6; i++) b.push([i * 700, 258, 95, 2.7, 170, i * 300, 17, 0]);
+      for (let i = 0; i < 10; i++) b.push([5000 + i * 300, 120, 25, 4.8, 165, 2000 + i * 90, 1, 0]);
+      const mixed = run('Fartlek', 10, 3400, { zones3: [900, 2300, 200], blocks: b });
+      expect(sessionQualities(mixed, ctx).hill).toBe('repeats');
+      expect(dose(mixed, 'climb')).toBe(9.5);
+      expect(dose(mixed, 'economy')).toBe(5);
+      const pyramid = [45, 30, 20, 45, 30, 20].map((t, i) => [i * 400, t * 4.6, t, 4.6, 165, i * 200, Math.round(t * 4.6 * 0.045), 0]);
+      expect(sessionQualities(run('Séance', 8, 2700, { zones3: [2000, 700, 0], blocks: pyramid }), ctx).hill).toBeNull();
+      expect(sessionQualities(run('Endurance de force', 8, 2700, { zones3: [2000, 700, 0], blocks: pyramid }), ctx).hill).toBe('repeats');
+    });
+
+    it('trail : répétitions en descente, la descente des blocs n\'est pas comptée deux fois', () => {
+      const b: (number | null)[][] = [];
+      for (let i = 0; i < 6; i++) b.push([i * 800, 300, 75, 4, 150, i * 400, 0, 36]);
+      const a = run('Trail du jeudi', 8, 3600, { zones3: [2400, 1200, 0], blocks: b, terrain: terrain([0, 600, 300, 1500, 600, 600, 0]) }, { kind: 'trail' });
+      const q = sessionQualities(a, ctx);
+      expect(q.hill).toBe('descent');
+      // 6 × 75 s de répétitions, puis la pente raide restante (600 − 450 s) pour moitié et 300 s à 0,1
+      expect(dose(a, 'descent')).toBeCloseTo(7.5 + 0.5 * 150 / 60 + 0.1 * 300 / 60, 0);
+      expect(dose(a, 'threshold')).toBe(0);
+    });
+
+    it('route : un long bloc en côte (≥ 6 min à ≥ 5 %)', () => {
+      const a = run('Sortie', 12, 3600, { zones3: [2400, 900, 300], blocks: [[3000, 1500, 600, 2.5, 176, 1200, 90, 0]], terrain: terrain([0, 0, 0, 3000, 0, 600, 0]) });
+      const q = sessionQualities(a, ctx);
+      expect(q.hill).toBe('long');
+      expect(dose(a, 'climb')).toBe(10);
+      expect(dose(a, 'threshold')).toBe(10);
+    });
+
+    it('bloc qui monte un peu : sa vitesse ramenée au plat le classe au seuil', () => {
+      // 3 × 1 km à 3,3 m/s (86 % du seuil) en montant de 2 % : 96 % une fois ramené au plat
+      const blocks = [0, 1, 2].map((i) => [i * 2000, 1000, 303, 3.3, 165, i * 600, 20, 0]);
+      expect(dose(run('Tempo', 10, 3000, { zones3: [2000, 1000, 0], blocks }), 'threshold')).toBeCloseTo(15.2, 1);
+      const flat = blocks.map((b) => [...b.slice(0, 6), null, null]);
+      expect(dose(run('Tempo', 10, 3000, { zones3: [2000, 1000, 0], blocks: flat }), 'threshold')).toBeCloseTo(7.6, 1);
+    });
+  });
+
   it('sans FIT : estimé d\'après la FC moyenne et le nom', () => {
     const a = run('Footing', 8, 2900, null, { avgHr: 145 });
     const q = sessionQualities(a, ctx);

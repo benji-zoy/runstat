@@ -148,7 +148,7 @@ synchro, voir Synchronisation). Restent en Node : `server.mjs`, `import-health.m
 - Changement du moteur : `npm run data` avant / après sur la même copie de `data-raw/`, puis
   `node scripts/compare-snapshot.mjs <avant> <après>` (coros.json hors generatedAt, routes.json, fit-derived/, missing-details.txt) :
   zéro écart attendu, sauf changement voulu (alors incrémenter `FIT_VERSION` si l'analyse FIT change).
-- **Chronologies** (`fit/timeline.ts`, `FIT_VERSION` 9 depuis le chrono de départ de `fit.blocks`, voir Suivi du plan) : `analyse()` produit aussi `timeline`, un point tous les 10 m
+- **Chronologies** (`fit/timeline.ts`, `FIT_VERSION` 10 depuis le D+ et le D− de `fit.blocks`, voir Suivi du plan et Qualités) : `analyse()` produit aussi `timeline`, un point tous les 10 m
   `[dist m, t s, lat, lon, alt lissée, FC]` (positions et FC comblées par interpolation ; null sans GPS : tapis). `buildFit` la met à part
   dans `fit-derived/<clé>.timeline.json.gz` (le résumé n'en garde que l'empreinte `timeline` = `version-points-octets`), `buildSnapshot` la
   retire du snapshot (`timelines` du résultat : empreinte par sortie) et `writeSnapshot` recopie dans la zone snapshot
@@ -626,7 +626,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 - Sans COROS : tout marche avec le plan importé seul ; les mentions de COROS (limite de 16 semaines, envoi, renfo non reçu) ne s'affichent que si COROS est connecté.
 - **Édition dans l'appli** (`ui/forms/session-form.ts`, `editSession` / `addSession` / `removeSession` de `engine/plan/plan.ts`) : modifier, ajouter ou supprimer une séance du plan importé ; un plan déjà envoyé dans COROS passe « à renvoyer » (`coros.editedAt`) ; les liens suivent (`remapPlanLinks`).
 - **`runstat-plan-update`** (`PLAN_UPDATE_FORMAT`, export « Ajuster mon plan », `parsePlanMarkdown` → `update`, `restDays`, `mergePlanDays`) : l'IA ne rend que les jours modifiés, qui remplacent ceux du plan ; le futur seulement.
-- **`fit.blocks`** (`analyse()`, `FIT_VERSION` 9) : blocs de travail `[début m, distance m, durée s, vitesse m/s, FC, début s]` (40 au plus ; le chrono de départ cale le réalisé du graphique sur les vrais temps, récupérations comprises), d'abord depuis les tours de la montre (dès 60 m et 15 s, lignes droites comprises, sauf un dernier tour court) s'ils ressemblent à une séance structurée, sinon par la vitesse ajustée à la pente (deux groupes) ; aucun bloc si la sortie est régulière. Réglages : PR #49.
+- **`fit.blocks`** (`analyse()`, `FIT_VERSION` 10) : blocs de travail `[début m, distance m, durée s, vitesse m/s, FC, début s, D+ m, D− m]` (D+ et D− : altitude lissée, hystérésis de 1 m, null sans altitude ; 40 au plus ; le chrono de départ cale le réalisé du graphique sur les vrais temps, récupérations comprises), d'abord depuis les tours de la montre (dès 60 m et 15 s, lignes droites comprises, sauf un dernier tour court) s'ils ressemblent à une séance structurée, sinon par la vitesse ajustée à la pente (deux groupes) ; aucun bloc si la sortie est régulière. Réglages : PR #49.
 - **Structure (lot 6)** : structure des séances (`src/engine/plan/structure.ts` : blocs de travail prévus d'après les étapes face à `fit.blocks`, score 0,4 nature + 0,3 volume + 0,3 structure, complétion bloc par bloc ± 5 s/km, plus ±1,5 s sur le bloc pour les blocs courts (15 s/km sur 100 m) ; blocs non appariés 10 % plus lents que les répétitions ignorés ; structure ≥ 0,8 face à une autre séance sous 0,5 = pas de doute ; appariement dans l'ordre par alignement pondéré : un bloc en trop, échauffement vif ou retour au calme, est écarté sans décaler les répétitions), graphique prévu / réalisé et feu sur la fiche d'une séance à venir.
 - **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, sortie longue, bloc et km à l'allure) est multiplié par
   l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
@@ -637,7 +637,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 
 ## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
 
-Lot 1 codé : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
+Lots 1 et 2 codés : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; **rien ne pèse encore dans la confiance** (lots 3-4 :
 mémoire par qualité, poids des courses, remplacement des critères de préparation ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
@@ -646,8 +646,11 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   sortie continue par les tours au km ajustés à la pente ; VO₂max : blocs au-delà, 8 min au plus, × 1,5. Côtes et trail jugés à la FC
   (au-delà de 8 min : seuil). Durabilité : minutes au-delà de 75 min, × 1,3 au plus si le dernier quart est plus rapide que la
   première moitié sans perte d'efficacité (`fastFinish`). Spécifique : tours à ± 6 % de l'allure visée (noyau triangulaire). Montée :
-  séance de côte reconnue (`hillKind` : 4 blocs réguliers ≤ 8 min dans le temps en montée ou un nom de côte ; long bloc en côte sur route),
-  sinon terrain (plein en trail, au rabais sur route). Descente : pentes ≤ −8 %, affichée en trail seulement. Économie : lignes droites
+  séance de côte reconnue au D+ de chaque bloc (`hillOf` : 4 blocs ≤ 8 min de durée voisine, ± 25 %, à ≥ 4 % de pente sur route, 8 % en trail,
+  6 blocs de travail sur 10 ou la moitié du temps ; un nom de côte, « endurance de force » compris, divise la pente par deux et tolère ± 40 % ;
+  long bloc ≥ 6 min à ≥ 5 % sur route ; analyse sans D+ par bloc : temps de travail face au temps en montée), sinon terrain (plein en trail,
+  au rabais sur route), temps des blocs retiré. Descente : répétitions en descente (trail, ≥ 8 %), sinon pentes ≤ −8 %, affichée en trail
+  seulement. Hors côte, la vitesse d'un bloc est ramenée au plat (Minetti, pente nette du bloc) avant d'être comparée au seuil. Économie : lignes droites
   (blocs < 30 s), côtes courtes, éducatifs nommés. Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
 
 ## Cycles sans course (`core/cycle.ts`, `pages/cycle.ts`, `/cycles/:id`)

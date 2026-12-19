@@ -1,6 +1,6 @@
 # Qualités travaillées : ce que chaque sortie apporte à la course préparée
 
-Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lot 1 codé** (`core/qualities.ts`, carte sur la fiche d'une sortie) ;
+Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 et 2 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
 règles ajustées sur les vraies sorties, voir § 3. Remplace l'idée d'une charge unique par séance (TRIMP, Tanda) par
 un vecteur de **qualités** : chaque sortie en travaille plusieurs, plus ou moins, et chaque course en demande un mélange
 différent.
@@ -78,7 +78,11 @@ autant) :
   Montée si les blocs montent, descente s'ils descendent vite (vitesse face à ta courbe vitesse / pente de `terrain`).
 - **Ou un long bloc continu en montée** (≥ 6 min à ≥ 5 %) : montée longue, seuil en côte (compte aussi pour le seuil
   à l'effort, par la FC).
-- **Le nom aide** : « côte », « montée », « descente », « D+ » confirment ou départagent.
+- **Le nom aide** : « côte », « montée », « endurance de force », « descente » divisent par deux la pente demandée et
+  tolèrent des durées plus inégales (± 40 % : pyramides de côtes courtes).
+- **Tels que codés (lot 2)** : les blocs de côte font 6 blocs de travail sur 10, ou la moitié du temps de travail (une séance
+  côtes + fartlek, un long échauffement compté comme bloc) ; descente en trail seulement, sans critère de vitesse (le
+  D− du bloc suffit, les blocs sont déjà les passages rapides) ; pas de critère sur les récupérations.
 - Il faut pour cela **le D+ et le D− de chaque bloc** : `analyse()` les ajoute à `fit.blocks` (deux valeurs de plus,
   `FIT_VERSION` 10 ; reconstruction à l'ouverture en local-first comme pour la version 9).
 
@@ -189,7 +193,10 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
 
 1. `core/qualities.ts` (pur) : dose par sortie, repères (allure au seuil, vitesse critique), tests ; barres sur la fiche
    d'une sortie.
-2. D+ / D− par bloc dans `analyse()` (`FIT_VERSION` 10), détection des séances de côte et de descente.
+2. D+ / D− par bloc dans `analyse()` (`FIT_VERSION` 10), détection des séances de côte et de descente. **Fait** : sur 620 sorties,
+   21 séances de côte reconnues (dont « Qualité réduite », sans nom de côte, et « Côtes + fartlek », mixte), 14 faux positifs
+   de l'ancienne règle écartés (sorties avec accélérations, trails de course) ; tolérance ± 40 % avec un nom (pyramides) ; vitesse
+   des blocs ramenée au plat.
 3. Mémoire, poids des courses, niveau par qualité ; carte dans Comprendre.
 4. Doses des séances prévues (étapes) ; les qualités remplacent les critères de la préparation dans `evaluateGoal` ; leviers.
 5. Bilan du plan (semaine, cycle, course) ; export IA.
