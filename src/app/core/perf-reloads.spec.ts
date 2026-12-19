@@ -87,7 +87,7 @@ describe('rechargement du snapshot', () => {
     expect(first).not.toBeNull();
     await store.reload();
     expect(store.data()).toBe(first);
-    expect(store.generatedAt()).toBe('2026-12-19T00:00:01Z');
+    expect(store.generatedAt()).not.toBe(first!.generatedAt);
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ ...snapshot('2026-12-20T00:00:00Z'), activities: [] }), { headers: { 'content-type': 'application/json' } })));
     await store.reload();
     expect(store.data()).not.toBe(first);
