@@ -235,8 +235,9 @@ identifiants opaques, des tailles et des versions ; tout est chiffré sur l'appa
   gardées sur l'appareil). Sauvegarde automatique 5 s après chaque reconstruction (`LocalService.onRebuilt`).
 - Parcours : `/rejoindre#nas=…&code=…` (NAS hors `KNOWN_NAS` → écran « Serveur inconnu » qui affiche l'hôte ; consentement santé,
   RGPD art. 9.2.a ; passkey ; phrase de passe proposée par `core/passphrase.ts`, 6 mots parmi 256 ; code de secours affiché une fois),
-  `/connexion` (passkey + adresse du NAS) ou `/connexion#nas=…&lien=…` (lien de 15 min créé dans « Compte et sauvegarde »), puis phrase de
-  passe et restauration. Fragment effacé de l'adresse dès sa lecture. Bouton nuage de l'en-tête : `ui/forms/account-form.ts`.
+  `/connexion` (passkey + adresse du NAS) ou `/connexion#nas=…&lien=…` (lien de 15 min créé dans « Compte et sauvegarde » ; **jamais
+  consommé d'office** : écran « Lien de connexion » à confirmer, qui dit si un compte est déjà ouvert, car un lien vers le compte d'un
+  autre y enverrait les données de l'appareil), puis phrase de passe et restauration. Fragment effacé de l'adresse dès sa lecture. Bouton nuage de l'en-tête : `ui/forms/account-form.ts`.
 - Vérifier le parcours en local : `users/users.json` de test (un propriétaire hébergé, un compte `local`), `server.mjs --no-schedule` avec
   `RUNSTAT_APP_URL=http://localhost:4320/runstat/`, `RUNSTAT_PUBLIC_URL=http://localhost:8789`, `RUNSTAT_APP_ORIGINS=http://localhost:4320` ;
   invitation par `POST http://localhost:8788/api/admin/invitations` (en-têtes `Tailscale-User-Login` du propriétaire et `X-RunStat: sync`) ;
@@ -273,8 +274,13 @@ logins: [login Tailscale] }]`, un seul propriétaire, logins uniques sans casse 
   qu'ont les proches) → compte du propriétaire, sans administration ; en-têtes `Tailscale-User-*` effacés (`proxy.inc`).
 - `:81` → 8788, zone `tailnet` : `127.0.0.1:8090` du NAS, cible de Tailscale Serve (qui retire les `Tailscale-User-*` du client et pose
   les siens) ; seule la passerelle du réseau Docker (172.28.0.1, sous-réseau fixé dans le compose) est admise. Login vide, inconnu ou
-  compte `local` → 403. Tout processus local du NAS peut se connecter à ce port et forger `Tailscale-User-Login` : seuls des conteneurs
-  et services de confiance doivent tourner sur le NAS.
+  compte `local` → 403.
+- **Secret du relais** (`RUNSTAT_PROXY_SECRET`, même valeur dans les deux services du YAML, `openssl rand -hex 32`, 32 caractères au moins
+  en `[A-Za-z0-9_-]`, sinon `server.mjs` refuse de démarrer) : nginx le pose en `X-RunStat-Proxy` sur chaque requête relayée (`proxy.inc` ;
+  valeur écrite au démarrage dans `/etc/nginx/proxy-secret.inc` par l'envsubst de l'image depuis `deploy/nginx/templates/`,
+  `NGINX_ENVSUBST_TEMPLATE_DIR` / `NGINX_ENVSUBST_OUTPUT_DIR`), `proxyGuard` d'`http-safe.mjs` refuse (403) toute requête des trois ports
+  qui ne le porte pas : l'hôte du NAS ou un autre conteneur qui joindrait directement 8787-8789 n'a ni le compte du port, ni
+  `Tailscale-User-Login`. Secret absent : pas de garde (poste, ancien YAML ; avertissement au démarrage sur une instance à comptes).
 - **Actions sensibles réservées au tailnet** (`lanLocked` de `app.mjs`, 403 « possible seulement par l'adresse Tailscale ») : la zone `lan`
   n'a aucune authentification (HTTP clair, tout appareil du Wi-Fi agit en propriétaire), donc elle est **en lecture seule** (choix du
   propriétaire, 19 déc. 2026) : toute méthode autre que GET/HEAD est refusée (saisie, suppressions, synchro, envoi dans COROS…), ainsi
@@ -287,7 +293,7 @@ logins: [login Tailscale] }]`, un seul propriétaire, logins uniques sans casse 
 Toutes les routes (`/api/sync`, `/api/fit`, saisie, `/api/strava/*`, `/api/data/<coros|routes>.json`) résolvent d'abord le compte puis
 ne touchent qu'à ses dossiers (`userPaths`) ; nginx renvoie `/data/` vers `/api/data/` (plus d'instantané dans la racine web).
 `GET|PUT /api/me` (PUT `{ name }` seul : nom affiché de son propre compte, `renameUser`/`cleanName` d'`accounts.mjs`, 1 à 60 caractères
-sans `<>` ; local-first : `PUT /auth/profile`, session) ; `GET|PUT /api/admin/users` (propriétaire par le tailnet seulement ; il garde son compte, son rôle et le login de sa
+sans `<>`, jamais le nom d'un autre compte à la casse, aux accents et à la ponctuation près, `nameKey` ; local-first : `PUT /auth/profile`, session) ; `GET|PUT /api/admin/users` (propriétaire par le tailnet seulement ; il garde son compte, son rôle et le login de sa
 requête ; dossiers créés à l'ajout, données gardées au retrait) : bouton « Proches » de l'en-tête (`ui/forms/users-form.ts`). Ajouter un
 proche hébergé : son login Tailscale dans Proches, puis partager le nœud du NAS dans la console Tailscale (Machines › Partager). Nouveau
 compte : écran « Bienvenue » (404 sur `data/coros.json`), puis Réglages et sources. Le `state` OAuth de Strava est lié au compte.
@@ -314,8 +320,8 @@ l'invitation, de la passkey et du jeton de session (Bearer, sans cookie).
   (`POST /api/admin/invitations`, compte créé au besoin), « Nouveau lien », « Réinitialiser l'accès » (`POST /api/admin/users/<id>/reset` :
   passkeys, sessions, codes et identifiant WebAuthn révoqués). Retirer un compte local révoque aussi tout et met sa sauvegarde
   en suppression douce (penser à « Enregistrer » dans Proches : retirer la ligne seule n'envoie rien).
-- `auth-store.mjs` (`users/auth/`, 700/600, empreintes seulement) : codes d'invitation (7 jours) et liens de connexion (15 min) à
-  usage unique ; passkeys ; sessions (30 jours glissants, 180 au plus, 20 par compte). `webauthn.mjs` : CBOR maison, ES256 et RS256
+- `auth-store.mjs` (`users/auth/`, 700/600, empreintes seulement) : codes d'invitation (7 jours) et liens de connexion (15 min, 3 valides
+  par compte au plus, `MAX_LINKS` : un nouveau retire le plus ancien) à usage unique ; passkeys ; sessions (30 jours glissants, 180 au plus, 20 par compte). `webauthn.mjs` : CBOR maison, ES256 et RS256
   seulement, UP + UV exigés, `crossOrigin` refusé, rpId = hôte de l'origine, compteur refusé seulement s'il recule (iCloud et Google
   renvoient 0). Le challenge d'enregistrement n'est émis que contre un code valide et lié à lui ; code consommé et passkey enregistrée
   sans `await` entre les deux. Ré-authentification par passkey (5 min) exigée pour un lien de connexion, ajouter ou retirer une
@@ -390,7 +396,7 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   le serveur ne garde que des définitions, jamais un résultat. `challenges.json` : `{ id, owner, title, metric: km|dplus|hours|days|best:<m>,
   start, end, target?, members, createdAt }` (`validateChallenge` : 90 jours au plus, 10 par créateur, objectif sans objet pour un chrono),
   `GET|POST /challenges`, `DELETE /challenges/<id>` (créateur), `POST|DELETE /challenges/<id>/join` (amis du créateur seulement) ; visibles du
-  créateur et de ses amis (`solo: true` : **pour soi seul**, jamais vu des amis, rejoignable par personne ; progression sur sa propre carte complète) ; fin d'amitié = participation retirée ; effacés 30 jours après la fin. La progression est calculée par chaque
+  créateur et de ses amis, participants nommés seulement s'ils sont moi, le créateur ou mes amis, les autres comptés (`others`) (`solo: true` : **pour soi seul**, jamais vu des amis, rejoignable par personne ; progression sur sa propre carte complète) ; fin d'amitié = participation retirée ; effacés 30 jours après la fin. La progression est calculée par chaque
   client depuis les cartes qu'il lit (`progressOf` : volume par jour sur 90 jours, ou meilleure course de la distance dans la fenêtre ; `rank` ;
   sans la partie partagée : pas de rang). Club › Défis : défi du mois automatique (km, D+, heures, jours courus), défis lancés, records à âge
   égal ; vignette « Défi du mois » sur le Fil, défis réussis (objectif atteint) et tracés partagés dans le Fil.
@@ -415,7 +421,8 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   `users/<id>/` effacé, compte retiré de `users.json`, accès public révoqué, tâches en attente abandonnées, 409 pendant un run) ;
   local-first, « Tout effacer » : `DELETE /auth/account` (ré-authentification par passkey : sauvegarde en suppression douce 30 jours,
   passkeys, sessions et codes révoqués ; le compte reste listé chez le propriétaire, sans accès), puis zones IndexedDB vidées
-  (`IndexedDbStore.clear`). Sans compte : données de l'appareil seulement.
+  (`IndexedDbStore.clear`). Les deux effacent aussi les clés `runstat-*` de `localStorage` sauf le thème (`clearLocalKeys`,
+  `core/local-keys.ts` : zone masquée d'un tracé, brouillons de l'assistant de plan…). Sans compte : données de l'appareil seulement.
 
 ### Migration d'une instance mono-utilisateur (une fois, avec l'accord du propriétaire)
 1. `npm run nas -- pull` (copie locale), puis `npm run deploy` (scripts, `deploy/nginx/`, compose).
@@ -799,10 +806,15 @@ Projet Container Manager dans `/docker/runstat` (`deploy/docker-compose.yml`) : 
 127.0.0.1:8090 Tailscale Serve, dossier `deploy/nginx/` monté sur `conf.d` : `default.conf` (un bloc par zone, voir Comptes), `site.inc`
 (fallback vers `index.html` pour les routes Angular, `index.html`, `ngsw-worker.js`, `ngsw.json` et le manifeste en no-cache, `/data/` et
 `/api/` vers runstat-sync, `/api/strava/archive` sans tampon jusqu'à 2 Go), `proxy.inc` (en-têtes relayés, dans chaque location),
-`security.inc` (nosniff, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'` seulement : inclus au
+`security.inc` (nosniff, `Referrer-Policy: strict-origin-when-cross-origin` (OpenStreetMap exige un Referer ; l'hôte ts.net est de toute façon
+public par les journaux de certificats), `X-Frame-Options: DENY`, CSP complète : scripts `'self'` + empreinte du script de thème de
+`src/index.html` (à recalculer s'il change, vérifié par `proxy-guard.test.mjs`), `connect-src 'self'`, tuiles OSM en images ; `inlineCritical`
+coupé en production comme pour Pages ; inclus au
 niveau server et **répété dans chaque location qui a ses propres `add_header`**, sinon nginx ne les hérite pas ; inclusions en `.inc`,
 car nginx charge tout `*.conf` de conf.d au niveau http)) et
-`runstat-sync` (node:24-alpine, uid 1026:100, volume `./users`, voir Synchronisation et Comptes). `npm run deploy` (`scripts/deploy.sh`) : `ng build`, puis rsync de la config, de
+`runstat-sync` (node:24.14-alpine, uid 1026:100, volume `./users`, voir Synchronisation et Comptes). Images à version fixée
+(`nginx:1.29-alpine`), `cap_drop: [ALL]` (nginx garde CHOWN, SETUID, SETGID, NET_BIND_SERVICE), `no-new-privileges`, `pids_limit`,
+`mem_limit` (256 Mo nginx, 1 Go sync), `server_tokens off`. `npm run deploy` (`scripts/deploy.sh`) : `ng build`, puis rsync de la config, de
 `dist/runstat/browser/` vers `<destination>/html/` (**sauf `data/`**, produit sur le NAS) et des scripts + `fit-file-parser`
 vers `<destination>/app/` (relus à chaque synchro, sans redémarrage). Destination dans `data-raw/nas.txt` (SSH
 `user@nas:/volume1/docker/runstat` ou partage monté `/Volumes/docker/runstat`). Mise en place initiale : `npm run nas -- init`

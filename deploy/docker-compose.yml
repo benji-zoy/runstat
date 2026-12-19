@@ -1,12 +1,20 @@
 # Projet Container Manager (Synology) : dossier /docker/runstat sur le NAS. Container Manager garde sa propre copie de ce
 # fichier : tout changement est à recopier dans Projet › runstat › YAML, puis Arrêter › Nettoyer › Construire.
-# Valeurs réelles (adresse locale du NAS, hôte ts.net) seulement dans cette copie : le dépôt est public.
+# Valeurs réelles (adresse locale du NAS, hôte ts.net, secret du relais) seulement dans cette copie : le dépôt est public.
+# RUNSTAT_PROXY_SECRET : même valeur dans les deux services, tirée une fois (openssl rand -hex 32), jamais publiée. nginx la pose
+# sur chaque requête relayée, runstat-sync refuse toute requête qui ne la porte pas (hôte du NAS ou autre conteneur qui
+# joindrait directement 172.28.0.x:8787-8789 en se faisant passer pour un login Tailscale).
 # Le site (build Angular) est copié dans ./html par `npm run deploy` ; les données de chaque compte sont dans ./users
 # (users.json, puis users/<id>/data-raw, snapshot, secrets ; scripts/migrate-users.sh pour une instance mono-utilisateur).
 services:
   runstat:
-    image: nginx:alpine
+    image: nginx:1.29-alpine
     container_name: runstat
+    environment:
+      RUNSTAT_PROXY_SECRET: "<openssl rand -hex 32, même valeur que runstat-sync>"
+      # Modèles de deploy/nginx/templates/ → /etc/nginx/proxy-secret.inc au démarrage (envsubst de l'image nginx)
+      NGINX_ENVSUBST_TEMPLATE_DIR: /etc/nginx/conf.d/templates
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
     ports:
       # Réseau local seulement (adresse locale du NAS, pas 0.0.0.0) : ce port sert le compte du propriétaire, il ne doit
       # pas être joignable par l'adresse Tailscale du NAS (100.x), que voient les proches avec qui le nœud est partagé.
@@ -18,6 +26,12 @@ services:
     volumes:
       - ./html:/usr/share/nginx/html:ro
       - ./nginx:/etc/nginx/conf.d:ro
+    # Durcissement : seuls les droits dont nginx a besoin au démarrage (changer d'utilisateur, ports), pas d'élévation ensuite
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
     networks: [runstat]
     restart: unless-stopped
 
@@ -25,7 +39,7 @@ services:
   # par le site, et API du site (/api/…, proxy nginx ; ports 8787 lan, 8788 tailnet et 8789 public non publiés). scripts/sync/server.mjs.
   # Chaque run relit les scripts : un `npm run deploy` suffit, sauf changement de server.mjs ou app.mjs (redémarrer).
   runstat-sync:
-    image: node:24-alpine
+    image: node:24.14-alpine
     container_name: runstat-sync
     user: "1026:100" # uid:gid du propriétaire des fichiers de /docker/runstat sur le NAS (id <utilisateur>)
     working_dir: /app
@@ -43,6 +57,7 @@ services:
       RUNSTAT_PUBLIC_URL: "https://nas.tailXXXX.ts.net:8443"
       # Place de la sauvegarde chiffrée par compte local-first (Mo)
       RUNSTAT_BACKUP_QUOTA_MB: "1024"
+      RUNSTAT_PROXY_SECRET: "<openssl rand -hex 32, même valeur que runstat>"
     volumes:
       - ./app/scripts:/app/scripts:ro
       - ./app/node_modules:/app/node_modules:ro
@@ -52,6 +67,10 @@ services:
     # Mémoire bornée (archive Strava piégée, rafale de requêtes) : le conteneur est tué et relancé plutôt que le NAS saturé.
     # Comme tout changement de ce fichier : à recopier dans Projet › runstat › YAML, puis Arrêter › Nettoyer › Construire.
     mem_limit: 1g
+    # Utilisateur sans privilège, aucun droit noyau ; runs enfants (un à la fois) compris dans la limite de processus
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
     networks: [runstat]
     restart: unless-stopped
 

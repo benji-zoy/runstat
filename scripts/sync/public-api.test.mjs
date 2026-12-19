@@ -347,6 +347,42 @@ test('profil : nom du compte de la session changé dans users.json, rien d’aut
   assert.equal((await call('PUT', '/auth/profile', { token, body: { name: 'x'.repeat(61) } })).status, 400);
   assert.equal((await call('PUT', '/auth/profile', { body: { name: 'Pirate' } })).status, 401);
   assert.equal((await call('PUT', '/auth/profile', { token, body: { name: 'Erin' } })).status, 200);
+  // Nom d'un autre compte (propriétaire, ami), même à la casse, aux accents ou à la ponctuation près : refusé (usurpation)
+  for (const name of ['Alice', 'alice', 'ÄLICE', 'A.lice', 'Dave ', 'D a v e']) {
+    const r = await call('PUT', '/auth/profile', { token, body: { name } });
+    assert.equal(r.status, 400, name);
+  }
+  assert.equal(JSON.parse(readFileSync(join(dir, 'users.json'), 'utf8')).find((u) => u.id === 'erin').name, 'Erin');
+});
+
+test('liens de connexion : 3 valides au plus par compte, un nouveau retire le plus ancien', () => {
+  const a = auth();
+  const links = [];
+  for (let i = 0; i < 5; i++) {
+    now += 1000;
+    links.push(a.createCode('frank', 'link').code);
+  }
+  assert.equal(a.findCode(links[0], 'link'), null);
+  assert.equal(a.findCode(links[1], 'link'), null);
+  for (const c of links.slice(2)) assert.ok(a.findCode(c, 'link'));
+  // Les liens des autres comptes ne sont pas touchés
+  const other = a.createCode('dave', 'link').code;
+  now += 1000;
+  a.createCode('frank', 'link');
+  assert.ok(a.findCode(other, 'link'));
+});
+
+test('corps JSON null ou non objet : 400, jamais 500', async () => {
+  const { token } = await join_('frank');
+  for (const [method, path, auth] of [
+    ['POST', '/auth/login/options', false], ['POST', '/auth/login', false], ['POST', '/auth/invitation/options', false],
+    ['POST', '/auth/invitation', false], ['POST', '/auth/link', false], ['PUT', '/auth/profile', true], ['POST', '/auth/stepup', true],
+  ]) {
+    for (const raw of ['null', '1', '"x"', '[]']) {
+      const r = await call(method, path, { token: auth ? token : undefined, raw, headers: { 'Content-Type': 'application/json' } });
+      assert.ok(r.status < 500, `${method} ${path} ${raw} → ${r.status}`);
+    }
+  }
 });
 
 // ---------- sauvegarde ----------

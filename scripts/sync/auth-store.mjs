@@ -11,6 +11,8 @@ import { join } from 'node:path';
 
 export const INVITE_TTL_MS = 7 * 86_400_000;
 export const LINK_TTL_MS = 15 * 60_000;
+/** Liens de connexion valides en même temps par compte : un nouveau retire le plus ancien (création illimitée sinon) */
+export const MAX_LINKS = 3;
 export const SESSION_IDLE_MS = 30 * 86_400_000;
 export const SESSION_MAX_MS = 180 * 86_400_000;
 export const STEP_UP_MS = 5 * 60_000;
@@ -44,11 +46,16 @@ export class AuthStore {
 
   // ---------- codes : invitations (7 jours) et liens de connexion (15 min), à usage unique ----------
 
-  /** Nouveau code ; une invitation remplace les invitations encore valides du compte */
+  /** Nouveau code ; une invitation remplace les invitations encore valides du compte, un lien le plus ancien au-delà de MAX_LINKS */
   createCode(userId, kind) {
     const code = token();
     const now = this.now();
-    const codes = this.#read('codes.json', []).filter((c) => c.expiresAt > now && !(kind === 'invite' && c.userId === userId && c.kind === 'invite'));
+    let codes = this.#read('codes.json', []).filter((c) => c.expiresAt > now && !(kind === 'invite' && c.userId === userId && c.kind === 'invite'));
+    if (kind === 'link') {
+      const mine = codes.filter((c) => c.userId === userId && c.kind === 'link').sort((a, b) => a.createdAt - b.createdAt);
+      const drop = new Set(mine.slice(0, Math.max(0, mine.length - (MAX_LINKS - 1))));
+      codes = codes.filter((c) => !drop.has(c));
+    }
     codes.push({ hash: digest(code), userId, kind, createdAt: now, expiresAt: now + (kind === 'invite' ? INVITE_TTL_MS : LINK_TTL_MS) });
     this.#write('codes.json', codes);
     return { code, expiresAt: new Date(now + (kind === 'invite' ? INVITE_TTL_MS : LINK_TTL_MS)).toISOString() };

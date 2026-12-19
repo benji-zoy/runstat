@@ -5,7 +5,7 @@ import { AccountService, accountError } from '../core/account.service';
 import { suggestPassphrase, passphraseProblem } from '../core/passphrase';
 import { KNOWN_NAS, LOCAL_MODE } from '../core/runtime';
 
-type Step = 'serveur' | 'accord' | 'passkey' | 'creer' | 'code' | 'deverrouiller' | 'fini' | 'indisponible';
+type Step = 'serveur' | 'lien' | 'accord' | 'passkey' | 'creer' | 'code' | 'deverrouiller' | 'fini' | 'indisponible';
 
 /**
  * Arrivée d'un proche local-first (appli publique) :
@@ -43,6 +43,20 @@ type Step = 'serveur' | 'accord' | 'passkey' | 'creer' | 'code' | 'deverrouiller
               <a class="btn" routerLink="/aujourdhui">Annuler</a>
             </div>
           }
+        }
+        @case ('lien') {
+          <h1>Lien de connexion</h1>
+          <p>Ce lien connecte cet appareil à un compte RunStat hébergé par <b>{{ host() }}</b>. Utilise-le seulement si tu l'as créé
+            toi-même, depuis ton autre appareil (Compte et sauvegarde › « Lien pour un autre appareil »).</p>
+          @if (account.connected()) {
+            <p class="warn">Cet appareil est déjà connecté au compte <b>{{ account.state()?.user?.name }}</b> : il en serait déconnecté.</p>
+          }
+          <p class="muted">Une fois la phrase de passe saisie, les données de cet appareil rejoignent la sauvegarde du compte du lien.
+            Quelqu'un qui t'envoie un lien vers son propre compte les recevrait.</p>
+          <div class="actions">
+            <button type="button" class="btn primary" [disabled]="busy()" (click)="redeem()">C'est mon lien, me connecter</button>
+            <a class="btn" routerLink="/aujourdhui">Annuler</a>
+          </div>
         }
         @case ('accord') {
           <h1>Bienvenue sur RunStat</h1>
@@ -123,6 +137,7 @@ type Step = 'serveur' | 'accord' | 'passkey' | 'creer' | 'code' | 'deverrouiller
     .join p { margin: 0; }
     .host { font: 600 0.95rem ui-monospace, monospace; overflow-wrap: anywhere; padding: 0.5rem 0.7rem; background: var(--surface-2); border-radius: var(--radius); }
     .code { font-size: 1.15rem; letter-spacing: 0.04em; user-select: all; }
+    .warn { padding: 0.5rem 0.7rem; border-left: 3px solid var(--warning); background: var(--surface-2); border-radius: var(--radius-s); }
     .check { display: flex; gap: 0.5rem; align-items: flex-start; }
     .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .field { display: grid; gap: 0.3rem; }
@@ -132,7 +147,7 @@ type Step = 'serveur' | 'accord' | 'passkey' | 'creer' | 'code' | 'deverrouiller
 export class JoinPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly account = inject(AccountService);
+  protected readonly account = inject(AccountService);
   protected readonly mode: 'rejoindre' | 'connexion' = this.route.snapshot.data['mode'] ?? 'rejoindre';
   protected readonly step = signal<Step>('serveur');
   protected readonly nas = signal(KNOWN_NAS[0] ?? '');
@@ -174,14 +189,14 @@ export class JoinPage implements OnInit {
     } else {
       this.code = frag.get('lien') ?? '';
       this.fromLink = Boolean(origin && this.code);
-      if (this.fromLink) return KNOWN_NAS.includes(origin!) ? void this.redeem() : this.step.set('serveur');
+      // Jamais consommé d'office : un lien reçu d'un tiers connecterait l'appareil à son compte (confirmation, étape « lien »)
+      if (this.fromLink) return this.step.set(KNOWN_NAS.includes(origin!) ? 'lien' : 'serveur');
       this.step.set('serveur');
     }
   }
 
   protected trustServer(): void {
-    if (this.mode === 'rejoindre') this.step.set('accord');
-    else void this.redeem();
+    this.step.set(this.mode === 'rejoindre' ? 'accord' : 'lien');
   }
 
   private async run(label: string, fn: () => Promise<void>): Promise<void> {
@@ -217,7 +232,7 @@ export class JoinPage implements OnInit {
     });
   }
 
-  private redeem(): Promise<void> {
+  protected redeem(): Promise<void> {
     return this.run('Connexion…', async () => {
       await this.account.redeemLink(this.nas(), this.code);
       await this.next();

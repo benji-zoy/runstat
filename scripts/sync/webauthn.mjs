@@ -128,6 +128,7 @@ function checkClientData(raw, { type, challenge, origins }) {
   } catch {
     fail('clientDataJSON illisible');
   }
+  if (!cd || typeof cd !== 'object') fail('clientDataJSON illisible');
   if (cd.type !== type) fail(`type ${cd.type} inattendu`);
   if (typeof cd.challenge !== 'string' || !sameBytes(fromB64url(cd.challenge), fromB64url(challenge))) fail('challenge inattendu');
   if (!origins.includes(cd.origin)) fail(`origine ${cd.origin} refusée`);

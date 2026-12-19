@@ -25,6 +25,8 @@ FROM nginx:1.29-alpine AS web
 COPY --from=build /src/dist/runstat/browser /usr/share/nginx/html
 # Remplace le default.conf de l'image nginx : un bloc server par zone de confiance (deploy/nginx/default.conf)
 COPY deploy/nginx/ /etc/nginx/conf.d/
+# Secret partagé avec runstat-sync (RUNSTAT_PROXY_SECRET) : templates/ → /etc/nginx/proxy-secret.inc au démarrage (envsubst de l'image)
+ENV NGINX_ENVSUBST_TEMPLATE_DIR=/etc/nginx/conf.d/templates NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx
 
 FROM node:24.14-alpine AS sync
 ENV NODE_ENV=production TZ=Europe/Paris RUNSTAT_USERS=/app/users

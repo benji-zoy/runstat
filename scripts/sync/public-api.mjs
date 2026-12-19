@@ -139,11 +139,15 @@ function readJson(req, limit = MAX_JSON) {
       } else chunks.push(c);
     });
     req.on('end', () => {
+      let body;
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
       } catch {
-        reject(new HttpError(400, 'JSON invalide'));
+        return reject(new HttpError(400, 'JSON invalide'));
       }
+      // Toutes les routes attendent un objet : null, un tableau ou une valeur seule donneraient une erreur 500 plus loin
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new HttpError(400, 'objet JSON attendu'));
+      resolve(body);
     });
     req.on('error', reject);
   });
