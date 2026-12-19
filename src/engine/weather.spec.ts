@@ -1,0 +1,53 @@
+import { MemoryStore } from './storage/memory.ts';
+import { fetchWeather } from './weather.ts';
+
+const hour = (t: number) => ({ t, dew: 1, rh: 50, wind: 3, dir: 180 });
+const day = (d: string, t: number) => Object.fromEntries(Array.from({ length: 24 }, (_, h) => [`${d}T${String(h).padStart(2, '0')}:00`, hour(t + h)]));
+
+describe('météo Open-Meteo', () => {
+  it('clés en UTC : ancien cache converti (heure de Paris) ou oublié hors d’Europe ; une case en échec n’arrête pas les autres', async () => {
+    const raw = new MemoryStore({
+      // Ancien cache d'une case française : heures de Paris (UTC+1 le 9 mars)
+      'weather/45.0_5.0.json': JSON.stringify({ hourly: { ...day('2026-03-09', 0), ...day('2026-03-10', 100), ...day('2025-01-01', 50) } }),
+      // Ancien cache à New York : heures de New York, jamais lisibles comme des heures de Paris
+      'weather/40.7_-74.0.json': JSON.stringify({ hourly: day('2026-03-09', 0) }),
+    });
+    const snapshot = new MemoryStore({
+      'coros.json': JSON.stringify({
+        activities: [
+          { date: '2026-03-09', lat: 45.01, lon: 5.02 },
+          { date: '2026-03-09', lat: 40.71, lon: -74.01 },
+          { date: '2026-03-09', lat: 10.0, lon: 10.0 },
+        ],
+      }),
+    });
+    const calls: string[] = [];
+    const fetch = (async (input: string) => {
+      const u = new URL(String(input));
+      calls.push(u.toString());
+      if (u.pathname.endsWith('/elevation')) return new Response(JSON.stringify({ elevation: u.searchParams.get('latitude')!.split(',').map(() => 200) }));
+      if (u.searchParams.get('latitude') === '10.0') return new Response('panne', { status: 500 });
+      const start = u.searchParams.get('start_date') ?? '2026-03-09';
+      const time = Array.from({ length: 48 }, (_, h) => new Date(Date.parse(`${start}T00:00:00Z`) + h * 3_600_000).toISOString().slice(0, 13) + ':00');
+      const v = time.map((_, i) => i);
+      return new Response(JSON.stringify({ hourly: { time, temperature_2m: v, dew_point_2m: v, relative_humidity_2m: v, wind_speed_10m: v, wind_direction_10m: v } }));
+    }) as typeof globalThis.fetch;
+
+    await expect(fetchWeather(raw, snapshot, { fetch, now: new Date('2026-03-20T12:00:00Z') })).rejects.toThrow(/météo incomplète : 10\.0_10\.0/);
+
+    const paris = JSON.parse((await raw.readText('weather/45.0_5.0.json'))!);
+    expect(paris.utc).toBe(true);
+    // 9 h à Paris = 8 h UTC ; jours sans sortie (1er janvier 2025) retirés ; le lendemain de la sortie gardé
+    expect(paris.hourly['2026-03-09T08:00'].t).toBe(9);
+    expect(paris.hourly['2025-01-01T12:00']).toBeUndefined();
+    expect(paris.hourly['2026-03-10T05:00'].t).toBe(106);
+    // Aucun appel pour la case française (cache converti, complet)
+    expect(calls.some((c) => c.includes('latitude=45.0&'))).toBe(false);
+    // New York : retéléchargé en UTC
+    const ny = JSON.parse((await raw.readText('weather/40.7_-74.0.json'))!);
+    expect(ny.utc).toBe(true);
+    expect(calls.find((c) => c.includes('latitude=40.7&'))).toContain('timezone=GMT');
+    // L'altitude a été demandée malgré la case en échec
+    expect(JSON.parse((await raw.readText('weather/elevation.json'))!)['45.01_5.02']).toBe(200);
+  });
+});

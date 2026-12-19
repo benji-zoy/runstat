@@ -5,4 +5,10 @@ import { fetchWeather } from '#engine/weather.ts';
 import { nodeStorage } from './node-storage.mjs';
 
 const { raw, snapshot } = nodeStorage();
-await fetchWeather(raw, snapshot, { log: (line) => console.log(line) });
+// Météo incomplète (une case, l'altitude ou une prévision en échec) : ce qui a été téléchargé est gardé et la reconstruction
+// qui suit s'en sert ; l'erreur est seulement journalisée
+try {
+  await fetchWeather(raw, snapshot, { log: (line) => console.log(line) });
+} catch (e) {
+  console.error(`Météo : ÉCHEC — ${e.message}`);
+}

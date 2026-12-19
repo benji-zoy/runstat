@@ -210,6 +210,8 @@ async function readDetails(raw: FileStore, warnings: string[]): Promise<Map<stri
 const hourKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:00`;
 
+const utcHourKey = (d: Date) => `${d.toISOString().slice(0, 13)}:00`;
+
 type Hourly = Record<string, { t?: number | null; dew?: number; rh?: number; wind?: number; dir?: number | null; [k: string]: unknown }>;
 
 export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?: Date } = {}): Promise<SnapshotResult> {
@@ -312,22 +314,23 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   }
 
   // Météo moyenne pendant la sortie (heures pleines couvertes par la sortie)
-  const weatherCache = new Map<string, Hourly | null>();
+  const weatherCache = new Map<string, { hourly: Hourly; utc: boolean } | null>();
   let withWeather = 0;
   for (const a of activities) {
     if (a.lat == null || !a.start) continue;
     const key = `${a.lat.toFixed(1)}_${a.lon!.toFixed(1)}`;
     if (!weatherCache.has(key)) {
-      weatherCache.set(key, (await readJson<{ hourly: Hourly }>(raw, `weather/${key}.json`))?.hourly ?? null);
+      const file = await readJson<{ hourly: Hourly; utc?: boolean }>(raw, `weather/${key}.json`);
+      weatherCache.set(key, file ? { hourly: file.hourly, utc: file.utc === true } : null);
     }
-    const hourly = weatherCache.get(key);
-    if (!hourly) continue;
+    const cell = weatherCache.get(key);
+    if (!cell) continue;
+    const hourly = cell.hourly;
     const hours: Hourly[string][] = [];
     for (let t = a.start; t <= a.start + a.durationSec; t += 3600) {
-      // Heure locale du lieu, au format des clés Open-Meteo (timezone=auto)
+      // Clés en UTC (cache actuel, weather.ts) ; ancien cache : heures de Paris
       const d = new Date(t * 1000);
-      const local = new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
-      const k = hourKey(local);
+      const k = cell.utc ? utcHourKey(d) : hourKey(new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Paris' })));
       if (hourly[k]?.t != null) hours.push(hourly[k]);
     }
     if (!hours.length) continue;

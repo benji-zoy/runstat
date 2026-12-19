@@ -36,6 +36,26 @@ export const normalizeName = (name: string) => name.replace(/\s+/g, ' ').trim().
 export const sessionKey = (date: string, name: string) => `${date}|${normalizeName(name)}`;
 
 /**
+ * Séances du même nom le même jour (deux « Footing » COROS) : la deuxième devient « Footing (2) », la troisième « (3) »…
+ * L'identité `sessionKey` reste ainsi unique (sinon une seule était gardée, l'assiduité était fausse et un lien manuel ne
+ * pouvait viser la première). La première garde son nom : les liens déjà posés tiennent.
+ */
+export function uniqueNames<T extends { date: string; name: string }>(sessions: T[]): T[] {
+  const seen = new Map<string, number>();
+  const taken = new Set(sessions.map((s) => sessionKey(s.date, s.name)));
+  return sessions.map((s) => {
+    const key = sessionKey(s.date, s.name);
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    if (n === 1) return s;
+    let k = n, name = `${s.name} (${k})`;
+    while (taken.has(sessionKey(s.date, name))) name = `${s.name} (${++k})`;
+    taken.add(sessionKey(s.date, name));
+    return { ...s, name };
+  });
+}
+
+/**
  * Liens après qu'une séance a changé de clé (`to`) ou disparu (`to` null). Le lien suit la séance ; si la nouvelle clé a déjà
  * un lien, celui de la séance modifiée est abandonné (une séance n'apparaît que dans un seul lien). Même fichier si rien ne change.
  */

@@ -2,7 +2,7 @@
 // (sinon d'un tableau Markdown de même forme), étapes des séances, fusion avec le plan déjà enregistré.
 // Fonctions pures, partagées par le NAS (validation, envoi à COROS) et l'appli (import, aperçu).
 
-import { sessionKey } from './links.ts';
+import { sessionKey, uniqueNames } from './links.ts';
 
 /** Nature d'une séance, telle que l'IA l'écrit dans la colonne « type » */
 export type PlanKind = 'easy' | 'quality' | 'long' | 'race' | 'strength' | 'other';
@@ -258,7 +258,7 @@ export function parsePlanMarkdown(text: string): ParsedPlan {
   sessions.sort((a, b) => a.date.localeCompare(b.date));
   // Un jour cité avec une séance et en repos : la séance gagne
   const kept = [...restDays].filter((d) => !sessions.some((x) => x.date === d)).sort();
-  return { sessions, ignored, rest, fenced: !!fence, update: !!upd, restDays: upd ? kept : [] };
+  return { sessions: uniqueNames(sessions), ignored, rest, fenced: !!fence, update: !!upd, restDays: upd ? kept : [] };
 }
 
 /**

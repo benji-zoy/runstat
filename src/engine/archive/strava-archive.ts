@@ -5,7 +5,8 @@
 //   activities/<n>.gpx|tcx(.gz) → tracks/strava-<id>.gpx.gz | .tcx.gz (fit/track.ts)
 // Le numéro du fichier n'est pas l'identifiant de l'activité : la correspondance vient de la colonne Filename.
 // Aucun chemin n'est construit à partir des noms d'entrées du zip (pas de zip-slip).
-import { isFitFile } from '../fit/parse-fit.ts';
+import { gunzip, isFitFile } from '../fit/parse-fit.ts';
+import { replaceSource } from '../pipeline/build-fit.ts';
 import { mergeStravaActivities, parseActivitiesCsv, type StravaActivity } from '../parsers/strava.ts';
 import { fileKey } from '../sources.ts';
 import { readJson, type FileStore } from '../storage/types.ts';
@@ -81,9 +82,16 @@ export async function importStravaArchive(
       const key = fileKey(a.id);
       if (m[1] === 'fit') {
         if (!isFitFile(buf)) throw new Error('FIT invalide');
-        await raw.write(`fit/${key}.fit`, buf);
+        await replaceSource(raw, `fit/${key}.fit`, key, buf);
       } else {
-        await raw.write(`tracks/${key}.${m[1]}.gz`, await gzip(buf));
+        // Tracé : comparé avant compression (gzip n'est pas forcément reproductible d'un moteur à l'autre)
+        const path = `tracks/${key}.${m[1]}.gz`;
+        const old = await raw.read(path);
+        const same = old ? await gunzip(old).then((o) => o.length === buf.length && o.every((b, i) => b === buf[i]), () => false) : false;
+        if (!same) {
+          await raw.write(path, await gzip(buf));
+          await raw.remove(`fit-derived/${key}.json`);
+        }
       }
       a.file = m[1];
       files++;

@@ -201,16 +201,23 @@ export class SyncService {
     });
   }
 
-  async refresh(): Promise<void> {
+  /**
+   * Relit l'état du service ; faux si la lecture a échoué (réseau coupé, erreur du serveur). Après un état déjà lu, une
+   * coupure garde le dernier état connu : sinon le suivi d'un run s'arrêtait en annonçant « Données à jour » et le bouton
+   * disparaissait, alors que le run du NAS continuait.
+   */
+  async refresh(): Promise<boolean> {
     // Appli publique : synchro sur l'appareil, état relu dans IndexedDB
-    if (LOCAL_MODE) return this.device.reload();
+    if (LOCAL_MODE) return this.device.reload().then(() => true);
     try {
       const res = await fetch('api/sync', { headers: { Accept: 'application/json' }, cache: 'no-store' });
       const type = res.headers.get('content-type') ?? '';
+      if (res.ok && type.includes('json')) return this.remote.set(await res.json()), true;
       // ng serve renvoie index.html pour une adresse inconnue : pas de service de synchro
-      this.remote.set(res.ok && type.includes('json') ? await res.json() : null);
+      if (res.ok || this.remote() === null) this.remote.set(null);
+      return false;
     } catch {
-      this.remote.set(null);
+      return false;
     }
   }
 
@@ -339,10 +346,16 @@ export class SyncService {
     if (this.polling) return;
     this.polling = true;
     try {
+      // Lectures ratées (réseau coupé) : on continue d'attendre, une dizaine de minutes au plus
+      let failures = 0;
       do {
-        await new Promise((r) => setTimeout(r, 3000));
-        await this.refresh();
-      } while (this.running());
+        await new Promise((r) => setTimeout(r, 3000 * Math.min(4, 1 + failures)));
+        failures = (await this.refresh()) ? 0 : failures + 1;
+      } while (this.running() && failures < 50);
+      if (failures) {
+        if (!quiet) this.say('Suivi de la synchro interrompu (réseau) : recharge la page plus tard');
+        return;
+      }
       await this.store.reload();
       if (!quiet) this.say(this.problems().length ? 'Synchro terminée avec des erreurs' : 'Données à jour');
     } finally {

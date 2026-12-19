@@ -104,3 +104,17 @@ describe('archive Strava dans le navigateur', () => {
     await expect(importStravaArchive(bytesSource(new TextEncoder().encode('pas un zip')), storage.raw)).rejects.toBeInstanceOf(ZipError);
   });
 });
+
+describe('cache d’analyse FIT', () => {
+  it('un fichier illisible n’est pas relu à chaque reconstruction, sauf s’il est remplacé', async () => {
+    const { buildFit, replaceSource } = await import('./build-fit.ts');
+    const { MemoryStore } = await import('../storage/memory.ts');
+    const raw = new MemoryStore({ 'athlete.json': '{"hrMax":190,"hrRest":50}', 'fit/123.fit': new Uint8Array([1, 2, 3]) });
+    expect(await buildFit(raw)).toMatchObject({ failed: 1, skipped: 0 });
+    expect(await buildFit(raw)).toMatchObject({ failed: 0, skipped: 1 });
+    expect(await replaceSource(raw, 'fit/123.fit', '123', new Uint8Array([1, 2, 3]))).toBe(false);
+    expect(await buildFit(raw)).toMatchObject({ skipped: 1 });
+    expect(await replaceSource(raw, 'fit/123.fit', '123', new Uint8Array([4, 5, 6]))).toBe(true);
+    expect(await buildFit(raw)).toMatchObject({ failed: 1 });
+  });
+});

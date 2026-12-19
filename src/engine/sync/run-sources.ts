@@ -109,6 +109,19 @@ export const addDays = (date: string, n: number): string => {
   return d.toISOString().slice(0, 10);
 };
 const compact = (date: string) => date.replaceAll('-', '');
+/** Retour en arrière au plus de cette durée avant la dernière donnée connue, quelle que soit la dernière réussite */
+export const MAX_CATCHUP_DAYS = 30;
+/**
+ * Début de la fenêtre d'une synchro (avant recouvrement) : la plus ancienne de la dernière réussite et de la dernière donnée
+ * connue, mais jamais plus de MAX_CATCHUP_DAYS avant celle-ci. Sans cette borne, un échec partiel répété (une portée Google
+ * non accordée) gelait la dernière réussite et chaque run retéléchargeait une fenêtre de plus en plus longue.
+ */
+export function windowStart(lastSuccess: string | undefined, latest: string | undefined): string | undefined {
+  const base = [lastSuccess, latest].filter((x): x is string => Boolean(x)).sort()[0];
+  if (!base || !latest) return base;
+  const floor = addDays(latest, -MAX_CATCHUP_DAYS);
+  return base < floor ? floor : base;
+}
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 
 /** Contexte d'une synchro : zone raw, clients, état, options */
@@ -210,7 +223,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const latest = pc.recordBlocks(existing).reduce((m, r) => (r.date && r.date > m ? r.date : m), '');
     // Premier passage (aucune sortie connue) : tout l'historique, quelle que soit la dernière réussite ;
     // ensuite la dernière date connue moins le recouvrement
-    const from = latest ? addDays([s.lastSuccessDate, latest].filter((x): x is string => Boolean(x)).sort()[0], -overlapDays) : '2010-01-01';
+    const from = latest ? addDays(windowStart(s.lastSuccessDate, latest)!, -overlapDays) : '2010-01-01';
 
     // 1. Activités de la fenêtre, fusionnées dans records.txt. Réponse limitée à LIMIT sorties : une fenêtre pleine est coupée
     // en deux, jusqu'à ce que chaque morceau tienne (sinon, au premier passage, l'historique au-delà des 1 000 premières
@@ -369,7 +382,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const existing = (await readJson<StravaActivity[]>(raw, STRAVA_FILE)) ?? [];
     const to = today();
     const latest = existing.reduce((m, a) => (a.date > m ? a.date : m), '');
-    const from = addDays([s.lastSuccessDate, latest].filter(Boolean).sort()[0] ?? addDays(to, -30), -overlapDays);
+    const from = addDays(windowStart(s.lastSuccessDate, latest || undefined) ?? addDays(to, -30), -overlapDays);
     // Un jour de marge : `after` est un instant UTC, les dates des sorties sont locales
     const after = Math.floor(Date.parse(`${addDays(from, -1)}T00:00:00Z`) / 1000);
     const list = await strava.activitiesSince(after);
@@ -487,7 +500,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const latest = Object.keys(existing?.days ?? {}).sort().at(-1);
     const to = today();
     // Premier passage : un an d'historique ; ensuite la dernière date connue moins le recouvrement
-    const from = latest ? addDays([s.lastSuccessDate, latest].filter((x): x is string => Boolean(x)).sort()[0], -overlapDays) : addDays(to, -365);
+    const from = latest ? addDays(windowStart(s.lastSuccessDate, latest)!, -overlapDays) : addDays(to, -365);
     const days = daysBetween(from, to) + 1;
     const daily = await toolText('queryDailyHealthData', { days });
     const rhr = await toolText('queryRestingHeartRate', { days });
@@ -525,7 +538,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const to = today();
     const latest = existing.reduce((m, a) => (a.date > m ? a.date : m), '');
     // Premier passage : tout l'historique ; ensuite la dernière date connue moins le recouvrement
-    const from = latest ? addDays([s.lastSuccessDate, latest].filter((x): x is string => Boolean(x)).sort()[0], -overlapDays) : '2000-01-01';
+    const from = latest ? addDays(windowStart(s.lastSuccessDate, latest)!, -overlapDays) : '2000-01-01';
     const list = await garmin.activities(from, to);
     await stage('garmin', 'activities', to, { args: { from, to }, activities: list });
     const fetched = list.map(activityFromGarmin).filter((a): a is GarminActivity => a != null);
@@ -594,7 +607,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const latest = Object.keys(existing?.days ?? {}).sort().at(-1);
     const to = today();
     // Premier passage : un an d'historique ; ensuite la dernière date connue moins le recouvrement
-    const from = latest ? addDays([s.lastSuccessDate, latest].filter((x): x is string => Boolean(x)).sort()[0], -overlapDays) : addDays(to, -365);
+    const from = latest ? addDays(windowStart(s.lastSuccessDate, latest)!, -overlapDays) : addDays(to, -365);
     const points = await garmin.health(from, to);
     await stage('garmin', 'health', to, { args: { from, to }, ...points });
     const health = healthFromGarmin(points);
@@ -612,7 +625,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const takeout = await readJson<HealthData>(raw, 'health.json');
     const latest = [...Object.keys(existing?.days ?? {}), ...Object.keys(takeout?.days ?? {})].sort().at(-1);
     const to = addDays(today(), 1);
-    const from = addDays([s.lastSuccessDate, latest].filter(Boolean).sort()[0] ?? addDays(today(), -30), -overlapDays);
+    const from = addDays(windowStart(s.lastSuccessDate, latest || undefined) ?? addDays(today(), -30), -overlapDays);
 
     const filters: Record<string, string> = Object.fromEntries(
       DAILY_TYPES.map((t) => {

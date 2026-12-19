@@ -1,5 +1,6 @@
 // Lecture des réponses texte du MCP COROS (pensées pour un LLM) vers les fichiers de data-raw/.
 // Fonctions pures, testées par scripts/sync/sync.test.mjs.
+import { uniqueNames } from '../plan/links.ts';
 export { isFitFile } from '../fit/parse-fit.ts';
 
 /** Le texte d'un outil est souvent une chaîne JSON encodée ("…\n…") */
@@ -213,5 +214,5 @@ export function parseSchedule(text: string): PlannedSession[] {
       ...(lines.some((l) => /^(Plan ID\s*:|Training plan workout|From training plan)|\(Plan ID\s*:/i.test(l)) ? { fromPlan: true } : {}),
     });
   }
-  return out;
+  return uniqueNames(out);
 }

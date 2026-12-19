@@ -9,7 +9,7 @@ import { stravaClient } from './strava.ts';
 import { googleClient } from './google.ts';
 import { GARMIN_KEY_FILE, GARMIN_TOKEN_PATH, garminClient, validateGarminKey } from './garmin.ts';
 import { fileTokenStore, type Fetch, type TokenStore } from './http.ts';
-import { addDays, sourceSync } from './run-sources.ts';
+import { addDays, sourceSync, windowStart } from './run-sources.ts';
 
 const MCP = 'https://mcpeu.coros.com/mcp';
 const TOKEN = 'https://mcpeu.coros.com/oauth/token';
@@ -52,6 +52,8 @@ const FIT = (() => {
 function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros.com/fit/${id}.fit`, records = (_args: Record<string, unknown>) => RECORDS } = {}) {
   const calls: string[] = [];
   let refreshes = 0;
+  /** Tout jeton d'accès refusé (accès révoqué chez COROS) */
+  const state = { refuseAll: false };
   const fetch: Fetch = async (input, init) => {
     const url = String(input);
     if (url.endsWith('/.well-known/oauth-authorization-server'))
@@ -68,7 +70,7 @@ function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros
       const msg = JSON.parse(String(init?.body));
       if (!msg.id) return new Response(null, { status: 202 });
       calls.push(msg.method === 'tools/call' ? msg.params.name : msg.method);
-      if (auth === 'Bearer revoked') return new Response('', { status: 401 });
+      if (auth === 'Bearer revoked' || state.refuseAll) return new Response('', { status: 401 });
       const text = (t: string) => json({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(t) }] } });
       if (msg.method === 'initialize') return json({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18' } });
       switch (msg.params.name) {
@@ -89,7 +91,7 @@ function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros
     }
     throw new Error(`requête inattendue ${url}`);
   };
-  return { fetch, calls };
+  return { fetch, calls, state };
 }
 
 async function tokenStore(store: MemoryStore, { expired = false, access = 'acc-0' } = {}) {
@@ -327,10 +329,22 @@ describe('synchro des sources', () => {
     expect(await base.read('coros-tokens.json')).toMatchObject({ refresh_token: 'ref-0' });
   });
 
-  it('jeton refusé : pause jusqu’à la reconnexion, puis reprise', async () => {
+  it('jeton refusé avant son expiration : renouvelé une fois, la synchro continue', async () => {
     const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"none"}' });
     const tokens = await tokenStore(raw, { access: 'revoked' });
     const server = fakeCoros();
+    const coros = corosClient({ tokens, fetch: server.fetch });
+    const { state } = await sourceSync(raw, { coros, tokens }, quiet).syncAll();
+    expect(state.coros?.reauthSince).toBeUndefined();
+    expect(state.coros?.lastSuccess).toBeTruthy();
+    expect(server.calls.filter((c) => c.startsWith('token:'))).toEqual(['token:refresh_token:ref-0']);
+  });
+
+  it('jeton refusé même renouvelé : pause jusqu’à la reconnexion, puis reprise', async () => {
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"none"}' });
+    const tokens = await tokenStore(raw, { access: 'revoked' });
+    const server = fakeCoros();
+    server.state.refuseAll = true;
     const coros = corosClient({ tokens, fetch: server.fetch });
     const first = await sourceSync(raw, { coros, tokens }, quiet).syncAll();
     expect(first.state.coros?.reauthSince).toBeTruthy();
@@ -341,6 +355,7 @@ describe('synchro des sources', () => {
     // Reconnexion : nouveaux jetons écrits après la mise en pause
     await new Promise((r) => setTimeout(r, 5));
     await tokens.write('coros-tokens.json', { access_token: 'acc-new', refresh_token: 'ref-new', expires_at: Date.now() + 3_600_000 });
+    server.state.refuseAll = false;
     const resumed = await sourceSync(raw, { coros, tokens }, quiet).syncAll();
     expect(resumed.state.coros?.reauthSince).toBeUndefined();
     expect(resumed.state.coros?.lastSuccess).toBeTruthy();
@@ -489,5 +504,14 @@ describe('synchro des sources', () => {
     expect(() => validateGarminKey({ apiKey: 'court', days: 365 })).toThrow(/Clé/);
     expect(() => validateGarminKey({ apiKey: GARMIN_KEY, days: 7 })).toThrow(/Durée/);
     expect(() => validateGarminKey({ apiKey: GARMIN_KEY, days: 30, extra: 1 })).toThrow(/champ inconnu/);
+  });
+});
+
+describe('fenêtre de synchro', () => {
+  it('jamais plus de 30 jours avant la dernière donnée, même si la dernière réussite est ancienne', () => {
+    expect(windowStart('2026-01-01', '2026-03-09')).toBe('2026-02-07');
+    expect(windowStart('2026-03-01', '2026-03-09')).toBe('2026-03-01');
+    expect(windowStart(undefined, '2026-03-09')).toBe('2026-03-09');
+    expect(windowStart('2026-03-01', undefined)).toBe('2026-03-01');
   });
 });

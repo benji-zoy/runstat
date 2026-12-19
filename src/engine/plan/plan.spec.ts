@@ -349,3 +349,23 @@ describe('édition à la main d\'une séance', () => {
     expect(validatePlanLinks(moved)).toBeTruthy();
   });
 });
+
+describe('séances homonymes le même jour', () => {
+  it('la deuxième prend un numéro, la première garde son nom (liens existants)', async () => {
+    const { uniqueNames, sessionKey } = await import('./links.ts');
+    const out = uniqueNames([
+      { date: '2026-11-10', name: 'Footing' },
+      { date: '2026-11-10', name: 'footing ' },
+      { date: '2026-11-10', name: 'Footing (2)' },
+      { date: '2026-11-11', name: 'Footing' },
+    ]);
+    expect(out.map((s) => s.name)).toEqual(['Footing', 'footing  (3)', 'Footing (2)', 'Footing']);
+    expect(new Set(out.map((s) => sessionKey(s.date, s.name))).size).toBe(4);
+  });
+
+  it('calendrier COROS : deux footings le même jour restent deux séances', async () => {
+    const { parseSchedule } = await import('../parsers/coros.ts');
+    const text = '2026-11-14\nFooting\nDistance: 8 km\n\nFooting\nDistance: 5 km';
+    expect(parseSchedule(text).map((s) => [s.name, s.distanceKm])).toEqual([['Footing', 8], ['Footing (2)', 5]]);
+  });
+});

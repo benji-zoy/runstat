@@ -37,6 +37,19 @@ export async function analyseSource(bytes: Uint8Array, source: Pick<FitSource, '
   return analyse(data, athlete);
 }
 
+/**
+ * Écrit le fichier source d'une sortie (FIT ou tracé) et oublie son analyse en cache s'il a changé : sans cela, un vrai FIT
+ * arrivé par l'archive Strava après les streams de l'API n'était jamais analysé (cache déjà en FIT_VERSION). Même contenu :
+ * rien n'est réécrit ni recalculé.
+ */
+export async function replaceSource(raw: FileStore, path: string, key: string, bytes: Uint8Array): Promise<boolean> {
+  const old = await raw.read(path);
+  if (old && old.length === bytes.length && old.every((b, i) => b === bytes[i])) return false;
+  await raw.write(path, bytes);
+  await raw.remove(`fit-derived/${key}.json`);
+  return true;
+}
+
 /** Chronologie en cache d'une sortie (gzip du JSON de fit/timeline.ts) */
 export const timelinePath = (key: string): string => `fit-derived/${key}.timeline.json.gz`;
 
@@ -77,8 +90,14 @@ export async function buildFit(raw: FileStore, { force = false }: { force?: bool
       }
       done++;
     } catch (e) {
-      warnings.push(`Échec ${source.key} : ${e instanceof Error ? e.message : e}`);
+      const message = e instanceof Error ? e.message : String(e);
+      warnings.push(`Échec ${source.key} : ${message}`);
       failed++;
+      // Cache négatif : un fichier illisible n'est pas relu à chaque reconstruction (il l'est s'il est remplacé : voir
+      // `replaceSource`, ou au prochain FIT_VERSION)
+      try {
+        await raw.write(out, JSON.stringify({ v: FIT_VERSION, empty: true, error: message.slice(0, 200) }));
+      } catch {}
     }
   }
   return { done, skipped, failed, total: files.length, warnings };

@@ -70,6 +70,15 @@ describe('SyncService (NAS)', () => {
       expect(calls.find((c) => c.url === 'api/sync')).toMatchObject({ url: 'api/sync', method: 'GET' });
     });
 
+    it('coupure réseau après un état lu : le dernier état est gardé (le suivi d’un run continue)', async () => {
+      const s = create();
+      await flush();
+      expect(s.available()).toBe(true);
+      respond = () => Promise.reject(new TypeError('Failed to fetch'));
+      expect(await s.refresh()).toBe(false);
+      expect(s.available()).toBe(true);
+    });
+
     it('indisponible si ng serve renvoie index.html, sur une erreur HTTP ou un réseau coupé', async () => {
       respond = () => new Response('<html>', { headers: { 'content-type': 'text/html' } });
       const html = create();

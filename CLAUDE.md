@@ -23,7 +23,9 @@ dernière erreur, ré-autorisation) ; réponses brutes : `data-raw/raw/<source>/
   GET sur `READ_PATHS` + `READ_PARAMS`), `google.ts` (API v4 ; filtres en
   snake_case `daily_resting_heart_rate.date`, contrairement à la doc ; jeton par un point injecté), `run-sources.ts` (`sourceSync` : une
   synchro par source, `syncOne` pour « Affiner »), `http.ts` (`fetchRetry`, `ReauthRequired`, `RateLimited`, magasin de jetons `TokenStore`
-  avec `savedAt` et `refresh` facultatif). `coros.mjs`, `strava.mjs`, `garmin.mjs`, `google-health.mjs` et `run.mjs` n'en sont que des enveloppes Node
+  avec `savedAt` et `refresh` facultatif ; `guardedRefresh(…, rejected)` : un 401 avant l'expiration force un renouvellement, une fois, avant
+  la pause « ré-autorisation » de COROS ou Strava). Fenêtre de chaque synchro : `windowStart` (jamais plus de 30 jours avant la dernière
+  donnée connue, même si la dernière réussite est ancienne). `coros.mjs`, `strava.mjs`, `garmin.mjs`, `google-health.mjs` et `run.mjs` n'en sont que des enveloppes Node
   (jetons dans un dossier de secrets : `nodeTokens` de `secrets.mjs`, `savedAt` = date du fichier ; zone raw = `NodeStore`).
   Pas de score de préparation, de score de sommeil ni de FC intraday par l'API.
 - **Calendrier COROS** (séances prévues : plans d'entraînement et séances isolées) : `queryTrainingSchedule` sur 120 jours
@@ -111,10 +113,14 @@ Tout ce qui transforme les données brutes en snapshot (`coros.json`, `routes.js
 pour tourner aussi dans le navigateur (local-first, phase 4) : `fit/` (`analyse()`, tracés GPX/TCX/streams, lecture FIT par
 `fit-file-parser` + polyfill `buffer`, gunzip par `DecompressionStream`), `parsers/` (COROS, Google Health, Strava, santé COROS),
 `snapshot/` (`buildSnapshot` = ex-build-data, textes COROS), `pipeline/build-fit.ts` (cache `fit-derived/` par `FIT_VERSION`),
-`fit-queue.ts`, `sources.ts`. Entrées-sorties par `storage/` : `FileStore` (`list`, `read`, `readText`, `write`, `remove`), deux zones
+`fit-queue.ts`, `sources.ts`. Cache d'analyse : fichier illisible noté `{ v, empty: true, error }` (pas relu à chaque build) ;
+`replaceSource` (archive Strava) oublie l'analyse d'un FIT ou d'un tracé qui a changé. Entrées-sorties par `storage/` : `FileStore` (`list`, `read`, `readText`, `write`, `remove`), deux zones
 `raw` (data-raw) et `snapshot` (public/data) ; `MemoryStore`, `IndexedDbStore` (base `runstat-engine`, un magasin par zone), et
 `NodeStore` côté Node (`scripts/node-storage.mjs`, écriture atomique). Aussi dans le moteur : `weather.ts` (Open-Meteo, `fetch`
-injecté ; `fetch-weather.mjs` n'est plus qu'une enveloppe), `archive/` (lecteur zip sur une source à accès direct, `Blob` du navigateur ou
+injecté ; `fetch-weather.mjs` n'est plus qu'une enveloppe ; cache `weather/<case>.json` = `{ utc: true, hourly }`, heures en UTC
+(`timezone=GMT`), jours de sortie et leur lendemain seulement ; ancien cache en heure locale converti pour les cases d'Europe de
+l'Ouest et centrale, oublié ailleurs ; lu par `buildSnapshot` selon `utc` ; 30 s par requête ; une case en échec n'arrête ni les
+autres, ni l'altitude, ni les prévisions, qui restent en heure locale du lieu), `archive/` (lecteur zip sur une source à accès direct, `Blob` du navigateur ou
 `fs.openAsBlob` de Node, `DecompressionStream` borné ; import de l'archive Strava, enveloppé par `strava-archive.mjs`), `entries.ts`
 (validation de la saisie, réexportée par `entries.mjs`), `pipeline/rebuild.ts` (reconstruction complète sur l'appareil). Aussi `sync/` (clients des sources et
 synchro, voir Synchronisation). Restent en Node : `server.mjs`, `import-health.mjs`, les enveloppes (`run.mjs`, `*.mjs` des clients). Pas de `Blob.stream()` dans le moteur (absent de jsdom) : flux construits à la main.
@@ -582,7 +588,7 @@ puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ``
 Spec : `docs/spec-rapprochement-plan.md`. Le calendrier fusionné (`planCalendar` : plan importé prioritaire semaine par semaine, COROS pour les autres, cycles) est rapproché des
 sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapshot` : un lien manuel s'applique sans reconstruction).
 - **Données** : `data-raw/planned-history.json` (séances COROS passées, versées à chaque synchro du calendrier avant de remplacer `planned.json`, un an,
-  recopié dans `planned.history` du snapshot ; sauvegardé) et `data-raw/plan-links.json` (`{ v: 1, links }` : `session` = clé `<date>|<nom normalisé>` (`sessionKey`, `links.ts`) + `activities` (1 à 3)
+  recopié dans `planned.history` du snapshot ; sauvegardé) et `data-raw/plan-links.json` (`{ v: 1, links }` : `session` = clé `<date>|<nom normalisé>` (`sessionKey`, `links.ts` ; homonymes du même jour numérotés « Footing (2) » par `uniqueNames`, dans `parseSchedule` et `parsePlanMarkdown`) + `activities` (1 à 3)
   ou `missed` / `skipped` (+ `reason`) / `done` (renfo), `activity` + `unplanned` ; `validatePlanLinks` dans `entries.ts`, 2 000 liens ; `remapPlanLinks` suit une séance renommée).
   `GET|PUT /api/plan-links` (garde `X-RunStat`, ≤ 64 Ko) **sans reconstruction** ; en local-first, zone raw (sauvegardée) ; recopié dans `planLinks` du snapshot ; `EntriesService.savePlanLinks`.
 - **`match.ts`** (pur) : score d'un couple `S` = 0,55 nature + 0,45 volume (0,4 / 0,3 / 0,3 avec la structure, voir plus bas), moins une pénalité de décalage (**ordre libre dans la semaine** : 0,02 par jour d'écart, simple départage ; d'une semaine à l'autre, 0,05 / 0,12 / 0,25 jusqu'à 3 jours), candidat dès 0,35. Doute aussi si la structure est sous 0,5 ; jamais entre deux séances interchangeables (même nature hors qualité : deux footings). Affectation **par semaine** maximisant Σ poids × S

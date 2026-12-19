@@ -51,3 +51,15 @@ describe('archive Strava : bornes', () => {
     await expect(zip.read(entry)).rejects.toThrow(/trop volumineux \(données compressées\)/);
   });
 });
+
+describe('archive Strava : cache d’analyse', () => {
+  it('un tracé nouveau ou changé oublie l’analyse en cache, un tracé identique la garde', async () => {
+    const blob = await zipOf([csvOf([row(1, 'activities/1.gpx')]), { path: 'activities/1.gpx', data: gpx(10) }]);
+    const raw = new MemoryStore({ 'fit-derived/strava-1.json': '{"v":9,"empty":true}' });
+    await importStravaArchive(blobSource(blob), raw);
+    expect(await raw.readText('fit-derived/strava-1.json')).toBeNull();
+    await raw.write('fit-derived/strava-1.json', '{"v":9}');
+    await importStravaArchive(blobSource(blob), raw);
+    expect(await raw.readText('fit-derived/strava-1.json')).toBe('{"v":9}');
+  });
+});
