@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
-import { ScienceService } from './science.service';
+import { ScienceService, strengthOf } from './science.service';
 import { GoalEvaluation } from './goals';
 import { ConfidencePoint, PredictionPoint, confidenceDates, confidencePoint, currentPoint, predictionPoint } from './history';
 import { goalPlanned, planOf } from './plan';
@@ -47,9 +47,11 @@ export class HistoryService {
     const since = owner?.importedAt ? isoDay(new Date(owner.importedAt)) : sessions[0]?.date ?? null;
     const rates = this.sci.loadRates();
     const plannedAt = (d: Date) => (since && sessions.length && isoDay(d) >= since ? goalPlanned(g, goals, null, rates, d, cycles) : null);
-    const key = `c|${JSON.stringify(g)}|${since ?? ''}|`;
+    const thr = data?.fitness?.thresholdPace ?? null;
+    const strength = this.sci.strengthDone();
+    const key = `c|${JSON.stringify(g)}|${since ?? ''}|${thr ?? ''}|${strength.length}|`;
     const points = this.read<ConfidencePoint | null>(
-      confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health, plannedAt(d))]),
+      confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health, plannedAt(d), thr, strength, strengthOf(sessions))]),
     );
     return points && [...points.filter((p): p is ConfidencePoint => p !== null), currentPoint(e, this.today)];
   }

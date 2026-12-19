@@ -14,7 +14,8 @@ const DAY = 86_400_000;
 
 /**
  * Comprendre › Quelles qualités je travaille ? Qualités acquises (mémoire des doses de chaque sortie) face à ce que demande
- * la prochaine course (core/quality-load.ts, spec docs/spec-qualites.md, lot 3). N'entre pas encore dans la confiance.
+ * la prochaine course (core/quality-load.ts, spec docs/spec-qualites.md, lot 3). Les mêmes niveaux, hors base, forment la préparation
+ * de la confiance (lot 4, `qualityItems` de goals.ts).
  */
 @Component({
   selector: 'app-qualities',
@@ -37,7 +38,7 @@ const DAY = 86_400_000;
               <span class="muted">des qualités que demande la course · il y a 4 semaines : {{ pct(v.overallBefore) }}</span>
             </div>
             <p class="verdict">{{ v.verdict }}</p>
-            <p class="note muted">Pour l'instant à titre indicatif : ces niveaux n'entrent pas encore dans la confiance de tes courses.</p>
+            <p class="note muted">Ces niveaux entrent dans la préparation de ta course, donc dans la confiance (la base aérobie par le volume) ; avec ton plan, la fiche de la course dit où ils en seront au début de l'affûtage.</p>
           </div>
 
           <div class="card">
@@ -161,7 +162,7 @@ export class QualitiesSection {
   });
 
   protected amount(q: Quality, x: number): string {
-    return q === 'economy' ? `${String(Math.round(x * 10) / 10).replace('.', ',')} rép.` : `${Math.round(x)} min`;
+    return `${Math.round(x)} min`;
   }
 
   protected trend(q: QualityStatus): string {

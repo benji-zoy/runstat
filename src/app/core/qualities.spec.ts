@@ -1,5 +1,6 @@
 import { Activity, FitAnalysis } from './models';
-import { QualityContext, Quality, fastFinish, sessionQualities, speedOfPace } from './qualities';
+import { QualityContext, Quality, fastFinish, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
+import type { SessionType } from './science';
 
 const THR = speedOfPace('4:22')!; // 3,82 m/s
 const ctx: QualityContext = { thresholdSpeed: THR, thresholdSource: 'coros', lt1: 153, lt2: 177, goal: null };
@@ -42,6 +43,8 @@ describe('qualités travaillées par une sortie', () => {
     const blocks = Array.from({ length: 6 }, (_, i) => [i * 1500, 1000, 230, 4.35, 182, i * 400]);
     const a = run('6 × 1000 m', 10, 3000, { zones3: [1500, 900, 600], blocks });
     expect(dose(a, 'vo2')).toBeCloseTo(1.5 * 23, 1);
+    // Intervalles longs (≥ 2 min) : la moitié compte aussi pour l'économie (Franch 1998)
+    expect(dose(a, 'economy')).toBeCloseTo(0.5 * 23, 1);
   });
 
   it('lignes droites : économie et foulée', () => {
@@ -142,7 +145,8 @@ describe('qualités travaillées par une sortie', () => {
       const mixed = run('Fartlek', 10, 3400, { zones3: [900, 2300, 200], blocks: b });
       expect(sessionQualities(mixed, ctx).hill).toBe('repeats');
       expect(dose(mixed, 'climb')).toBe(9.5);
-      expect(dose(mixed, 'economy')).toBe(5);
+      // Économie : 9,5 min de côtes en répétitions, 10 accélérations courtes à ½ min
+      expect(dose(mixed, 'economy')).toBe(14.5);
       const pyramid = [45, 30, 20, 45, 30, 20].map((t, i) => [i * 400, t * 4.6, t, 4.6, 165, i * 200, Math.round(t * 4.6 * 0.045), 0]);
       expect(sessionQualities(run('Séance', 8, 2700, { zones3: [2000, 700, 0], blocks: pyramid }), ctx).hill).toBeNull();
       expect(sessionQualities(run('Endurance de force', 8, 2700, { zones3: [2000, 700, 0], blocks: pyramid }), ctx).hill).toBe('repeats');
@@ -181,5 +185,71 @@ describe('qualités travaillées par une sortie', () => {
     const q = sessionQualities(a, ctx);
     expect(q.estimated).toBe(true);
     expect(dose(a, 'base')).toBeCloseTo(2900 / 60, 1);
+  });
+});
+
+describe('qualités d’une séance prévue', () => {
+  const zero = { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: 0 };
+  // Doses types : footing = 1 min de base par minute, longue en trail avec de la montée
+  const rates = {
+    easy: { ...zero, base: 1, economy: 0.02 },
+    quality: { ...zero, base: 0.6, threshold: 0.3 },
+    long: { ...zero, base: 1, climb: 0.2, descent: 0.1 },
+    race: { ...zero, base: 0.5, threshold: 0.5 },
+  };
+  const plan = (name: string, durationSec: number | null, steps?: string, kind?: 'easy' | 'quality' | 'long' | 'race' | 'strength') =>
+    plannedQualities({ name, durationSec, distanceKm: null, steps, kind }, { ...ctx, goal: { name: '10 km', paceSec: 250, trail: false } }, rates, 330);
+
+  it('lit le seuil, la VMA et les lignes droites dans les étapes', () => {
+    const thr = plan('Seuil', 3600, "15' Z1 + 3×(8' @ 4:20-4:25 / 2' Z1) + 10' Z1");
+    expect(thr.threshold).toBeCloseTo(24, 1);
+    // Échauffement et retour au calme, récupérations, seuil pour moitié, 5 min hors étapes
+    expect(thr.base).toBeCloseTo(15 + 10 + 6 + 12 + 5, 1);
+    // 6 × 3 min à 3:50 : au-delà de 106 % du seuil, × 1,5
+    expect(plan('VMA', 3000, "20' Z1 + 6×(3' @ 3:48-3:52 / 2' Z1) + 5' Z1").vo2).toBeCloseTo(27, 1);
+    expect(plan('Footing', 2700, "35' Z1 + 6×(20\" Z5 / 1' Z1)").economy).toBe(3);
+    // Économie : seuil pour moitié (24 min → 12), intervalles longs pour moitié (18 min → 9), courts pour un quart
+    expect(thr.economy).toBeCloseTo(12, 1);
+    expect(plan('VMA', 3000, "20' Z1 + 6×(3' @ 3:48-3:52 / 2' Z1) + 5' Z1").economy).toBeCloseTo(9, 1);
+    expect(plan('VMA courte', 2700, "20' Z1 + 10×(1' @ 3:40-3:45 / 1' Z1) + 5' Z1").economy).toBeCloseTo(2.5, 1);
+  });
+
+  it('compte la spécifique près de l’allure visée et les côtes d’après le nom', () => {
+    // 3 × 3 km à 4:10 (allure visée 250 s/km) : 3 × 12 min 30
+    expect(plan('Allure 10 km', 3600, "15' Z1 + 3×(3 km @ 4:08-4:12 / 2' Z1) + 10' Z1").specific).toBeCloseTo(37.5, 1);
+    const hill = plan('Côtes', 3000, "20' Z1 + 8×(90\" Z5 / 2' Z1) + 10' Z1");
+    expect(hill.climb).toBeCloseTo(12, 1);
+    expect(hill.vo2).toBeCloseTo(12, 1);
+  });
+
+  it('sans étapes : doses types de la nature, durabilité au-delà de 1 h 15, économie pour le renfo', () => {
+    const long = plan('Sortie longue', 2 * 3600);
+    expect(long.durability).toBe(45);
+    expect(long.climb).toBe(24);
+    expect(long.base).toBe(120);
+    expect(plan('Seuil 3x10', 3600).threshold).toBe(18);
+    expect(plan('Renfo', 1800, undefined, 'strength')).toEqual({ ...zero, economy: 15 });
+    expect(plan('Mobilité', 1800, undefined, 'strength')).toEqual(zero);
+    expect(plan('Renfo haut du corps', 1800, undefined, 'strength')).toEqual(zero);
+    // Les études portent sur les jambes : bas du corps et pliométrie pleins, gainage seul un tiers
+    expect(strengthDose('Renfo bas du corps (poids du corps)')).toBe(15);
+    expect(strengthDose('Pliométrie')).toBe(15);
+    expect(strengthDose('Gainage')).toBe(5);
+  });
+
+  it('doses types tirées de tes sorties de même nature', () => {
+    const a = (id: string, min: number) => ({ id, durationSec: min * 60 }) as Activity;
+    const types = new Map<string, SessionType>([['f', 'easy'], ['t', 'tempo'], ['l', 'trail']]);
+    const r = typicalRates([
+      { activity: a('f', 60), doses: { ...zero, base: 60 } },
+      { activity: a('t', 50), doses: { ...zero, base: 30, threshold: 20, durability: 0 } },
+      { activity: a('l', 120), doses: { ...zero, base: 120, climb: 30, durability: 45 } },
+    ], types);
+    expect(r.quality.threshold).toBeCloseTo(0.4, 9);
+    // Trail de 2 h : sortie longue ; la durabilité ne se moyenne pas
+    expect(r.long.climb).toBeCloseTo(0.25, 9);
+    expect(r.long.durability).toBe(0);
+    // Pas de course : footing à 1 min de base par minute
+    expect(r.race.base).toBe(1);
   });
 });

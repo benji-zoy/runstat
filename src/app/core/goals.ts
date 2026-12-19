@@ -34,7 +34,8 @@ import { Segment, Waypoint, courseSegments, courseWaypoints, fitTimeline, nightH
 import { Terrain, activityEffortKm, personalTerrain, segmentsEffortKm } from './terrain';
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from './health';
 import { addDays, dayMs, daysFromIso, isoDay, parseDay } from './stats';
-import { Step, parseSteps } from '../../engine/plan/plan';
+import { QUALITIES, QUALITY_INFO, Quality, QualityContext, STRENGTH_DOSE, TypicalRates, plannedQualities, sessionQualities, speedOfPace, typicalRates } from './qualities';
+import { DayDoses, TAU, acquiredAt, acquiredHolding, levelOf, raceDemand, targetOf } from './quality-load';
 import { Mix, PaceClass, PaceTable, modelOfPlanned, modelOfRuns, paceTable, tandaWindow } from './training-mix';
 
 const DAY_MS = 86_400_000;
@@ -113,6 +114,12 @@ export interface GoalContext {
   calendar: GoalCalendar | null;
   /** Assiduité du plan suivi (`planFollow`) ; null ou absente sans plan suivi depuis 3 semaines */
   follow?: PlanFollow | null;
+  /** Repères des qualités (allure au seuil, LT1, LT2) ; absent : vitesse critique et seuils de l'athlète */
+  quality?: Omit<QualityContext, 'goal'>;
+  /** Séances de renfo faites (cochées dans le suivi du plan) et leur dose d'économie (`strengthDose`) */
+  strength?: { date: string; dose: number }[];
+  /** Renfo prévu par le plan d'ici la course (hors calendrier de l'évaluation, qui ne compte que la course) */
+  strengthPlanned?: { date: string; dose: number }[];
 }
 
 /** Plan suivi : assiduité des séances clés des 4 dernières semaines, qui tempère ce que le calendrier promet */
@@ -175,12 +182,17 @@ export function goalContext(
   health: Health | null,
   planned: PlannedCalendar | null = null,
   follow: PlanFollow | null = null,
+  thresholdPace: string | null = null,
+  strength: { date: string; dose: number }[] = [],
+  strengthPlanned: { date: string; dose: number }[] = [],
 ): GoalContext {
   const race = parseDay(goal.date);
   const past = race <= today;
   const ref = past ? addDays(race, -1) : today;
   const acts = all.filter((a) => dayMs(a.date) <= ref.getTime());
   const taperStart = addDays(race, -taperDays(goal));
+  const cs = criticalSpeed([...bestEfforts(acts, ref, 112).entries()].map(([dist, e]) => ({ dist, time: e.time })));
+  const thrSpeed = speedOfPace(thresholdPace);
   return {
     acts,
     types,
@@ -189,12 +201,20 @@ export function goalContext(
     trainingRef: ref < taperStart ? ref : taperStart,
     refs: references(acts, types, ref),
     exponent: personalExponentFromRaces(acts, types, athlete, ref),
-    cs: criticalSpeed([...bestEfforts(acts, ref, 112).entries()].map(([dist, e]) => ({ dist, time: e.time }))),
+    cs,
     coros: past ? {} : coros,
     health,
     terrain: personalTerrain(acts, ref, athlete, goal.kind === 'trail'),
     calendar: goalCalendar(goal, planned, acts, ref, past),
     follow: past ? null : follow,
+    strength: strength.filter((x) => x.date <= isoDay(ref)),
+    strengthPlanned: past ? [] : strengthPlanned.filter((x) => x.date > isoDay(ref) && x.date < goal.date),
+    quality: {
+      thresholdSpeed: thrSpeed ?? cs?.cs ?? null,
+      thresholdSource: thrSpeed ? 'coros' : cs ? 'cs' : null,
+      lt1: athlete.lt1Hr ?? Math.round(0.8 * athlete.hrMax),
+      lt2: athlete.lt2Hr ?? Math.round(0.89 * athlete.hrMax),
+    },
   };
 }
 
@@ -740,6 +760,10 @@ export interface ReadinessItem {
   reachable?: number;
   /** Volume seulement : km/sem sur 6 semaines, cible, et ce qui est atteignable à +10 %/sem d'ici l'affûtage */
   volume?: { now: number; aim: number; reach: number };
+  /** Qualité travaillée (lot 4 des qualités) : ces critères remplacent sortie longue, D+, km et bloc à l'allure */
+  quality?: Quality;
+  /** Intitulé du levier (« Plus de seuil : ≈ 35 min par semaine ») ; sinon le libellé du critère */
+  leverLabel?: string;
 }
 
 const fr = (x: number, digits = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: digits });
@@ -767,57 +791,128 @@ export function goalDemand(goal: Goal, baseSec: number): { ambition: number; fac
   return { ambition, factor, label };
 }
 
-/**
- * Trail : allure du chrono visé ramenée au plat (`pace`, s/km équivalent plat, par `cost`) et plus long bloc continu
- * (minutes) tenu au moins à cette allure (2 % de marge comme sur route) dans les trails `acts`, chaque tour au km ramené
- * au plat par sa pente nette. Trails seulement : à FC égale, le plat des sentiers est plus lent que la route.
- */
-export function trailPaceBlock(goal: Goal, acts: Activity[], cost: (g: number) => number): { pace: number; minutes: number } {
-  const pace = goal.targetSec! / segmentsEffortKm(courseSegments(goal), cost);
-  let best = 0;
-  for (const a of acts) {
-    if (!isTrailRun(a)) continue;
-    let sec = 0;
-    for (const [d, t, , up, down] of a.km ?? []) {
-      if (d < 900 || !(t > 0)) continue; // tour partiel (fin de sortie, pause) : ni compté ni rompu
-      if (t / ((d / 1000) * cost(((up ?? 0) - (down ?? 0)) / d)) <= pace * 1.02) best = Math.max(best, (sec += t));
-      else sec = 0;
-    }
+/** Doses d'une sortie face à une course : calcul pur mais répété par les historiques, gardé par sortie et par repères */
+const DOSES = new WeakMap<Activity, Map<string, Record<Quality, number>>>();
+function dosesOf(a: Activity, q: QualityContext): Record<Quality, number> {
+  const key = `${q.thresholdSpeed ?? '-'}|${q.lt1}|${q.lt2}|${q.goal ? Math.round(q.goal.paceSec * 10) : '-'}`;
+  let m = DOSES.get(a);
+  if (!m) DOSES.set(a, (m = new Map()));
+  let d = m.get(key);
+  if (!d) {
+    d = Object.fromEntries(sessionQualities(a, q).doses.map((x) => [x.quality, x.dose])) as Record<Quality, number>;
+    m.set(key, d);
   }
-  return { pace, minutes: Math.round(best / 60) };
+  return d;
 }
 
-/**
- * Travail à l'allure prévu par les séances du plan importé (étapes au format court, « 6×(1000 m @ 4:10-4:15 / 2' Z1) ») :
- * km courus au moins à `pace` (s/km, milieu de la fourchette, 5 s ou 2 % de marge) et plus long bloc continu (s). Le calendrier
- * COROS ne donne pas les étapes : seules comptent ses séances envoyées depuis le plan (étapes reprises par `mergeCalendars`).
- */
-export function plannedPaceWork(sessions: PlannedSession[], pace: number): { km: number; blockSec: number } {
-  let km = 0, blockSec = 0;
-  const atPace = (st: Step) => {
-    const it = st.intensity;
-    // Fourchette dont le milieu est au plus 5 s/km plus lent que l'allure cible (ou 2 % si c'est plus, pour les allures lentes)
-    if (it?.type !== 'pace' || (it.from + it.to) / 2 > pace + Math.max(5, 0.02 * pace)) return null;
-    const mid = (it.from + it.to) / 2;
-    return st.target.type === 'time' ? { sec: st.target.sec, km: st.target.sec / mid } : { sec: (st.target.m / 1000) * mid, km: st.target.m / 1000 };
-  };
-  for (const x of sessions) {
-    const parts = x.steps ? parseSteps(x.steps) : null;
-    let run = 0;
-    for (const part of parts ?? []) {
-      if ('step' in part) {
-        const w = atPace(part.step);
-        if (w) { km += w.km; blockSec = Math.max(blockSec, (run += w.sec)); } else run = 0;
-      } else {
-        for (const st of part.steps) {
-          const w = atPace(st);
-          if (w) { km += part.repeat * w.km; blockSec = Math.max(blockSec, w.sec); }
-        }
-        run = 0;
-      }
+/** Conseil et intitulé de levier de chaque qualité, pour `w` (dose par semaine) d'ici `by` */
+function qualityAdvice(q: Quality, w: number, by: string, paceTxt: string, thrTxt: string | null, trail: boolean): { advice: string; lever: string } {
+  const n = Math.max(1, Math.round(w));
+  switch (q) {
+    case 'threshold': return { lever: `Plus de seuil : ≈ ${n} min par semaine`, advice: `Du seuil chaque semaine (ex. 3 × 8 min ou 20 min continues${thrTxt ? ` vers ${thrTxt} /km` : ''}) : ≈ ${n} min par semaine d'ici le ${by}.` };
+    case 'vo2': {
+      const eff = Math.max(1, Math.round(w / VO2_DOSE_FACTOR));
+      return { lever: `De la VMA : ≈ ${eff} min d'effort par semaine`, advice: `Une séance de VMA par semaine (ex. 6 × 3 min un peu plus vite que l'allure 5 km, ou 10 × 1 min) : ≈ ${eff} min d'effort par semaine d'ici le ${by}.` };
     }
+    case 'durability': return { lever: `Des sorties longues : ≈ ${n} min par semaine au-delà de 1 h 15`, advice: `Des sorties longues${trail ? ', idéalement en trail avec le sac' : ''} : ≈ ${n} min par semaine au-delà de 1 h 15 (une sortie de ${hm((75 + n) * 60)}) d'ici le ${by}.` };
+    case 'specific': return { lever: `Des blocs à l'allure visée : ≈ ${n} min par semaine`, advice: `Des blocs à l'allure visée (${paceTxt} /km${trail ? ' en équivalent plat' : ''}, ex. 3 × 3 km) : ≈ ${n} min par semaine d'ici le ${by}.` };
+    case 'climb': return trail
+      ? { lever: `Du dénivelé : ≈ ${n} min de montée par semaine`, advice: `Du dénivelé : côtes en semaine, trail le week-end, ≈ ${n} min de montée par semaine d'ici le ${by}.` }
+      : { lever: `Des côtes : ≈ ${n} min par semaine`, advice: `Une séance de côtes (ex. 8 × 45 s, ou un long bloc en montée) : ≈ ${n} min par semaine d'ici le ${by}.` };
+    case 'descent': return { lever: `Des descentes : ≈ ${n} min par semaine`, advice: `Des descentes travaillées (pente de 8 % et plus, en relâchant) pour les quadriceps : ≈ ${n} min par semaine d'ici le ${by}.` };
+    case 'economy': return {
+      lever: 'Renfo et pliométrie 2 fois par semaine',
+      advice: `Ce qui améliore le plus l'économie : renfo des jambes et pliométrie 2 fois par semaine (squats, fentes, mollets, sauts : 20 à 30 min, à cocher dans Journal › Plan), puis le seuil et les intervalles longs, des côtes courtes et intenses, des lignes droites après un footing : ≈ ${n} min équivalentes par semaine d'ici le ${by}.`,
+    };
+    default: return { lever: QUALITY_INFO[q].label, advice: '' };
   }
-  return { km: Math.round(km), blockSec };
+}
+/** Bonus de vitesse des blocs de VO₂max dans la dose (qualities.ts) */
+const VO2_DOSE_FACTOR = 1.5;
+
+/**
+ * Qualités travaillées face à la course (spec docs/spec-qualites.md, lot 4) : un critère par qualité de poids non nul, hors
+ * base (le volume la dit déjà, et il passe par la projection du niveau). Poids = poids de la qualité × 100. `score` :
+ * niveau au début de l'affûtage au plus tard (mémoire exponentielle) ; `projected` : avec le plan (séances prévues d'ici
+ * l'affûtage, doses lues dans leurs étapes, × assiduité `f`), sans plan ce que donne le repère tenu chaque semaine (conseil).
+ */
+function qualityItems(
+  goal: Goal, ctx: GoalContext, baseSec: number, factor: number, deadline: Date,
+  plan: PlannedSession[] | null, f: number, weeksLeft: number,
+): ReadinessItem[] {
+  const trail = goal.kind === 'trail';
+  const qb = ctx.quality ?? {
+    thresholdSpeed: ctx.cs?.cs ?? null, thresholdSource: ctx.cs ? 'cs' : null,
+    lt1: ctx.athlete.lt1Hr ?? Math.round(0.8 * ctx.athlete.hrMax), lt2: ctx.athlete.lt2Hr ?? Math.round(0.89 * ctx.athlete.hrMax),
+  } satisfies Omit<QualityContext, 'goal'>;
+  const paceSec = (goal.targetSec ?? baseSec) / (trail ? goalKmEffort(goal) : goal.distanceKm);
+  const qctx: QualityContext = { ...qb, goal: { name: goal.name, paceSec, trail } };
+  const refDay = isoDay(ctx.ref);
+  const from = isoDay(addDays(ctx.ref, -200));
+  const past = ctx.acts.filter((a) => a.date.slice(0, 10) >= from && a.date.slice(0, 10) <= refDay).map((a) => ({ activity: a, doses: dosesOf(a, qctx) }));
+  const easy = paceTable(ctx.acts, ctx.types, ctx.ref)?.easy ?? 360;
+  const demand = raceDemand(goal, raceCategory(goal), factor, easy);
+  // Renfo coché : économie de course (pas une sortie, donc ni doses types ni autres qualités)
+  const strength: DayDoses[] = (ctx.strength ?? []).filter((x) => x.dose > 0 && x.date >= from && x.date <= refDay).map((x) => ({
+    date: x.date, doses: { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: x.dose },
+  }));
+  const done = [...past, ...strength];
+  const now = acquiredAt(done, isoDay(ctx.trainingRef ?? ctx.ref));
+  const today = acquiredAt(done, refDay);
+  const end = isoDay(deadline);
+  const days = Math.max(0, daysBetween(ctx.ref, deadline));
+  let proj: Record<Quality, number> | null = null;
+  let planned: Record<Quality, number> | null = null;
+  if (plan) {
+    const since = isoDay(addDays(ctx.ref, -120));
+    const rates: TypicalRates = typicalRates(past.filter((x) => x.activity.date >= since), ctx.types);
+    const sessions: DayDoses[] = plan.map((x) => {
+      const d = plannedQualities(x, qctx, rates, easy);
+      for (const q of QUALITIES) d[q] *= f;
+      return { date: x.date, doses: d };
+    });
+    for (const x of ctx.strengthPlanned ?? []) {
+      if (x.date <= end && x.dose > 0) sessions.push({ date: x.date, doses: { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: f * x.dose } });
+    }
+    planned = Object.fromEntries(QUALITIES.map((q) => [q, sessions.reduce((t, x) => t + x.doses[q], 0)])) as Record<Quality, number>;
+    proj = acquiredAt([...done, ...sessions], end);
+  }
+  const by = shortDate(deadline);
+  const paceTxt = paceStr(paceSec);
+  const thrTxt = qb.thresholdSpeed ? paceStr(1000 / qb.thresholdSpeed) : null;
+  const amb = factor === 1 ? '' : `, × ${fr(factor, 2)} (exigence de l'objectif)`;
+  const items: ReadinessItem[] = [];
+  for (const q of QUALITIES) {
+    const w = demand.weights[q];
+    if (q === 'base' || w < 0.005) continue;
+    const W = demand.weekly[q];
+    const K = targetOf(q, W);
+    const unit = 'min';
+    const perWeek = (a: number) => (a * 7) / TAU[q];
+    const said = (x: number) => `${fr(x)} min`;
+    const score = levelOf(now[q], K);
+    const holding = Math.max(score, levelOf(acquiredHolding(q, today[q], W, days), K));
+    const projected = proj ? levelOf(proj[q], K) : holding;
+    const { advice, lever } = qualityAdvice(q, W, by, paceTxt, thrTxt, trail);
+    const label = QUALITY_INFO[q].label;
+    const half = Math.round(TAU[q] * Math.LN2);
+    items.push({
+      label,
+      value: `≈ ${fr(perWeek(now[q]))} ${unit}/sem`,
+      target: `${fr(W)} ${unit}/sem`,
+      score,
+      projected,
+      ...(proj && planned ? { planned: `≈ ${fr(perWeek(proj[q]))} ${unit}/sem au ${by} (${fr(planned[q])} ${unit} prévues)` } : {}),
+      weight: Math.round(w * 100),
+      quality: q,
+      leverLabel: lever,
+      advice: score >= 0.9 || !weeksLeft ? null
+        : proj ? (projected >= 0.9 ? null : `Ton calendrier mène à ≈ ${said(perWeek(proj[q]))} par semaine, pour ${said(W)} visées. ${advice}`)
+        : advice,
+      explain: `${QUALITY_INFO[q].text}${q === 'economy' ? ` En minutes équivalentes, d'après les études : une séance de renfo du bas du corps ou de pliométrie cochée ${STRENGTH_DOSE} min, le gainage seul un tiers, le haut du corps rien (l'effet le plus net, 2 à 8 %), le seuil pour moitié et les intervalles longs aussi (+3 % en 6 semaines), les intervalles courts pour un quart, les côtes en répétitions entièrement, une ligne droite ½ min, des éducatifs 5 min.` : ''} Dose de chaque sortie (le détail est sur sa fiche${q === 'vo2' ? ', blocs comptés × 1,5' : ''}), qui compte pour moitié au bout de ${half} jours ; ramenée à une dose par semaine. Repère : ${fr(W)} ${unit} par semaine pour ${demand.profile}${amb} ; 100 % quand il est tenu chaque semaine, la moitié vaut 61 %. Pèse ${Math.round(w * 100)} % des qualités de la course.`,
+    });
+  }
+  return items;
 }
 
 function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: number): ReadinessItem[] {
@@ -833,7 +928,6 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const items: ReadinessItem[] = [];
   // Course de jour : ni sorties de nuit, ni frontale dans les conseils
   const atNight = runsAtNight(goal, baseSec);
-  const lamp = atNight ? 'idéalement de nuit, avec le sac et la frontale' : 'avec le sac et le matériel de course';
   // Calendrier : séances prévues d'ici le début de l'affûtage, prises en compte seulement s'il va jusque-là
   const cal = ctx.calendar;
   const planUntil = (end: Date) => (cal?.sessions ?? []).filter((x) => dayMs(x.date) <= end.getTime());
@@ -842,16 +936,12 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   // Plan suivi depuis 3 semaines : ce que le calendrier promet est multiplié par l'assiduité des séances clés (4 sem.)
   const fol = usePlan ? ctx.follow ?? null : null;
   const f = fol?.factor ?? 1;
-  // Les 6 semaines qui précèdent l'affûtage : sorties déjà faites dans cette fenêtre et séances prévues d'ici là
-  const prepFrom = addDays(deadline, -42).getTime();
-  const prepActs = ctx.acts.filter((a) => dayMs(a.date) > prepFrom && age(a) >= 0);
-  const prepPlan = beforeTaper.filter((x) => dayMs(x.date) > prepFrom);
-  const nameDay = (x: PlannedSession) => `${x.name.replace(/\s+/g, ' ').trim()}, le ${shortDate(parseDay(x.date))}`;
 
   const weekly = window(42).reduce((s, a) => s + a.distanceKm, 0) / 6;
   const volTarget = Math.round(factor * (goal.kind === 'trail' ? Math.min(100, 0.75 * goal.distanceKm) : Math.min(80, Math.max(25, 1.7 * goal.distanceKm))));
   const reachable = weekly * Math.pow(1.1, weeksLeft);
   // Volume des 6 semaines qui précèdent l'affûtage : sorties faites dans cette fenêtre + séances prévues
+  const prepFrom = addDays(deadline, -42).getTime();
   const plannedWeekly = usePlan
     ? (ctx.acts.filter((a) => dayMs(a.date) > prepFrom).reduce((s, a) => s + a.distanceKm, 0)
       + f * beforeTaper.filter((x) => dayMs(x.date) > prepFrom).reduce((s, x) => s + (x.distanceKm ?? 0), 0)) / 6
@@ -873,40 +963,10 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       : `+10 %/sem au maximum : vise ${fr(reachable)} km/sem d'ici le ${shortDate(deadline)}.`,
   });
 
+  // Qualités travaillées (sortie longue, dénivelé, allure, seuil…) : une grille par course, avec le plan s'il couvre la préparation
+  items.push(...qualityItems(goal, ctx, baseSec, factor, deadline, usePlan ? beforeTaper : null, f, weeksLeft));
+
   if (goal.kind === 'trail') {
-    const longest = window(112).reduce((m, a) => Math.max(m, a.durationSec), 0);
-    const target = Math.min(6.5 * 3600, Math.sqrt(factor) * Math.min(6 * 3600, 0.45 * baseSec));
-    const longPlan = beforeTaper.reduce<PlannedSession | null>((m, x) => ((x.durationSec ?? 0) > (m?.durationSec ?? 0) ? x : m), null);
-    const longPlanned = Math.max(longest, f * (longPlan?.durationSec ?? 0));
-    items.push({
-      label: 'Sortie la plus longue',
-      value: hm(longest),
-      target: hm(target),
-      score: clamp(longest / target),
-      projected: usePlan ? clamp(longPlanned / target) : weeksLeft >= 2 ? 1 : clamp(longest / target),
-      ...(usePlan && longPlan ? { planned: `${hm(longPlan.durationSec!)} (${nameDay(longPlan)})` } : {}),
-      weight: 25,
-      advice: longest >= target ? null
-        : usePlan && longPlanned < target
-          ? `Ton calendrier ne prévoit pas de sortie de ${hm(target)}${longPlan ? ` (la plus longue : ${hm(longPlan.durationSec!)}, ${nameDay(longPlan)})` : ''} : allonge-en une avant le ${shortDate(addDays(deadline, -7))}, ${lamp}.`
-        : usePlan ? null
-        : `Une sortie d'au moins ${hm(target)} (${lamp}) avant le ${shortDate(addDays(deadline, -7))}.`,
-    });
-    const elev = window(42).reduce((s, a) => s + (a.elevGain ?? 0), 0) / 6;
-    const elevTarget = Math.round(factor * 0.4 * (goal.elevGain ?? 0));
-    if (elevTarget > 0) {
-      items.push({
-        label: 'D+ hebdomadaire',
-        value: `${fr(elev)} m/sem`,
-        target: `${fr(elevTarget)} m/sem`,
-        score: clamp(elev / elevTarget),
-        // Le calendrier ne donne pas le dénivelé des séances : avec lui, pas d'hypothèse, compté tel qu'aujourd'hui
-        projected: usePlan ? clamp(elev / elevTarget) : weeksLeft >= 3 ? 1 : clamp(elev / elevTarget),
-        ...(usePlan ? { planned: 'le calendrier ne dit pas le dénivelé : compté tel qu’aujourd’hui' } : {}),
-        weight: 20,
-        advice: elev >= elevTarget ? null : `Ajoute du dénivelé : côtes en semaine, trail le week-end, ≈ ${fr(elevTarget)} m/sem (et de la descente pour les quadriceps).`,
-      });
-    }
     const ke = goalKmEffort(goal);
     const best = ctx.acts.reduce<Activity | null>((m, a) => (!m || kmEffort(a) > kmEffort(m) ? a : m), null);
     const ratio = best ? kmEffort(best) / ke : 0;
@@ -919,28 +979,6 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       weight: 15,
       advice: ratio >= 0.75 ? null : `Ton plus gros effort (${best?.name}) ne fait que ${Math.round(ratio * 100)} % de la course : pars plus lentement que tu ne le penses, la gestion (allure, ravitaillement) comptera double.`,
     });
-    // Allure : les critères ci-dessus ne disent que la quantité d'endurance, pas si tu tiens le rythme du chrono visé.
-    // Plus long bloc continu sur sentier à cette allure (ramenée au plat par ta courbe vitesse / pente) sur 6 semaines,
-    // face à 30 % de la durée visée (90 min au plus) × √(exigence) : l'ambition y pèse plus que sur le volume
-    if (goal.targetSec) {
-      const block = trailPaceBlock(goal, window(42), ctx.terrain.cost);
-      const target = Math.round(Math.min(90, (0.3 * goal.targetSec) / 60) * Math.sqrt(factor));
-      // Plan importé : étapes prévues à l'allure moyenne du chrono visé (allure réelle sur sentier, pas ramenée au plat)
-      const planBlock = usePlan
-        ? Math.max(trailPaceBlock(goal, prepActs, ctx.terrain.cost).minutes, Math.round(f * plannedPaceWork(prepPlan, goal.targetSec / goal.distanceKm).blockSec / 60))
-        : null;
-      items.push({
-        label: 'Bloc à l\'allure cible (trail, 6 sem.)',
-        value: `${block.minutes} min`,
-        target: `${target} min à ${paceStr(block.pace)} /km éq. plat`,
-        score: clamp(block.minutes / target),
-        projected: planBlock !== null ? clamp(planBlock / target) : weeksLeft >= 2 ? 1 : clamp(block.minutes / target),
-        ...(planBlock !== null ? { planned: planBlock ? `bloc de ${planBlock} min au plus long` : 'aucune séance prévue n’indique cette allure' } : {}),
-        weight: raceCategory(goal) === 'ultra' ? 5 : 20,
-        advice: block.minutes >= target || (planBlock ?? 0) >= target || !weeksLeft ? null
-          : `Le chrono visé demande ${paceStr(block.pace)} /km en équivalent plat, ton plus long bloc sur sentier à ce rythme fait ${block.minutes} min : des blocs en tempo sur parcours vallonné, à allonger vers ${target} min avant le ${shortDate(deadline)}.`,
-      });
-    }
     const night = window(112).filter((a) => a.start && (new Date(a.start * 1000).getHours() >= 20 || new Date(a.start * 1000).getHours() < 5)).length;
     const nightScore = (n: number) => (n >= 2 ? 1 : n === 1 ? 0.6 : 0.2);
     // Séances de nuit prévues (d'après leur nom), jusqu'à la course : une sortie à la frontale reste utile pendant l'affûtage
@@ -955,42 +993,6 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       weight: 5,
       advice: night + (nightPlanned ?? 0) >= 2 ? null : 'Une ou deux sorties à la frontale pour régler l\'éclairage et la vigilance.',
     });
-  } else {
-    const longest = window(56).reduce((m, a) => Math.max(m, a.distanceKm), 0);
-    const target = Math.round(Math.min(35, goal.distanceKm, Math.sqrt(factor) * Math.min(32, 0.9 * goal.distanceKm)));
-    const longPlan = beforeTaper.reduce<PlannedSession | null>((m, x) => ((x.distanceKm ?? 0) > (m?.distanceKm ?? 0) ? x : m), null);
-    const longPlanned = Math.max(longest, f * (longPlan?.distanceKm ?? 0));
-    items.push({
-      label: 'Sortie la plus longue',
-      value: `${fr(longest, 1)} km`,
-      target: `${fr(target)} km`,
-      score: clamp(longest / target),
-      projected: usePlan ? clamp(longPlanned / target) : weeksLeft >= 1 ? 1 : clamp(longest / target),
-      ...(usePlan && longPlan ? { planned: `${fr(longPlan.distanceKm!, 1)} km (${nameDay(longPlan)})` } : {}),
-      weight: 25,
-      advice: longest >= target ? null
-        : usePlan && longPlanned < target ? `Ton calendrier ne prévoit pas de sortie de ${fr(target)} km avant le ${shortDate(deadline)} : allonge-en une.`
-        : usePlan ? null
-        : `Une sortie de ${fr(target)} km avant le ${shortDate(deadline)}.`,
-    });
-    if (goal.targetSec) {
-      const pace = goal.targetSec / goal.distanceKm;
-      const km = window(42).reduce((s, a) => s + (a.splits ?? []).filter((x) => x <= pace * 1.02).length, 0);
-      const target = Math.round(Math.min(35, factor * Math.min(25, goal.distanceKm)));
-      const planKm = usePlan
-        ? prepActs.reduce((s, a) => s + (a.splits ?? []).filter((x) => x <= pace * 1.02).length, 0) + Math.round(f * plannedPaceWork(prepPlan, pace).km)
-        : null;
-      items.push({
-        label: 'Km à l\'allure cible (6 sem.)',
-        value: `${km} km`,
-        target: `${fr(target)} km`,
-        score: clamp(km / target),
-        projected: planKm !== null ? clamp(planKm / target) : weeksLeft >= 2 ? 1 : clamp(km / target),
-        ...(planKm !== null ? { planned: planKm ? `≈ ${planKm} km à l’allure sur les 6 semaines avant le ${shortDate(deadline)}` : 'aucune séance prévue n’indique cette allure' } : {}),
-        weight: 25,
-        advice: km >= target || (planKm ?? 0) >= target ? null : weeksLeft >= 1 ? `Des blocs à l'allure cible (ex. 3 × 3 km) pour l'ancrer avant le ${shortDate(deadline)}.` : null,
-      });
-    }
   }
 
   // Durabilité (dès que la course dépasse 75 min) : perte d'efficacité médiane des 5 dernières sorties régulières
@@ -1015,7 +1017,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
       const score = clamp((10 - excess) / 10);
       const longest = Math.max(...runs.map((r) => r.hours));
       items.push({
-        label: `Durabilité ${goal.kind === 'trail' ? 'trail' : 'route'}`,
+        label: `Tenue en fin de sortie longue${goal.kind === 'trail' ? ' (trail)' : ''}`,
         value: `${loss > 0 ? '−' : '+'}${fr(Math.abs(loss), 1)} % (${runs.length} sorties)`,
         target: `≤ ${fr(TOL_PER_HOUR, 1)} % par heure`,
         score,
@@ -1079,20 +1081,14 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const amb = factor === 1 ? '' : `, puis × ${fr(factor, 2)} (exigence de l'objectif)`;
   const explain = (label: string): string => {
     if (label === 'Volume') return `Kilomètres par semaine sur les 6 dernières semaines. Cible : ${goal.kind === 'trail' ? '0,75 × la distance de la course, 100 km au plus' : '1,7 × la distance de la course, entre 25 et 80 km'}${amb}.`;
-    if (label === 'Sortie la plus longue') return goal.kind === 'trail'
-      ? `Durée de ta plus longue sortie sur 16 semaines. Cible : 45 % du chrono probable, 6 h au plus${factor === 1 ? '' : `, × ${fr(Math.sqrt(factor), 2)} (racine de l'exigence)`}, 6 h 30 au plus.`
-      : `Distance de ta plus longue sortie sur 8 semaines. Cible : 90 % de la distance, 32 km au plus${factor === 1 ? '' : `, × ${fr(Math.sqrt(factor), 2)} (racine de l'exigence)`}.`;
-    if (label === 'D+ hebdomadaire') return `Dénivelé positif par semaine sur 6 semaines. Cible : 40 % du D+ de la course${amb}.`;
     if (label === 'Expérience') return 'Ton plus gros effort en km-effort (distance + D+/100 + D−/300) face à la course. Cible : 75 % de son km-effort. Ne dépend pas du chrono visé.';
-    if (label.startsWith('Bloc')) return `Le plus long passage continu sur sentier (tours au km enchaînés) tenu au rythme du chrono visé, sur 6 semaines. Chaque km est ramené au plat par ta courbe vitesse / pente, la même que les modèles de chrono ; la route ne compte pas (plus rapide qu'un sentier à effort égal). Cible : 30 % de la durée visée, 90 min au plus${factor === 1 ? '' : `, × ${fr(Math.sqrt(factor), 2)} (racine de l'exigence)`}. C'est le seul critère trail qui mesure l'allure : les autres disent la quantité d'endurance.`;
     if (label === 'Sorties de nuit') return 'Sorties commencées entre 20 h et 5 h sur 16 semaines, quand la course passe la nuit. Cible : 2.';
-    if (label.startsWith('Km à l')) return `Kilomètres complets courus au moins à l'allure du chrono visé (2 % de marge) sur 6 semaines. Cible : la distance de la course, 25 km au plus${amb}, 35 km au plus.`;
-    if (label.startsWith('Durabilité')) return 'Perte d\'efficacité (vitesse / FC) entre le début et la fin de tes 5 dernières sorties longues régulières et comparables. Tolérance : 2,5 % par heure de sortie, seul l\'excédent est pénalisé.';
+    if (label.startsWith('Tenue')) return 'Perte d\'efficacité (vitesse / FC) entre le début et la fin de tes 5 dernières sorties longues régulières et comparables. Tolérance : 2,5 % par heure de sortie, seul l\'excédent est pénalisé.';
     if (label === 'Régularité') return 'Semaines avec au moins 3 sorties parmi les 8 dernières. Cible : 7.';
     if (label === 'Récupération') return 'VFC et FC de repos face à ta base, et sommeil moyen des derniers jours. Cible : base, 7 h.';
     return '';
   };
-  return items.map((i) => ({ ...i, explain: explain(i.label) + (i.planned && i.label !== 'D+ hebdomadaire' && i.label !== 'Sorties de nuit' ? followNote : '') }));
+  return items.map((i) => ({ ...i, explain: (i.explain ?? explain(i.label)) + (i.planned && i.label !== 'Sorties de nuit' ? followNote : '') }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1501,7 +1497,7 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
     for (const it of items) {
       if (it.label === 'Volume' || (it.reachable ?? 0) <= it.projected + 0.05) continue;
       const li = items.map((i) => (i === it ? { ...i, projected: i.reachable! } : i));
-      push(it.label, it.advice ?? `Atteindre ${it.target} (aujourd'hui ${it.value}).`, outcome(projection.factor, prepOf(li), weighted(li, (i) => i.projected)));
+      push(it.leverLabel ?? it.label, it.advice ?? `Atteindre ${it.target} (aujourd'hui ${it.value}).`, outcome(projection.factor, prepOf(li), weighted(li, (i) => i.projected)));
     }
     levers.sort((a, b) => b.gain - a.gain);
     levers.splice(4);

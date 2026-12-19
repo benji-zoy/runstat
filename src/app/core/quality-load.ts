@@ -4,7 +4,8 @@
 // τ propre à chaque qualité (études de désentraînement : la VO₂max se perd plus vite que la base). Ce que demande une course :
 // poids fixes par qualité (somme 1), interpolés selon la distance ; repères en dose hebdomadaire, proportionnés à
 // l'ambition (`goalDemand`). Niveau d'une qualité : rendements décroissants face au repère, 100 % quand l'acquis atteint ce
-// que donne le repère tenu chaque semaine. Rien ici ne pèse encore dans la confiance (lot 4).
+// que donne le repère tenu chaque semaine. Dans la confiance (lot 4) : `qualityItems` de goals.ts, à la place des anciens
+// critères de préparation (sortie longue, D+, km et bloc à l'allure).
 
 import { Activity, Goal } from './models';
 import { QUALITIES, Quality } from './qualities';
@@ -19,7 +20,7 @@ export const TAU: Record<Quality, number> = {
  * semaines de footing (rendements décroissants dans la séance : la charge interne monte plus vite que le bénéfice).
  */
 export const SESSION_CAP: Record<Quality, number> = {
-  base: 150, threshold: 60, vo2: 40, durability: 120, specific: 60, climb: 90, descent: 60, economy: 10,
+  base: 150, threshold: 60, vo2: 40, durability: 120, specific: 60, climb: 90, descent: 60, economy: 30,
 };
 /** Dose retenue d'une séance, une fois le plafond passé */
 export const effectiveDose = (q: Quality, dose: number) => (dose <= SESSION_CAP[q] ? dose : SESSION_CAP[q] + 0.25 * (dose - SESSION_CAP[q]));
@@ -30,24 +31,25 @@ const row = (base: number, threshold: number, vo2: number, durability: number, s
 
 /**
  * Poids des qualités (somme 1), d'après la littérature (part aérobie / anaérobie de Gastin 2001, durabilité de Maunder
- * 2021 et Jones 2023, volume facile de Casado 2021) ; repères hebdomadaires hors base (minutes équivalentes, répétitions
- * pour l'économie), d'après les séances type des plans de Daniels et Pfitzinger. Route : selon la distance (log).
+ * 2021 et Jones 2023, volume facile de Casado 2021) ; repères hebdomadaires hors base (minutes équivalentes), d'après les
+ * séances type des plans de Daniels et Pfitzinger ; économie : deux séances de renfo, le seuil et les intervalles longs, des
+ * lignes droites (≈ 50 min équivalentes sur 10 km). Route : selon la distance (log).
  */
 const ROAD: { km: number; w: Row; weekly: Row }[] = [
-  { km: 5, w: row(0.2, 0.2, 0.3, 0, 0.15, 0.05, 0, 0.1), weekly: row(0, 20, 20, 5, 15, 6, 0, 6) },
-  { km: 10, w: row(0.25, 0.3, 0.15, 0.05, 0.1, 0.05, 0, 0.1), weekly: row(0, 30, 15, 10, 15, 6, 0, 5) },
-  { km: 21.1, w: row(0.3, 0.3, 0.05, 0.1, 0.1, 0.05, 0, 0.1), weekly: row(0, 35, 8, 25, 20, 6, 0, 4) },
-  { km: 42.2, w: row(0.3, 0.2, 0.05, 0.25, 0.1, 0, 0, 0.1), weekly: row(0, 30, 5, 60, 35, 4, 0, 4) },
+  { km: 5, w: row(0.2, 0.2, 0.3, 0, 0.15, 0.05, 0, 0.1), weekly: row(0, 20, 20, 5, 15, 6, 0, 50) },
+  { km: 10, w: row(0.25, 0.3, 0.15, 0.05, 0.1, 0.05, 0, 0.1), weekly: row(0, 30, 15, 10, 15, 6, 0, 50) },
+  { km: 21.1, w: row(0.3, 0.3, 0.05, 0.1, 0.1, 0.05, 0, 0.1), weekly: row(0, 35, 8, 25, 20, 6, 0, 45) },
+  { km: 42.2, w: row(0.3, 0.2, 0.05, 0.25, 0.1, 0, 0, 0.1), weekly: row(0, 30, 5, 60, 35, 4, 0, 40) },
 ];
-const TRAIL = { w: row(0.25, 0.15, 0.05, 0.15, 0.05, 0.2, 0.1, 0.05), weekly: row(0, 20, 5, 60, 10, 0, 0, 3) };
-const ULTRA = { w: row(0.3, 0.05, 0, 0.3, 0, 0.2, 0.1, 0.05), weekly: row(0, 10, 3, 120, 5, 0, 0, 3) };
+const TRAIL = { w: row(0.25, 0.15, 0.05, 0.15, 0.05, 0.2, 0.1, 0.05), weekly: row(0, 20, 5, 60, 10, 0, 0, 40) };
+const ULTRA = { w: row(0.3, 0.05, 0, 0.3, 0, 0.2, 0.1, 0.05), weekly: row(0, 10, 3, 120, 5, 0, 0, 30) };
 /** Dénivelé par km de référence des trails des tableaux : montée et descente pèsent plus au-delà, moins en deçà */
 const VERT_REF = 40;
 
 export interface RaceDemand {
   /** Poids de chaque qualité (somme 1) */
   weights: Row;
-  /** Repère : dose par semaine (minutes équivalentes ; répétitions pour l'économie) */
+  /** Repère : dose par semaine (minutes équivalentes) */
   weekly: Row;
   /** Profil employé, pour le dire (« 10 km », « trail », « ultra ») */
   profile: string;
@@ -111,19 +113,34 @@ export interface DatedDoses {
   doses: Row;
 }
 
+/** Doses d'une séance prévue (pas encore de sortie) */
+export interface DayDoses {
+  date: string;
+  doses: Row;
+}
+
 const DAY = 86_400_000;
 const dayOf = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z');
 
 /** Acquis de chaque qualité au jour `at` (séances de ce jour comprises, aucune postérieure) */
-export function acquiredAt(sessions: DatedDoses[], at: string): Row {
+export function acquiredAt(sessions: (DatedDoses | DayDoses)[], at: string): Row {
   const t = dayOf(at);
   const out = row(0, 0, 0, 0, 0, 0, 0, 0);
   for (const s of sessions) {
-    const age = (t - dayOf(s.activity.date)) / DAY;
+    const age = (t - dayOf('date' in s ? s.date : s.activity.date)) / DAY;
     if (age < 0) continue;
     for (const q of QUALITIES) if (s.doses[q]) out[q] += effectiveDose(q, s.doses[q]) * Math.exp(-age / TAU[q]);
   }
   return out;
+}
+
+/**
+ * Acquis au bout de `days` jours en tenant `weekly` chaque semaine (doses étalées), en partant de `acquired` : ce que
+ * donnerait le conseil suivi d'ici le début de l'affûtage (leviers).
+ */
+export function acquiredHolding(q: Quality, acquired: number, weekly: number, days: number): number {
+  const k = Math.exp(-Math.max(0, days) / TAU[q]);
+  return acquired * k + ((weekly / 7) * TAU[q]) * (1 - k);
 }
 
 /** Séances qui pèsent le plus aujourd'hui dans une qualité (dose effacée par la mémoire), `n` au plus */
@@ -158,7 +175,7 @@ export interface QualityReport {
 }
 
 /** Bilan des qualités au jour `at` face à une course, et quatre semaines plus tôt */
-export function qualityReport(sessions: DatedDoses[], demand: RaceDemand, at: string): QualityReport {
+export function qualityReport(sessions: (DatedDoses | DayDoses)[], demand: RaceDemand, at: string): QualityReport {
   const before = new Date(dayOf(at) - 28 * DAY).toISOString().slice(0, 10);
   const now = acquiredAt(sessions, at), then = acquiredAt(sessions, before);
   const qualities = QUALITIES.map((q): QualityStatus => {
