@@ -31,3 +31,9 @@ export const ACTIVITY_ID = /^(\d{1,30}|(strava|garmin):\d{1,30})$/;
 export const fileKey = (id: string): string => id.replace(':', '-');
 /** Inverse de fileKey : « strava-123 » → « strava:123 » */
 export const idFromFileKey = (key: string): string => key.replace(/^(strava|garmin)-(?=\d+$)/, '$1:');
+
+/** Sorties Strava (liste fusionnée) dans la zone raw */
+export const STRAVA_FILE = 'strava/activities.json';
+
+/** Chronologie d'une sortie dans la zone snapshot */
+export const snapshotTimelinePath = (id: string): string => `timelines/${fileKey(id)}.json.gz`;

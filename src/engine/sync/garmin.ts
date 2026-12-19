@@ -5,7 +5,7 @@
 // reste en mémoire. Garmin refuse le CORS : dans le navigateur, `fetch` passe par le relais du NAS (/relay/garmin/).
 import { InvalidEntry } from '../entries.ts';
 import { openZip } from '../archive/zip.ts';
-import { isFitFile } from '../fit/parse-fit.ts';
+import { isFitFile } from '../fit/fit-magic.ts';
 import { fetchRetry, globalFetch, RateLimited, ReauthRequired, type Fetch, type TokenStore } from './http.ts';
 
 export const GARMIN_API_URL = 'https://personal.connectapi.garmin.com';
