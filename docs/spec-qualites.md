@@ -234,6 +234,12 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
    travaillées » : 26 semaines empilées par qualité, hors base aérobie (elle écraserait le reste), renfo coché en économie ; export IA :
    « Ce que cette sortie a travaillé » (export d'une sortie) et « Qualités acquises » avec les manques (profil), glossaire `qualites` ;
    page Confidentialité : ce que l'export dit en plus (bilan, qualités), aucun nouveau flux.
+7. Retours du 19 déc. sur la fiche d'une sortie. **Fait** : étoiles et « couvre ≈ 32 % … » remplacés par un mot (Séance clé, Utile,
+   Entretien) et une phrase reliée au niveau de la qualité pour la course (« Elle fait avancer le seuil, encore en retard pour cette
+   course (39 % du niveau visé) : 24 min, les deux tiers de ce qu'il te faut par semaine ») ; « À garder / À corriger » sur chaque
+   sortie (`core/run-review.ts`) ; une course compte à part : pas d'apport, un bilan de la course (temps, record ou même parcours en
+   trail, prédiction de la veille, niveau, gestion des deux moitiés selon la durée, effort, récupération), série « Course » dans
+   Journal › Volume ; son effort reste dans la mémoire des qualités (une course est une grosse séance).
 
 ## 12. Décisions (19 déc. 2026)
 

@@ -1,0 +1,298 @@
+/**
+ * Ce qui est bien, ce qui est à corriger, pour une sortie ; et le bilan d'une course (docs/spec-qualites.md, retours du 19 déc.).
+ * Calcul pur : la sortie, sa séance prévue liée, ses voisines et ce que l'interface a déjà calculé (qualités, prédiction).
+ */
+import type { SessionMatch } from '../../engine/plan/match';
+import { Activity } from './models';
+import { SessionType } from './science';
+import { EASY_ABOVE_LT1, FADE, FAST_SHARE, ReviewFinding, fadeOf } from './plan-review';
+import { QUALITY_INFO, QualityDose, fastFinish } from './qualities';
+import { clock, pace } from './format';
+import { addDays, isoDay, parseDay } from './stats';
+
+/** Au plus autant de constats de chaque côté */
+export const RUN_FINDINGS = 3;
+/** Dérive cardiaque (découplage Pa:HR, %) : au-delà, l'endurance n'est pas encore là ; en deçà, sortie tenue */
+export const DRIFT_HIGH = 5;
+export const DRIFT_OK = 3;
+/** Footing : part du temps au-dessus de LT1 sous laquelle il est vraiment facile */
+export const EASY_OK = 0.1;
+/**
+ * Course : écart entre les deux moitiés (allure ajustée à la pente en trail) au-delà duquel le départ était trop rapide ; plus il
+ * dure, plus un trail ralentit sans erreur de gestion (fatigue, nuit, terrain) : même les meilleurs perdent 10 à 20 % sur un ultra
+ */
+export function splitLimit(trail: boolean, durationSec: number): number {
+  if (!trail) return 0.03;
+  return durationSec <= 3 * 3600 ? 0.08 : durationSec <= 8 * 3600 ? 0.15 : 0.2;
+}
+/** Course : plus lente que la prédiction de la veille au-delà de cette part du temps (conditions mises à part) */
+export const MISS_PREDICTION = 0.03;
+
+const HARD: SessionType[] = ['interval', 'tempo', 'race', 'long'];
+const fr = (x: number, d = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d });
+const day = (a: Activity) => a.date.slice(0, 10);
+const sum = (xs: number[] | null | undefined) => (xs ?? []).reduce((s, x) => s + x, 0);
+const monthYear = (d: string) => parseDay(d).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+export interface RunReviewInput {
+  activity: Activity;
+  type: SessionType;
+  lt1: number;
+  /** Séance prévue liée à la sortie (rapprochement), null sans plan ou sortie non prévue */
+  match: SessionMatch | null;
+  /** Séance dure faite la veille, et si le plan les avait mises ainsi */
+  previousHard: { name: string; planned: boolean } | null;
+}
+
+export interface RunReview {
+  keep: ReviewFinding[];
+  fix: ReviewFinding[];
+}
+
+type Ranked = ReviewFinding & { rank: number };
+const trim = (xs: Ranked[]): ReviewFinding[] =>
+  xs.sort((a, b) => a.rank - b.rank).slice(0, RUN_FINDINGS).map(({ id, text, proof }) => ({ id, text, proof }));
+
+/** Ce qui est bien et ce qui est à corriger dans une sortie d'entraînement (pas une course : voir raceReview) */
+export function runReview(i: RunReviewInput): RunReview {
+  const a = i.activity;
+  const m = i.match && (i.match.state === 'done' || i.match.state === 'adapted') ? i.match : null;
+  const keep: Ranked[] = [];
+  const fix: Ranked[] = [];
+
+  // Face à la séance prévue
+  const c = m?.completion;
+  if (m && c?.global != null) {
+    if (c.global >= 90) keep.push({ rank: 1, id: 'plan', text: 'Séance faite comme prévue', proof: `${c.global} % de « ${m.name} »` });
+    else if (c.global < 80) {
+      const short = c.ratio != null && c.ratio < 0.8 ? `, ${Math.round(c.ratio * 100)} % du volume prévu` : '';
+      fix.push({ rank: 1, id: 'plan', text: 'En dessous de la séance prévue', proof: `${c.global} % de « ${m.name} »${short}` });
+    }
+  }
+
+  // Footing : vraiment facile, ou trop rapide
+  const easy = i.type === 'easy' || i.type === 'recovery' || m?.kind === 'easy';
+  const z = a.fit?.zones3;
+  if (easy && z && sum(z) > 600) {
+    const above = (z[1] + z[2]) / sum(z);
+    if (above > EASY_ABOVE_LT1) {
+      fix.push({ rank: 2, id: 'easy-fast', text: 'Trop rapide pour un footing', proof: `${Math.round(above * 100)} % du temps au-dessus de ta FC LT1 (${i.lt1} bpm) : un footing sert à récupérer et à construire la base, sous LT1` });
+    } else if (above <= EASY_OK) {
+      keep.push({ rank: 3, id: 'easy-fast', text: 'Vraiment facile', proof: `sous ta FC LT1 (${i.lt1} bpm) presque tout du long` });
+    }
+  }
+
+  // Blocs : dans la cible, trop rapides
+  const checks = (c?.checks ?? []).filter((x) => x.status === 'ok' || x.status === 'fast' || x.status === 'slow');
+  const fast = checks.filter((x) => x.status === 'fast').length;
+  const ok = checks.filter((x) => x.status === 'ok').length;
+  if (checks.length >= 3 && fast >= 2 && fast / checks.length >= FAST_SHARE) {
+    fix.push({ rank: 3, id: 'reps-fast', text: 'Fractions plus rapides que la cible', proof: `${fast} blocs sur ${checks.length} : plus vite ne travaille pas mieux la qualité visée, et fatigue pour la suivante` });
+  } else if (checks.length >= 3 && ok / checks.length >= 0.8) {
+    keep.push({ rank: 2, id: 'reps-fast', text: 'Fractions dans la cible', proof: `${ok} blocs sur ${checks.length}` });
+  }
+
+  // Blocs tenus jusqu'au bout, ou qui s'effondrent
+  const drop = m ? fadeOf(m) : HARD.includes(i.type) && i.type !== 'long' ? blockFade(a) : null;
+  if (drop != null && drop > FADE) {
+    fix.push({ rank: 4, id: 'reps-fade', text: 'Le dernier bloc s\'effondre', proof: `${fr(drop * 100)} % plus lent que les premiers : départ trop vite ou séance trop ambitieuse` });
+  } else if (drop != null) {
+    keep.push({ rank: 4, id: 'reps-held', text: 'Blocs tenus jusqu\'au bout', proof: drop < -0.01 ? `le dernier ${fr(-drop * 100)} % plus rapide que les premiers` : 'sans baisse sur le dernier' });
+  }
+
+  // Sortie longue : fin, dérive cardiaque (pas en trail : l'allure n'y dit pas l'effort)
+  const long = i.type === 'long' || m?.kind === 'long' || a.durationSec >= 75 * 60;
+  if (long) {
+    const f = fastFinish(a);
+    if (f.bonus > 0) keep.push({ rank: 2, id: 'long-held', text: 'Finie plus vite, sans perte d\'efficacité', proof: f.text });
+    const drift = a.kind === 'trail' ? null : a.fit?.decoupling;
+    if (drift != null && drift > DRIFT_HIGH) {
+      fix.push({ rank: 5, id: 'drift', text: 'La FC dérive en fin de sortie', proof: `+${fr(drift, 1)} % de FC à allure égale (au-delà de ${DRIFT_HIGH} %) : fatigue, chaleur ou hydratation, ou une durée encore à construire` });
+    } else if (drift != null && drift <= DRIFT_OK && !f.bonus) {
+      keep.push({ rank: 5, id: 'drift', text: 'Pas de dérive cardiaque', proof: `${fr(drift, 1)} % de FC à allure égale : l'endurance tient sur cette durée` });
+    }
+  }
+
+  // Deux séances dures d'affilée, hors du plan
+  if (HARD.includes(i.type) && i.previousHard && !i.previousHard.planned) {
+    fix.push({ rank: 6, id: 'hard-row', text: 'Deuxième séance dure d\'affilée', proof: `après « ${i.previousHard.name} » la veille : un jour facile entre deux permet d'en tirer profit` });
+  }
+
+  // « Faite comme prévue » ne tient pas si l'intensité est à corriger (la note du plan juge surtout le volume)
+  const intensityOff = fix.some((f) => f.id === 'easy-fast' || f.id === 'reps-fast');
+  return { keep: trim(keep.filter((f) => !(intensityOff && f.id === 'plan'))), fix: trim(fix) };
+}
+
+/**
+ * Baisse sur le dernier bloc d'une séance structurée sans plan (fit.blocks) : blocs de longueur voisine de la médiane (± 25 %),
+ * dernier face à la moyenne de la première moitié ; null sous quatre blocs comparables.
+ */
+export function blockFade(a: Activity): number | null {
+  const b = (a.fit?.blocks ?? []).filter((x) => x[1] != null && x[3]);
+  if (b.length < 4) return null;
+  const dists = b.map((x) => x[1]!).sort((p, q) => p - q);
+  const med = dists[dists.length >> 1];
+  const same = b.filter((x) => Math.abs(x[1]! - med) <= 0.25 * med).map((x) => 1000 / x[3]!);
+  if (same.length < 4) return null;
+  const first = same.slice(0, Math.floor(same.length / 2));
+  return same.at(-1)! / (first.reduce((s, x) => s + x, 0) / first.length) - 1;
+}
+
+// ---------------------------------------------------------------------------
+// Bilan d'une course
+
+export interface RaceReviewInput {
+  activity: Activity;
+  /** Distance retenue (m) : officielle saisie, sinon celle de la montre ramenée à une distance d'épreuve */
+  distM: number;
+  /** Temps retenu (s) et sa provenance */
+  sec: number;
+  timeSource: 'officiel' | 'puce' | 'montre';
+  trail: boolean;
+  /** Courses d'avant sur la même distance (route), ou sur le même parcours (trail : même départ, distance et D+ voisins) */
+  previous: { date: string; sec: number }[];
+  /** Chrono prédit la veille (route), null sans modèle */
+  predicted: number | null;
+  /** Coût des conditions (%, positif = plus dur que standard) et sa cause principale */
+  conditions: { pct: number; main: string | null } | null;
+  /** Niveau FFA et % du niveau mondial, déjà calculés */
+  level: { ffa: string | null; world: number | null } | null;
+  doses: QualityDose[];
+  recoveryDays: number;
+}
+
+export interface RaceReview {
+  /** « 10 km en 41:12 · 4:07 /km » */
+  headline: string;
+  timeSource: RaceReviewInput['timeSource'];
+  record: { text: string; best: boolean } | null;
+  level: string | null;
+  predicted: { sec: number; gap: number; text: string } | null;
+  /** Écart de la deuxième moitié à la première (allure ajustée à la pente en trail), positif = plus lente */
+  split: number | null;
+  keep: ReviewFinding[];
+  fix: ReviewFinding[];
+  /** « 32 min de seuil, 8 de VO₂max » : l'effort de la course, compté à part de l'entraînement */
+  effort: string | null;
+  recovery: string;
+}
+
+export function raceReview(i: RaceReviewInput): RaceReview {
+  const a = i.activity;
+  const km = i.distM / 1000;
+  const keep: Ranked[] = [];
+  const fix: Ranked[] = [];
+  const dist = Math.abs(km - 42.195) < 0.1 ? 'Marathon' : Math.abs(km - 21.0975) < 0.1 ? 'Semi' : `${fr(km, km % 1 ? 1 : 0)} km`;
+  const headline = i.trail
+    ? `${fr(km, 1)} km${a.elevGain ? ` · ${fr(a.elevGain)} m D+` : ''} en ${clock(i.sec)}`
+    : `${dist} en ${clock(i.sec)} · ${pace(i.sec / km)} /km`;
+
+  // Record sur la distance (route)
+  let record: RaceReview['record'] = null;
+  if (!i.trail && i.previous.length) {
+    const best = i.previous.reduce((x, y) => (y.sec < x.sec ? y : x));
+    if (i.sec < best.sec) {
+      record = { best: true, text: `Record sur la distance : ${clock(best.sec - i.sec)} de mieux que ${clock(best.sec)} (${monthYear(best.date)})` };
+    } else {
+      record = { best: false, text: `À ${clock(i.sec - best.sec)} de ton record (${clock(best.sec)}, ${monthYear(best.date)})` };
+    }
+  } else if (!i.trail) {
+    record = { best: true, text: 'Première course sur la distance : c\'est ton record' };
+  } else if (i.previous.length) {
+    // Trail : face à la dernière fois sur le même parcours (les temps d'un parcours à l'autre ne se comparent pas)
+    const last = i.previous.reduce((x, y) => (y.date > x.date ? y : x));
+    const year = last.date.slice(0, 4);
+    const faster = i.sec < last.sec;
+    record = { best: faster, text: `Même parcours en ${year} : ${clock(last.sec)}, ${clock(Math.abs(last.sec - i.sec))} ${faster ? 'de mieux cette fois' : 'de plus cette fois'}` };
+  }
+
+  // Face au niveau de la veille, les conditions mises à part
+  let predicted: RaceReview['predicted'] = null;
+  if (i.predicted) {
+    const gap = i.sec / i.predicted - 1;
+    const cond = i.conditions && i.conditions.pct >= 1 ? i.conditions : null;
+    const condText = cond ? `, dont ≈ ${fr(cond.pct, 1)} % dus aux conditions${cond.main ? ` (${cond.main})` : ''}` : '';
+    const diff = clock(Math.abs(i.sec - i.predicted));
+    const text = `Prédit la veille : ${clock(i.predicted)}, soit ${Math.abs(gap) < 0.005 ? 'pile ton niveau' : gap < 0 ? `${diff} de mieux` : `${diff} de plus`}`;
+    predicted = { sec: i.predicted, gap, text };
+    if (gap >= MISS_PREDICTION) {
+      const excused = cond && gap * 100 - cond.pct < MISS_PREDICTION * 100;
+      (excused ? keep : fix).push({
+        rank: excused ? 6 : 2, id: 'prediction',
+        text: excused ? 'En dessous de la prédiction, mais les conditions l\'expliquent' : 'En dessous de ton niveau de la veille',
+        proof: `${fr(gap * 100, 1)} % plus lent que les ${clock(i.predicted)} prédits${condText}`,
+      });
+    }
+  }
+
+  // Gestion de l'allure : deux moitiés
+  const split = halves(a, i.trail);
+  if (split != null) {
+    const limit = splitLimit(i.trail, a.durationSec);
+    const what = i.trail ? ' à allure ajustée à la pente' : '';
+    const advice = i.trail ? 'garder de la marge dans les premières montées fait souvent gagner du temps sur la fin' : 'partir 1 à 2 % moins vite fait souvent gagner du temps à l\'arrivée';
+    if (split <= 0) keep.push({ rank: 3, id: 'split', text: 'Course bien gérée : deuxième moitié plus rapide', proof: `${fr(-split * 100, 1)} % plus vite${what}` });
+    else if (split <= limit / 2) keep.push({ rank: 4, id: 'split', text: 'Allure bien tenue', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente seulement${what}${i.trail && limit > 0.08 ? ` (jusqu'à ${fr(limit * 100)} % est courant sur cette durée)` : ''}` });
+    else if (split <= limit && i.trail) keep.push({ rank: 5, id: 'split', text: 'Ralentissement normal sur cette durée', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente${what}, jusqu'à ${fr(limit * 100)} % est courant` });
+    else if (split > limit) fix.push({ rank: 3, id: 'split', text: 'Départ trop rapide', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente${what}, au-delà des ${fr(limit * 100)} % courants${i.trail ? ' sur cette durée' : ''} : ${advice}` });
+  }
+
+  // Dérive cardiaque sur une course longue sur route (en montagne, l'allure ne dit pas l'effort : la dérive n'y veut rien dire)
+  const drift = a.fit?.decoupling;
+  if (!i.trail && a.durationSec >= 90 * 60 && drift != null && drift > 8) {
+    fix.push({ rank: 5, id: 'drift', text: 'La FC a beaucoup dérivé', proof: `+${fr(drift, 1)} % de FC à allure égale : chaleur, hydratation ou endurance à construire pour cette durée` });
+  }
+
+  const effort = i.doses
+    .filter((d) => d.quality !== 'base' && d.dose >= 1)
+    .sort((x, y) => y.dose - x.dose)
+    .slice(0, 3)
+    .map((d, k) => `${Math.round(d.dose)}${k ? '' : ' min'} ${QUALITY_INFO[d.quality].label === 'Économie et foulée' ? 'd\'économie' : `de ${lowerLabel(QUALITY_INFO[d.quality].label)}`}`);
+
+  return {
+    headline,
+    timeSource: i.timeSource,
+    record,
+    level: i.level ? [i.level.ffa ? `Niveau FFA ${i.level.ffa}` : null, i.level.world ? `${fr(i.level.world, 1)} % du niveau mondial` : null].filter(Boolean).join(' · ') || null : null,
+    predicted,
+    split,
+    keep: trim(keep),
+    fix: trim(fix),
+    effort: effort.length ? effort.join(', ') : null,
+    recovery: `Récupération : ≈ ${i.recoveryDays} jours avant une nouvelle séance dure, footings faciles d'ici là`,
+  };
+}
+
+const lowerLabel = (s: string) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+
+/**
+ * Deuxième moitié face à la première (allure par distance des tours au km ; allure ajustée à la pente en trail) ;
+ * null sans tours ou sous 3 km.
+ */
+export function halves(a: Activity, trail: boolean): number | null {
+  const laps = (a.km ?? []).filter((k) => (k[0] ?? 0) > 0 && (k[1] ?? 0) > 0 && (!trail || k[5]));
+  const total = laps.reduce((s, k) => s + k[0]!, 0);
+  if (laps.length < 3 || total < 3000) return null;
+  const half = total / 2;
+  let d = 0;
+  const side = [{ m: 0, s: 0 }, { m: 0, s: 0 }];
+  for (const k of laps) {
+    const m = k[0]!;
+    const sec = trail ? (k[5]! * m) / 1000 : k[1]!;
+    // Un tour à cheval sur la mi-course est partagé au prorata
+    const inFirst = Math.max(0, Math.min(m, half - d));
+    side[0].m += inFirst;
+    side[0].s += (sec * inFirst) / m;
+    side[1].m += m - inFirst;
+    side[1].s += (sec * (m - inFirst)) / m;
+    d += m;
+  }
+  if (!side[0].m || !side[1].m) return null;
+  return side[1].s / side[1].m / (side[0].s / side[0].m) - 1;
+}
+
+/** Séance dure de la veille d'une sortie (null sinon) */
+export function previousHardOf(a: Activity, acts: Activity[], types: Map<string, SessionType>): Activity | null {
+  const iso = isoDay(addDays(parseDay(day(a)), -1));
+  return acts.find((x) => day(x) === iso && HARD.includes(types.get(x.id) ?? 'easy')) ?? null;
+}

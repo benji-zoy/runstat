@@ -53,9 +53,9 @@ const LEVELS = [0, 5, 10, 15, 21];
       </div>
 
       <div class="card">
-        <h3>Qualités travaillées <small class="muted">· 26 dernières semaines, minutes équivalentes hors base aérobie, une séance plafonnée comme dans le calcul</small></h3>
+        <h3>Qualités travaillées <small class="muted">· 26 dernières semaines, minutes équivalentes hors base aérobie, une séance plafonnée comme dans le calcul, les courses à part</small></h3>
         <app-chart label="Qualités travaillées par semaine" [config]="qualityChart()" style="--chart-h: 300px" />
-        <p class="muted small">Le détail de chaque sortie est sur sa fiche (« Ce que cette sortie a travaillé ») ; le renfo coché dans le plan compte en économie.</p>
+        <p class="muted small">Le détail de chaque sortie est sur sa fiche (« Ce que cette sortie a travaillé ») ; le renfo coché dans le plan compte en économie, et l'effort d'une course à part (en couleur d'accent).</p>
       </div>
 
       <div class="card">
@@ -356,21 +356,27 @@ export class VolumeSection {
     const from = isoDay(first);
     const shown: Quality[] = ['threshold', 'vo2', 'durability', 'specific', 'climb', 'descent', 'economy'];
     const rows = shown.map(() => Array.from({ length: n }, () => 0));
+    // Une course compte à part : tout son effort (hors base) dans une seule série
+    const race = Array.from({ length: n }, () => 0);
+    const types = this.sci.types();
     const index = (iso: string) => Math.floor(Math.round((parseDay(iso).getTime() - first.getTime()) / 86_400_000) / 7);
     for (const a of this.activities()) {
       if (a.date.slice(0, 10) < from) continue;
       const i = index(a.date);
       if (i < 0 || i >= n) continue;
+      const isRace = types.get(a.id) === 'race';
       for (const d of this.sci.qualities(a).doses) {
         const k = shown.indexOf(d.quality);
-        if (k >= 0) rows[k][i] += effectiveDose(d.quality, d.dose);
+        if (k < 0) continue;
+        if (isRace) race[i] += effectiveDose(d.quality, d.dose);
+        else rows[k][i] += effectiveDose(d.quality, d.dose);
       }
     }
     for (const x of this.sci.strengthDone()) {
       const i = index(x.date);
       if (i >= 0 && i < n) rows[shown.indexOf('economy')][i] += x.dose;
     }
-    const colors = [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6, C.amber];
+    const colors: string[] = [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6, C.amber];
     const labels = Array.from({ length: n }, (_, i) => short.format(addDays(first, 7 * i)));
     return {
       type: 'bar',
@@ -383,7 +389,14 @@ export class VolumeSection {
           barPercentage: 0.85,
           categoryPercentage: 0.9,
           stack: 'q',
-        })).filter((d) => d.data.some((x) => x > 0)),
+        })).concat([{
+          label: 'Course',
+          data: race.map((x) => Math.round(x)),
+          backgroundColor: C.accent as string,
+          barPercentage: 0.85,
+          categoryPercentage: 0.9,
+          stack: 'q',
+        }]).filter((d) => d.data.some((x) => x > 0)),
       },
       options: {
         scales: {

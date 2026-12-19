@@ -670,6 +670,16 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   Journal › Volume « Qualités travaillées » (`qualityChart` de `sections/volume.ts` : 26 semaines empilées, hors base, renfo coché en
   économie) ; export IA (`runQualitiesSection`, `qualityLevelsSection` de `core/ai/context.ts`, `qualitiesOf` / `qualityLevels` d'`AiInput`,
   glossaire `qualites`). Tests : `core/quality-load.spec.ts`, `core/ai/qualities-export.spec.ts`.
+- Fiche d'une sortie (retours du 19 déc.) : apport en un mot (« Séance clé » dès 20 % de la semaine de la course, « Utile » dès 8 %,
+  « Entretien ») et une phrase reliée au niveau de la qualité (`KEY_SHARE`, `USEFUL_SHARE` d'`ui/session-qualities.ts`) ; « À garder / À
+  corriger » (`runReview` de `core/run-review.ts`, `ScienceService.runReview`, `ui/findings.ts` : note face à la séance prévue, blocs dans la
+  cible, footing sous LT1, dernier bloc, fin et dérive d'une sortie longue (pas en trail), séance dure au lendemain d'une autre hors du plan).
+  **Une course compte à part** : sa fiche montre « Bilan de la course » (`raceReview`, `ui/race-review.ts`, `ScienceService.raceReview` : temps
+  officiel > puce > montre, record sur la distance (trail : dernière fois sur le même parcours, départ à 2 km, distance 5 %, D+ 15 %), chrono
+  prédit la veille (route, 5 à 50 km, `predictedBefore`), niveau FFA et % mondial, deux moitiés (`splitLimit` : 3 % route, trail 8 / 15 / 20 %
+  jusqu'à 3 h / 8 h / au-delà), écart excusé si les conditions l'expliquent, effort, récupération `recoveryDays`, lien vers le bilan complet
+  d'un objectif), pas d'apport ; son effort reste dans la mémoire des qualités (confiance) mais forme la série « Course » du graphique de
+  Volume. Export IA : `runReviewSection`. Tests : `core/run-review.spec.ts`.
 - Lot 3 (`core/quality-load.ts`, `sections/qualities.ts`, Comprendre › Quelles qualités je travaille ?) : mémoire exponentielle par qualité
   (`TAU` : base 42 j … VO₂max 21 j), dose d'une séance plafonnée (`SESSION_CAP`, un quart au-delà : base 150 min, durabilité 120…) ;
   `raceDemand` : poids fixes (somme 1) interpolés sur le log de la distance (5 km → marathon), trail et ultra avec montée et descente

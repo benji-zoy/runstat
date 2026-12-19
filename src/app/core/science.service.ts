@@ -1,12 +1,16 @@
 import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
-import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, references } from './science';
+import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, kmEffort, personalExponentFromRaces, raceDistance, references } from './science';
 import { Doses, QualityContext, SessionQualities, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
 import { PlanReview, planReview } from './plan-review';
 import { sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
-import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow, raceCategory } from './goals';
+import { GoalEvaluation, consensus, evaluateGoal, goalContext, goalResult, planFollow, raceCategory, roadModels } from './goals';
+import { RaceReview, RunReview, previousHardOf, raceReview, runReview } from './run-review';
+import { ffaGrade } from './ffa';
+import { worldPct } from './friend-card';
+import { recoveryDays } from './plan-checks';
 import { DatedDoses, QualityReport, RaceContribution, qualityReport, raceContribution, raceDemand } from './quality-load';
 import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
@@ -261,10 +265,70 @@ export class ScienceService {
     const goal = (this.store.data()?.goals ?? [])
       .filter((g) => g.date > day && g.date <= isoDay(addDays(parseDay(day), 182)))
       .sort((x, y) => (x.date < y.date ? -1 : 1))[0];
-    if (!goal) return null;
+    if (!goal || this.types().get(a.id) === 'race') return null;
     const { easy } = this.plannedRates();
     const demand = raceDemand(goal, raceCategory(goal), this.evaluation(goal.id)()?.demand.factor ?? 1, easy);
     return { goal, c: raceContribution(dosesOf(this.qualities(a)), demand) };
+  }
+
+  /** Ce qui est bien et à corriger dans une sortie d'entraînement (core/run-review.ts) ; null pour une course (voir raceReview) */
+  runReview(a: Activity): RunReview | null {
+    const type = this.types().get(a.id) ?? 'easy';
+    if (type === 'race') return null;
+    const sessions = this.planMatch()?.sessions ?? [];
+    const match = sessions.find((m) => m.runs.includes(a.id)) ?? null;
+    const prev = previousHardOf(a, this.store.activities(), this.types());
+    const prevMatch = prev ? sessions.find((m) => m.runs.includes(prev.id)) ?? null : null;
+    return runReview({
+      activity: a, type, lt1: this.athlete().lt1Hr ?? Math.round(0.8 * this.athlete().hrMax), match,
+      previousHard: prev ? { name: prevMatch?.name ?? typeName(this.types().get(prev.id)), planned: !!(prevMatch && match && !prevMatch.moved && !match.moved) } : null,
+    });
+  }
+
+  /**
+   * Bilan d'une course (sortie classée course) : temps, record sur la distance, niveau, face au chrono prédit la veille (route),
+   * gestion de l'allure, effort compté à part, récupération ; et l'objectif dont elle est le résultat, pour son bilan complet.
+   */
+  raceReview(a: Activity): { review: RaceReview; goal: Goal | null } | null {
+    if (this.types().get(a.id) !== 'race') return null;
+    const acts = this.store.activities();
+    const types = this.types();
+    const goal = (this.store.data()?.goals ?? []).find((g) => g.date.slice(0, 10) === a.date.slice(0, 10) && goalResult(g, acts)?.id === a.id) ?? null;
+    const trail = a.kind === 'trail';
+    const distM = raceDistance(a);
+    const chip = goal?.debrief?.chipSec ?? null;
+    const sec = a.result?.officialSec ?? chip ?? a.durationSec;
+    const timeSource = a.result?.officialSec ? 'officiel' : chip ? 'puce' : 'montre';
+    // Route : même distance ; trail : même parcours (départ à moins de 2 km, distance à 5 % et D+ à 15 % près)
+    const sameCourse = (x: Activity) => trail
+      ? x.kind === 'trail' && Math.abs(x.distanceKm - a.distanceKm) / a.distanceKm < 0.05
+        && Math.abs((x.elevGain ?? 0) - (a.elevGain ?? 0)) <= 0.15 * Math.max(a.elevGain ?? 0, x.elevGain ?? 0, 100)
+        && (a.lat == null || x.lat == null || haversineKm(a.lat, a.lon!, x.lat, x.lon!) < 2)
+      : x.kind !== 'trail' && Math.abs(raceDistance(x) - distM) / distM < 0.01;
+    const previous = acts
+      .filter((x) => x.date < a.date && types.get(x.id) === 'race' && sameCourse(x))
+      .map((x) => ({ date: x.date.slice(0, 10), sec: x.result?.officialSec ?? x.durationSec }));
+    const sex = this.athlete().sex === 'F' ? 'F' : 'M';
+    const cond = this.conditions(a);
+    const worst = cond?.factors.reduce<ConditionsReport['factors'][number] | null>((w, f) => (f.pct < 0 && (!w || f.pct < w.pct) ? f : w), null);
+    const review = raceReview({
+      activity: a, distM, sec, timeSource, trail, previous,
+      predicted: trail ? null : this.predictedBefore(a, distM),
+      conditions: cond ? { pct: -cond.totalPct, main: worst ? worst.label.toLowerCase() : null } : null,
+      level: trail ? null : { ffa: ffaGrade(sex, distM, sec)?.level ?? null, world: worldPct(sex, distM, sec) },
+      doses: this.qualities(a).doses,
+      recoveryDays: recoveryDays(trail ? kmEffort(a) : distM / 1000),
+    });
+    return { review, goal };
+  }
+
+  /** Chrono prédit la veille d'une course sur route (consensus des modèles, sans la montre), du 5 km à 50 km : les modèles partent du 5 km */
+  private predictedBefore(a: Activity, distM: number): number | null {
+    if (distM < 4900 || distM > 50000) return null;
+    const ref = addDays(parseDay(a.date.slice(0, 10)), -1);
+    const probe: Goal = { id: 'probe', name: '', date: a.date.slice(0, 10), distanceKm: distM / 1000, kind: 'road' };
+    const ctx = goalContext(probe, this.store.activities(), this.types(), this.athlete(), ref, {}, null);
+    return consensus(roadModels(probe, ctx))?.seconds ?? null;
   }
 
   /** Course préparée à une date (qualité spécifique) : le premier objectif à venir ce jour-là, chrono visé sinon probable */
@@ -359,4 +423,16 @@ export const strengthOf = (sessions: PlanSession[]) =>
 
 function isArchived(e: GoalEvaluation): boolean {
   return e.daysLeft < 0 || e.result !== null;
+}
+
+/** Nom d'une séance d'après son type, quand elle n'est pas liée au plan */
+function typeName(t: SessionType | undefined): string {
+  return t === 'interval' ? 'fractionné' : t === 'tempo' ? 'tempo' : t === 'long' ? 'sortie longue' : t === 'race' ? 'course' : 'séance';
+}
+
+/** Distance à vol d'oiseau (km) */
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const r = Math.PI / 180;
+  const h = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
 }

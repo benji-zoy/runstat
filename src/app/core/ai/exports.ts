@@ -20,7 +20,7 @@ import { PlanKind, PlanSession, TrainingPlan } from '../../../engine/plan/plan';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace, signedPct } from './md';
 import {
   AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, healthSection, keySessions, levelSection, runRow, similarRuns,
-  followSection, qualityLevelsSection, runQualitiesSection, thresholds, trainingSection, typeLabel, weeks,
+  followSection, qualityLevelsSection, runQualitiesSection, runReviewSection, thresholds, trainingSection, typeLabel, weeks,
 } from './context';
 
 export type AiExportKind = 'run' | 'goal' | 'plan' | 'adjust' | 'debrief' | 'profile';
@@ -419,6 +419,7 @@ export function runExport(a: Activity, input: AiInput, opts: AiOptions, conditio
   lapsSection(doc, a, opts);
   intensitySection(doc, a, input);
   durabilitySection(doc, a);
+  runReviewSection(doc, a, input);
   runQualitiesSection(doc, a, input);
   effortsSection(doc, a, input);
   conditionsSection(doc, conditions);

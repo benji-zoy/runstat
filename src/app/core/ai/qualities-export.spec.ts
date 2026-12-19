@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Activity } from '../models';
-import { AiInput, qualityLevelsSection, runQualitiesSection } from './context';
+import { AiInput, qualityLevelsSection, runQualitiesSection, runReviewSection } from './context';
 import { MdDoc } from './md';
 
 describe('qualités dans les exports IA', () => {
@@ -27,6 +27,18 @@ describe('qualités dans les exports IA', () => {
     expect(md).not.toContain('Économie');
     expect(md).not.toContain('Seuil 3 × 8');
     expect(doc.glossary()).toContain('Qualités travaillées');
+  });
+
+  it('bilan : à garder et à corriger d\'une sortie, faits d\'une course', () => {
+    const run = new MdDoc();
+    runReviewSection(run, a, { reviewOf: () => ({ race: false, facts: [], keep: [{ text: 'Fractions dans la cible', proof: '3 blocs sur 3' }], fix: [] }) } as unknown as AiInput);
+    expect(run.body()).toContain('### À garder, à corriger');
+    expect(run.body()).toContain('À garder : Fractions dans la cible (3 blocs sur 3).');
+    const race = new MdDoc();
+    runReviewSection(race, a, { reviewOf: () => ({ race: true, facts: ['10 km en 43:26'], keep: [], fix: [{ text: 'Départ trop rapide', proof: 'deuxième moitié 4 % plus lente' }] }) } as unknown as AiInput);
+    expect(race.body()).toContain('### Bilan de la course');
+    expect(race.body()).toContain('- 10 km en 43:26');
+    expect(race.body()).toContain('À corriger : Départ trop rapide');
   });
 
   it('profil : niveau par qualité face à la course, et les manques', () => {

@@ -3,30 +3,44 @@ import { Activity } from '../core/models';
 import { ScienceService } from '../core/science.service';
 import { QUALITY_INFO, Quality, QualityDose } from '../core/qualities';
 import { num } from '../core/format';
-import { IconComponent } from './icon';
+import { FindingsComponent } from './findings';
 
-/** Qualité en toutes lettres, avec son article */
+/** Qualité en toutes lettres, avec son article, et « acquis » accordé */
 const THE: Record<Quality, string> = {
   base: 'la base aérobie', threshold: 'le seuil', vo2: 'la VO₂max', durability: 'la durabilité', specific: 'l\'allure spécifique',
   climb: 'la montée', descent: 'la descente', economy: 'l\'économie',
 };
+const ACQUIRED: Record<Quality, string> = {
+  base: 'acquise', threshold: 'acquis', vo2: 'acquise', durability: 'acquise', specific: 'acquise', climb: 'acquise', descent: 'acquise', economy: 'acquise',
+};
+/** Apport d'une sortie pour la course : séance clé dès 20 % de ce que la course demande en une semaine, utile dès 8 % */
+export const KEY_SHARE = 0.2;
+export const USEFUL_SHARE = 0.08;
+
+/** Part de la semaine type en mots : « la moitié », « un tiers »… */
+function fraction(r: number): string {
+  return r >= 1.15 ? 'plus que' : r >= 0.9 ? 'l\'équivalent de' : r >= 0.65 ? 'les deux tiers de' : r >= 0.45 ? 'la moitié de'
+    : r >= 0.3 ? 'un tiers de' : r >= 0.2 ? 'un quart de' : r >= 0.1 ? 'un dixième de' : 'une petite part de';
+}
 
 /** « Ce que cette sortie a travaillé » : une barre par qualité, avec ce qui la justifie (docs/spec-qualites.md, lot 1) */
 @Component({
   selector: 'app-session-qualities',
-  imports: [IconComponent],
+  imports: [FindingsComponent],
   template: `
     @if (view(); as v) {
       <section class="card">
         <span class="label">Ce que cette sortie a travaillé{{ v.estimated ? ' · estimé, sans fichier FIT' : '' }}</span>
         <p class="summary">{{ v.summary }}</p>
         @if (v.apport; as ap) {
-          <p class="apport">
-            <span class="stars" role="img" [attr.aria-label]="ap.stars + ' sur 3'">
-              @for (k of [1, 2, 3]; track k) { <app-icon name="star" [class.on]="k <= ap.stars" /> }
-            </span>
-            <span>Pour {{ ap.goal }} : {{ ap.text }}</span>
-          </p>
+          <div class="apport">
+            <span class="tag" [class]="ap.kind">{{ ap.word }}</span>
+            <span class="muted">pour {{ ap.goal }}</span>
+            <p>{{ ap.text }}</p>
+          </div>
+        }
+        @if (v.review; as r) {
+          <app-findings [keep]="r.keep" [fix]="r.fix" />
         }
         <ul>
           @for (d of v.rows; track d.quality) {
@@ -51,9 +65,15 @@ const THE: Record<Quality, string> = {
             foulée : le seuil et les intervalles longs pour moitié, les courts pour un quart, les côtes en répétitions, les lignes
             droites (½ min chacune) et les éducatifs ; le renfo coché dans le suivi du plan s'y ajoute, c'est ce qui l'améliore le
             plus. La barre compare la dose à une séance type de chaque qualité.
-            Cumulées sur les dernières semaines, elles entrent dans la préparation de tes courses (confiance). Apport pour la course :
-            chaque qualité compte pour son poids dans la course, au prorata de la dose face au repère de la semaine ; la somme dit quelle
-            part de ce que la course demande en une semaine la sortie couvre (une étoile dès 4 %, deux dès 12 %, trois dès 25 %).</p>
+            Cumulées sur les dernières semaines, elles entrent dans la préparation de tes courses (confiance).</p>
+          <p>Pour la course : chaque course demande chaque semaine une dose de chaque qualité (un 10 km, surtout du seuil et de la
+            VO₂max ; un ultra, de la durabilité et de la montée). La sortie est une <b>séance clé</b> si elle couvre au moins 20 % de
+            ce que la course demande en une semaine, toutes qualités pesées selon leur importance pour elle, <b>utile</b> dès 8 %,
+            sinon de l'<b>entretien</b>. Le « % du niveau visé » d'une qualité dit où tu en es sur les dernières semaines (100 % : la
+            dose tenue chaque semaine).</p>
+          <p>À garder, à corriger : face à la séance prévue si elle est liée au plan (note, blocs dans la cible), footing sous ta FC
+            LT1, dernier bloc face aux premiers, fin d'une sortie longue et dérive de la FC à allure égale, séance dure au lendemain
+            d'une autre hors du plan.</p>
         </details>
       </section>
     }
@@ -62,11 +82,13 @@ const THE: Record<Quality, string> = {
     .card { display: grid; gap: 0.6rem; }
     .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .summary { margin: 0; }
-    .apport { margin: 0; display: flex; align-items: center; gap: 0.5rem; font-size: 0.92rem; }
-    .stars { display: inline-flex; gap: 0.1rem; flex: none; }
-    .stars app-icon { width: 1.05rem; height: 1.05rem; color: var(--text-muted); opacity: 0.45; }
-    .stars app-icon.on { color: var(--accent); opacity: 1; }
-    :host ::ng-deep .stars app-icon.on svg { fill: currentColor; }
+    .apport { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; padding: 0.6rem 0.75rem; border-radius: var(--radius-s); background: var(--surface-2); }
+    .apport p { margin: 0; flex-basis: 100%; font-size: 0.92rem; }
+    .tag { font: 700 0.72rem var(--font-body, inherit); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.15rem 0.5rem; border-radius: 999px; }
+    .tag.key { background: var(--accent-fill); color: var(--on-accent); }
+    .tag.useful { border: 1px solid var(--accent); color: var(--accent-text); }
+    .tag.keep { border: 1px solid var(--border); color: var(--text-muted); }
+    app-findings { display: block; padding-bottom: 0.7rem; border-bottom: 1px solid var(--border); }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
     li { display: grid; grid-template-columns: minmax(7.5rem, 10rem) 1fr auto; align-items: center; gap: 0.15rem 0.75rem; }
     li small { grid-column: 1 / -1; font-size: 0.8rem; }
@@ -95,19 +117,37 @@ export class SessionQualitiesComponent {
       summary: `Surtout ${top.length > 1 ? `${top[0]}, puis ${top[1]}` : top[0]}${q.hill === 'repeats' ? ', en séance de côte' : q.hill === 'long' ? ', avec une longue montée' : q.hill === 'descent' ? ', en séance de descente' : ''}.`,
       reference: this.sci.thresholdLabel(),
       apport: this.apport(a),
+      review: this.sci.runReview(a),
     };
   });
 
-  /** « couvre ≈ 25 % de ce que la course demande en une semaine, surtout le seuil (24 min sur 35) » */
+  /**
+   * « Séance clé pour 10km de Blagnac — Elle fait avancer le seuil, ta qualité la plus en retard pour cette course (39 % du niveau
+   * visé) : 24 min, les deux tiers de ce qu'il te faut par semaine (35 min). »
+   */
   private apport(a: Activity) {
     const r = this.sci.contribution(a);
     if (!r || !r.c.parts.length) return null;
-    const pct = Math.round(r.c.share * 100);
     const top = r.c.parts[0];
+    const q = top.quality;
+    // Où en est la qualité pour cette course (seulement si c'est la prochaine, celle de la mémoire des qualités)
+    const ql = this.sci.qualityLoad();
+    const items = ql?.goal?.id === r.goal.id ? ql.report.qualities.filter((x) => x.weight >= 0.05) : [];
+    const it = items.find((x) => x.quality === q);
+    const weakest = items.length > 1 && it && items.every((x) => x.level >= it.level);
+    const lvl = it ? Math.round(it.level * 100) : null;
+    const lead = !it ? `Elle fait surtout avancer ${THE[q]}`
+      : it.level >= 1 ? `Elle entretient ${THE[q]}, déjà ${ACQUIRED[q]} pour cette course`
+        : weakest ? `Elle fait avancer ${THE[q]}, ta qualité la plus en retard pour cette course (${lvl} % du niveau visé)`
+          : it.level < 0.6 ? `Elle fait avancer ${THE[q]}, encore en retard pour cette course (${lvl} % du niveau visé)`
+            : `Elle fait surtout avancer ${THE[q]} (${lvl} % du niveau visé)`;
+    const share = r.c.share;
+    const kind = share >= KEY_SHARE ? 'key' : share >= USEFUL_SHARE ? 'useful' : 'keep';
     return {
       goal: r.goal.name,
-      stars: r.c.stars,
-      text: `couvre ≈ ${pct < 1 ? 'moins de 1' : pct} % de ce que la course demande en une semaine, surtout ${THE[top.quality]} (${Math.round(top.dose)} min sur ${Math.round(top.weekly)}).`,
+      kind,
+      word: kind === 'key' ? 'Séance clé' : kind === 'useful' ? 'Utile' : 'Entretien',
+      text: `${lead} : ${Math.round(top.dose)} min, ${fraction(top.dose / top.weekly)} ce qu'il te faut par semaine (${Math.round(top.weekly)} min).`,
     };
   }
 
