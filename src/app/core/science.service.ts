@@ -1,7 +1,8 @@
 import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
-import { SessionType, bestEfforts, classifyAll, criticalSpeed, personalExponentFromRaces, references } from './science';
+import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, references } from './science';
+import { QualityContext, SessionQualities, sessionQualities, speedOfPace } from './qualities';
 import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow } from './goals';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
@@ -210,6 +211,46 @@ export class ScienceService {
       vdot: t.vdot,
     };
   }
+
+  /** Repères des qualités (allure au seuil COROS, sinon vitesse critique ; LT1 et LT2), sans la course préparée */
+  private readonly qualityBase = computed(() => {
+    const ath = this.athlete();
+    const coros = speedOfPace(this.store.data()?.fitness?.thresholdPace);
+    const cs = this.criticalSpeed()?.cs ?? null;
+    return {
+      thresholdSpeed: coros ?? cs,
+      thresholdSource: coros ? 'coros' : cs ? 'cs' : null,
+      lt1: ath.lt1Hr ?? Math.round(0.8 * ath.hrMax),
+      lt2: ath.lt2Hr ?? Math.round(0.89 * ath.hrMax),
+    } satisfies Omit<QualityContext, 'goal'>;
+  });
+
+  /** « ton allure au seuil (4:22 /km) », pour dire à quoi les blocs sont comparés */
+  readonly thresholdLabel = computed(() => {
+    const b = this.qualityBase();
+    if (!b.thresholdSpeed) return 'ta FC au seuil (pas d\'allure au seuil connue)';
+    const s = Math.round(1000 / b.thresholdSpeed);
+    const p = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} /km`;
+    return b.thresholdSource === 'coros' ? `ton allure au seuil (${p}, COROS)` : `ta vitesse critique (${p})`;
+  });
+
+  /**
+   * Qualités travaillées par une sortie (core/qualities.ts), la qualité spécifique face à la course préparée à cette date :
+   * le premier objectif à venir ce jour-là, à son chrono visé, sinon à son chrono probable.
+   */
+  qualities(a: Activity): SessionQualities {
+    const g = (this.store.data()?.goals ?? [])
+      .filter((x) => x.date >= a.date)
+      .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))[0];
+    let goal: QualityContext['goal'] = null;
+    if (g) {
+      const sec = g.targetSec ?? this.evaluation(g.id)()?.predicted ?? null;
+      const trail = g.kind === 'trail';
+      if (sec) goal = { name: g.name, paceSec: sec / (trail ? goalKmEffort(g) : g.distanceKm), trail };
+    }
+    return sessionQualities(a, { ...this.qualityBase(), goal });
+  }
+
 }
 
 function isArchived(e: GoalEvaluation): boolean {
