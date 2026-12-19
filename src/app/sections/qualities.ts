@@ -162,7 +162,7 @@ export class QualitiesSection {
   });
 
   protected amount(q: Quality, x: number): string {
-    return q === 'economy' ? `${String(Math.round(x * 10) / 10).replace('.', ',')} rép.` : `${Math.round(x)} min`;
+    return `${Math.round(x)} min`;
   }
 
   protected trend(q: QualityStatus): string {

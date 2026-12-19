@@ -32,7 +32,9 @@ import { num } from '../core/format';
             car la vitesse n'y dit plus l'effort. Base aérobie : toute minute d'endurance, celles au-delà de ton seuil anaérobie pour
             moitié. Durabilité : minutes au-delà de 1 h 15, × 1,3 au plus si la fin est plus rapide
             sans perte d'efficacité. Spécifique : minutes près de l'allure de la course que tu prépares à cette date. Économie et
-            foulée : lignes droites, accélérations et côtes courtes. La barre compare la dose à une séance type de chaque qualité.
+            foulée : le seuil et les intervalles longs pour moitié, les courts pour un quart, les côtes en répétitions, les lignes
+            droites (½ min chacune) et les éducatifs ; le renfo coché dans le suivi du plan s'y ajoute, c'est ce qui l'améliore le
+            plus. La barre compare la dose à une séance type de chaque qualité.
             Cumulées sur les dernières semaines, elles entrent dans la préparation de tes courses (confiance).</p>
         </details>
       </section>
@@ -79,6 +81,6 @@ export class SessionQualitiesComponent {
     return Math.min(100, Math.round(this.ratio(d) * 100));
   }
   protected value(d: QualityDose) {
-    return d.quality === 'economy' ? `${num(d.dose, d.dose % 1 ? 1 : 0)} rép.` : `${Math.round(d.dose)} min`;
+    return `${num(d.dose, d.dose % 1 ? 1 : 0)} min`;
   }
 }

@@ -325,6 +325,16 @@ describe('calendrier des séances prévues', () => {
     expect(easy.label).toMatch(/sous ton niveau/);
   });
 
+  it('compte le renfo coché dans l’économie de course', () => {
+    const econ = (strength: { date: string; dose: number }[]) => evaluateGoal(goal, goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, null, null, null, strength), today, acts)!
+      .readiness.find((r) => r.quality === 'economy')!;
+    const renfo = ['2026-09-22', '2026-09-25', '2026-09-29', '2026-10-02', '2026-10-06'].map((date) => ({ date, dose: 15 }));
+    expect(econ(renfo).score).toBeGreaterThan(econ([]).score + 0.3);
+    // Une séance cochée après le jour d'évaluation ne compte pas
+    expect(econ([{ date: '2026-10-20', dose: 15 }]).score).toBe(econ([]).score);
+    expect(econ([]).leverLabel).toBe('Renfo et pliométrie 2 fois par semaine');
+  });
+
   it('proportionne les repères des qualités à l’objectif face au niveau', () => {
     const ctx = goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, null);
     const level = evaluateGoal(goal, ctx, today, acts)!.base;

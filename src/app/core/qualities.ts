@@ -28,7 +28,7 @@ export const QUALITY_INFO: Record<Quality, { label: string; unit: string; ref: n
   specific: { label: 'Spécifique', unit: 'min', ref: 20, text: 'Temps à l\'allure de la course préparée.' },
   climb: { label: 'Montée', unit: 'min', ref: 12, text: 'Force et rendement en côte.' },
   descent: { label: 'Descente', unit: 'min', ref: 10, text: 'Technique et résistance des muscles en descente (trail).' },
-  economy: { label: 'Économie et foulée', unit: 'rép.', ref: 5, text: 'Lignes droites, sprints et côtes courtes : réactivité, coût de la foulée.' },
+  economy: { label: 'Économie et foulée', unit: 'min', ref: 15, text: 'Coût de la foulée à toute allure : renfo et pliométrie, seuil et intervalles longs, côtes intenses, lignes droites et éducatifs.' },
 };
 
 export interface QualityDose {
@@ -71,6 +71,29 @@ const LONG_FROM_MIN = 75;
 const FINISH_MAX = 0.3;
 /** Spécifique : noyau triangulaire, poids 1 à l'allure visée, 0 à ± 6 % */
 const SPECIFIC_BAND = 0.06;
+/**
+ * Économie de course (minutes équivalentes), d'après la littérature : renfo lourd et pliométrie, 2 à 3 fois par semaine, ont
+ * l'effet le plus net (méta-analyses de Balsalobre-Fernández 2016 et Llanos-Lagos 2024 : 2 à 8 %) ; course intensive continue et
+ * intervalles longs, +3 % en 6 semaines, intervalles courts presque rien (Franch 1998) ; côtes intenses, +2,4 % (Barnes 2013) ;
+ * lignes droites et éducatifs : stimulation neuromusculaire, preuve indirecte. Une séance de renfo cochée vaut `STRENGTH_DOSE`.
+ */
+const ECON = { threshold: 0.5, tempo: 0.25, longRep: 0.5, shortRep: 0.25, hillRepeats: 1, hillLong: 0.5, stride: 0.5, drills: 5 };
+/** Répétition courte (s) : en deçà, l'effet sur l'économie est faible (Franch 1998) */
+const SHORT_REP_SEC = 120;
+/** Dose d'économie d'une séance de renfo du bas du corps ou de pliométrie (faite, ou prévue au plan) */
+export const STRENGTH_DOSE = 15;
+
+/**
+ * Dose d'économie d'une séance de renfo d'après son nom : bas du corps, pliométrie ou corps entier `STRENGTH_DOSE` ; gainage
+ * seul, un tiers ; haut du corps, mobilité, étirements : rien (les études portent sur les jambes : squats, fentes, sauts).
+ */
+export function strengthDose(name: string): number {
+  const n = name.toLowerCase();
+  if (/bas du corps|jambes?|pliom|sauts?|squat|fentes?|mollets?|lower|plyo/.test(n)) return STRENGTH_DOSE;
+  if (/haut du corps|bras|[ée]paules?|pectoraux|upper|mobilit|[ée]tirements?|yoga|souplesse/.test(n)) return 0;
+  if (/gainage|abdos?|tronc|core/.test(n)) return STRENGTH_DOSE / 3;
+  return STRENGTH_DOSE;
+}
 
 /** Séance de côte : pente moyenne des blocs en montée (route, trail), en descente (trail) ; long bloc en côte */
 const UP_GRADE = { road: 0.04, trail: 0.08 };
@@ -181,7 +204,10 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
     const min = minutes(a.durationSec);
     const hr = a.avgHr ?? 0;
     add('base', hr && hr >= ctx.lt2 ? 0.3 * min : hr && hr >= ctx.lt1 ? 0.6 * min : min, 'durée et FC moyenne');
-    if (hr >= ctx.lt1 && hr < ctx.lt2 && min >= 20) add('threshold', 0.3 * min, 'FC moyenne entre tes deux seuils');
+    if (hr >= ctx.lt1 && hr < ctx.lt2 && min >= 20) {
+      add('threshold', 0.3 * min, 'FC moyenne entre tes deux seuils');
+      add('economy', ECON.threshold * 0.3 * min, 'allure soutenue d\'après la FC moyenne');
+    }
     if (min > LONG_FROM_MIN) add('durability', min - LONG_FROM_MIN, `${mn(min - LONG_FROM_MIN)} au-delà de 1 h 15`);
     if (HILL_NAME.test(a.name)) add('climb', Math.min(10, (a.elevGain ?? 0) / 15), `${a.elevGain ?? 0} m de D+, séance de côte d'après son nom`);
     return finish(out, null, true);
@@ -204,7 +230,7 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
   // Blocs de travail. Ceux de la séance de côte se jugent à la FC (la vitesse n'y dit plus l'effort), les autres à leur
   // vitesse ramenée au plat face au seuil (sauf en trail, où le terrain et la FC disent l'effort)
   let intense = 0, strides = 0, shortHills = 0;
-  let thr = 0, thrN = 0, vo2 = 0, vo2N = 0, tempo = 0, hillVo2 = 0, hillThr = 0;
+  let thr = 0, thrN = 0, vo2 = 0, vo2N = 0, vo2Short = 0, tempo = 0, hillVo2 = 0, hillThr = 0;
   for (const b of blocks) {
     if (inHill.has(b)) {
       if (b.dur < 45) shortHills++;
@@ -217,7 +243,7 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
     if (b.dur < 30 || b.dist < 150) { strides++; continue; }
     if (!ctx.thresholdSpeed || trail) continue;
     const r = flatSpeed(b) / ctx.thresholdSpeed;
-    if (r >= THRESHOLD_HIGH && b.dur <= VO2_MAX_SEC) { vo2 += b.dur; vo2N++; }
+    if (r >= THRESHOLD_HIGH && b.dur <= VO2_MAX_SEC) { vo2 += b.dur; vo2N++; if (b.dur < SHORT_REP_SEC) vo2Short += b.dur; }
     else if (r >= THRESHOLD_LOW) { thr += b.dur; thrN++; }
     else if (r >= TEMPO_LOW) tempo += b.dur;
   }
@@ -245,17 +271,30 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
         const r = 1000 / gap / ctx.thresholdSpeed;
         if (r >= THRESHOLD_LOW) kThr += sec; else if (r >= TEMPO_LOW) kTempo += sec;
       }
-      if (kThr >= 300) add('threshold', minutes(kThr), `${mn(minutes(kThr))} en continu à l'allure du seuil ou plus vite${ref}`);
-      if (kTempo >= 600) add('threshold', 0.5 * minutes(kTempo), `${mn(minutes(kTempo))} en continu un peu sous le seuil, comptées pour moitié`);
+      if (kThr >= 300) {
+        add('threshold', minutes(kThr), `${mn(minutes(kThr))} en continu à l'allure du seuil ou plus vite${ref}`);
+        add('economy', ECON.threshold * minutes(kThr), `${mn(minutes(kThr))} de course intensive continue, pour moitié`);
+      }
+      if (kTempo >= 600) {
+        add('threshold', 0.5 * minutes(kTempo), `${mn(minutes(kTempo))} en continu un peu sous le seuil, comptées pour moitié`);
+        add('economy', ECON.tempo * minutes(kTempo), `${mn(minutes(kTempo))} un peu sous le seuil, pour un quart`);
+      }
     } else if (z3[2] >= 300) {
       add('threshold', minutes(z3[2]), `${mn(minutes(z3[2]))} au-delà de ta FC au seuil (${ctx.lt2} bpm)`);
+      add('economy', ECON.threshold * minutes(z3[2]), `${mn(minutes(z3[2]))} de course intensive, pour moitié`);
     }
   }
 
-  // Économie et foulée : lignes droites, sprints, côtes courtes, éducatifs
-  if (strides) add('economy', 0.5 * strides, `${strides} lignes droites ou accélérations courtes`);
-  if (shortHills && hill !== 'descent') add('economy', 0.75 * shortHills, `${shortHills} côtes courtes`);
-  if (DRILL_NAME.test(a.name)) add('economy', 3, 'éducatifs d\'après le nom de la séance');
+  // Économie et foulée : seuil et intervalles longs, côtes intenses, lignes droites, éducatifs (le renfo coché s'ajoute à part)
+  if (thr) add('economy', ECON.threshold * minutes(thr), `${mn(minutes(thr))} au seuil, pour moitié`);
+  if (tempo) add('economy', ECON.tempo * minutes(tempo), `${mn(minutes(tempo))} un peu sous le seuil, pour un quart`);
+  if (vo2 - vo2Short) add('economy', ECON.longRep * minutes(vo2 - vo2Short), `${mn(minutes(vo2 - vo2Short))} d'intervalles longs, pour moitié`);
+  if (vo2Short) add('economy', ECON.shortRep * minutes(vo2Short), `${mn(minutes(vo2Short))} d'intervalles courts, pour un quart`);
+  if (hill === 'repeats') add('economy', ECON.hillRepeats * minutes(hillSec), `${mn(minutes(hillSec))} de côtes en répétitions`);
+  else if (hill === 'long') add('economy', ECON.hillLong * minutes(hillSec), `${mn(minutes(hillSec))} de long bloc en côte, pour moitié`);
+  else if (shortHills >= 4 && hill !== 'descent') add('economy', ECON.stride * shortHills, `${shortHills} côtes courtes`);
+  if (strides) add('economy', ECON.stride * strides, `${strides} lignes droites ou accélérations courtes (½ min chacune)`);
+  if (DRILL_NAME.test(a.name)) add('economy', ECON.drills, 'éducatifs d\'après le nom de la séance');
 
   // Durabilité : au-delà de 1 h 15, plus si la fin est plus rapide sans dérive
   const min = minutes(a.durationSec);
@@ -397,7 +436,8 @@ function pieces(parts: ReturnType<typeof parseSteps>, easySpeed: number, thr: nu
  * VO₂max au-delà de 106 % jusqu'à 8 min, × 1,5 ; seuil de 92 à 106 % ; tempo pour moitié ; sinon zone 3, 4, 5 ou FC face à
  * LT1 et LT2), lignes droites sous 30 s, côtes d'après le nom, spécifique au noyau de ± 6 % de l'allure visée ; base = les
  * étapes faciles et tempo, les autres pour moitié ; montée et descente par minute d'après tes séances de même nature.
- * Sans étapes : dose type de la nature × durée. Durabilité : minutes au-delà de 1 h 15 dans les deux cas. Renfo : rien.
+ * Sans étapes : dose type de la nature × durée. Durabilité : minutes au-delà de 1 h 15 dans les deux cas. Renfo et pliométrie :
+ * économie (`STRENGTH_DOSE`), la mobilité seule rien. Économie des étapes : mêmes parts que pour une sortie (`ECON`).
  */
 export function plannedQualities(
   s: Pick<PlannedSession, 'name' | 'durationSec' | 'distanceKm' | 'steps' | 'kind'>,
@@ -406,7 +446,13 @@ export function plannedQualities(
   easyPaceSec: number,
 ): Doses {
   const out = zero();
-  const nature = natureOfKind(s.kind ?? inferKind(s.name));
+  const kind = s.kind ?? inferKind(s.name);
+  if (kind === 'strength') {
+    // Renfo du bas du corps et pliométrie : l'effet le plus net sur l'économie (haut du corps, mobilité : rien)
+    out.economy = strengthDose(s.name);
+    return out;
+  }
+  const nature = natureOfKind(kind);
   if (!nature) return out;
   const easySpeed = 1000 / easyPaceSec;
   const thr = ctx.thresholdSpeed;
@@ -428,7 +474,7 @@ export function plannedQualities(
   let specific = 0;
   for (const p of ps) {
     if (p.sec < 30 || p.dist < 150) {
-      if (hillNamed) out.economy += 0.75; else out.economy += 0.5;
+      out.economy += ECON.stride;
       continue;
     }
     // Classe de l'étape : facile, tempo (pour moitié), seuil, VO₂max
@@ -445,13 +491,14 @@ export function plannedQualities(
     if (hillNamed && cls !== 'easy' && p.sec <= VO2_MAX_SEC) {
       // Côte : la montée est le travail, l'effort (FC) compte en seuil ou en VO₂max sans le bonus de vitesse
       out.climb += m;
+      out.economy += ECON.hillRepeats * m;
       if (cls === 'vo2') out.vo2 += m; else if (cls === 'threshold') out.threshold += m; else out.threshold += 0.5 * m;
       out.base += 0.5 * m;
       continue;
     }
-    if (cls === 'vo2') { out.vo2 += VO2_FACTOR * m; out.base += 0.5 * m; }
-    else if (cls === 'threshold') { out.threshold += m; out.base += 0.5 * m; }
-    else if (cls === 'tempo') { out.threshold += 0.5 * m; out.base += m; }
+    if (cls === 'vo2') { out.vo2 += VO2_FACTOR * m; out.base += 0.5 * m; out.economy += (p.sec < SHORT_REP_SEC ? ECON.shortRep : ECON.longRep) * m; }
+    else if (cls === 'threshold') { out.threshold += m; out.base += 0.5 * m; out.economy += ECON.threshold * m; }
+    else if (cls === 'tempo') { out.threshold += 0.5 * m; out.base += m; out.economy += ECON.tempo * m; }
     else out.base += m;
     if (goal && p.speed) {
       const pace = 1000 / p.speed;
@@ -461,7 +508,7 @@ export function plannedQualities(
   // Temps hors étapes (échauffement non écrit) : facile
   if (sec > stepSec) out.base += (sec - stepSec) / 60;
   if (specific >= 60) out.specific = specific / 60;
-  if (DRILL_NAME.test(s.name)) out.economy += 3;
+  if (DRILL_NAME.test(s.name)) out.economy += ECON.drills;
   // Terrain : jamais écrit dans les étapes, d'après tes séances de même nature (hors côtes déjà comptées)
   if (!hillNamed) out.climb += rate.climb * min;
   out.descent += rate.descent * min;

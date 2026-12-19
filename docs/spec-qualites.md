@@ -47,7 +47,7 @@ proche de l'allure au seuil. LT1 (`lt1Hr`) pour le facile.
 | **Spécifique** | Temps à l'allure de la course visée | Minutes à ± 6 % de l'allure cible, poids 1 à l'allure, 0 à ± 6 % ; **propre à chaque objectif** |
 | **Montée** | Force et rendement en côte | Séance de côte détectée (§ 3.2) : temps de travail en montée ; trail : minutes sur pente ≥ 8 % + 0,4 × 3-8 % ; route hors séance : au rabais (½ et 0,15) |
 | **Descente** (trail seulement) | Technique, résistance musculaire à l'excentrique | Séance de descente détectée : temps de travail en descente ; sinon D− et vitesse sur pente ≤ −8 % face au plat (`terrain`) |
-| **Économie et foulée** | Coût énergétique, réactivité, force | Lignes droites et sprints courts (blocs < 30 s), côtes courtes (< 45 s), renfo coché (`plan-links` `done`, bas du corps compté double), éducatifs si nommés |
+| **Économie et foulée** | Coût énergétique de la foulée, à toute allure | Renfo et pliométrie cochés (15 min équivalentes par séance), seuil et intervalles longs pour moitié, courts pour un quart, côtes en répétitions, lignes droites (½ min chacune), éducatifs si nommés (révisé le 19 déc., voir § 11) |
 
 Règles :
 - **Vitesse d'abord, FC en dernier recours.** La FC ne juge que les côtes et le trail (la vitesse n'y dit plus l'effort) :
@@ -206,9 +206,17 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
 4. Doses des séances prévues (étapes) ; les qualités remplacent les critères de la préparation dans `evaluateGoal` ; leviers. **Fait**
    (`plannedQualities`, `typicalRates`, `qualityItems`). Choix en codant : la base reste dans le volume (Tanda), pas de critère à
    part ; « Durabilité » mesurée (perte d'efficacité) gardée, renommée « Tenue en fin de sortie longue » (elle dit le résultat, la
-   qualité dit la dose) ; sans plan, `projected` = le repère tenu chaque semaine (leviers). Sur tes données : 10 km de Blagnac
-   27 → 24 % (avec le plan : seuil, VO₂max, spécifique couverts ; économie à 5 %, deux séances de lignes droites seulement, levier
-   +3) ; trail de Quillan 22 → 19 % (montée 49 %, descente 32 %, seuil 52 % en décembre).
+   qualité dit la dose) ; sans plan, `projected` = le repère tenu chaque semaine (leviers). Sur tes données (après la révision de l'économie ci-dessous) : 10 km de Blagnac
+   27 → 26 % (avec le plan : seuil, VO₂max, spécifique couverts ; économie 17 % aujourd'hui, aucun renfo coché, 81 % au début
+   de l'affûtage avec le renfo des jambes et le seuil du plan) ; trail de Quillan 22 → 19 % (montée 49 %, descente 32 %, seuil 52 % en décembre).
+   **Économie revue** (19 déc., remarque : « ce n'est pas que des lignes droites, c'est surtout le seuil et garder une bonne
+   foulée à toute allure ») : d'après la littérature, renfo lourd et pliométrie 2 à 3 fois par semaine ont l'effet le plus net
+   (méta-analyses Balsalobre-Fernández 2016, Llanos-Lagos 2024 ; 2 à 8 % selon la revue de Barnes et Kilding 2015) ; la course
+   intensive continue et les intervalles longs, +3 % en 6 semaines, les intervalles courts presque rien (Franch 1998) ; les côtes
+   intenses, +2,4 % (Barnes 2013) ; les lignes droites n'ont qu'une preuve indirecte (neuromusculaire). Garder son économie dans la
+   fatigue relève de la durabilité (sorties longues et volume : économie mieux tenue). Dose en minutes équivalentes : renfo coché
+   15, seuil × ½, tempo × ¼, intervalles ≥ 2 min × ½, plus courts × ¼, côtes en répétitions × 1, lignes droites ½ min, éducatifs 5 ;
+   repère 50 min par semaine (5 et 10 km), 45 (semi), 40 (marathon, trail), 30 (ultra) ; plafond d'une séance 30.
 5. Bilan du plan (semaine, cycle, course) ; export IA.
 6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu).
 

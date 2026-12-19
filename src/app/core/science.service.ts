@@ -2,14 +2,15 @@ import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, references } from './science';
-import { QualityContext, SessionQualities, sessionQualities, speedOfPace } from './qualities';
+import { QualityContext, SessionQualities, sessionQualities, speedOfPace, strengthDose } from './qualities';
+import type { PlanSession } from '../../engine/plan/plan';
 import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow, raceCategory } from './goals';
 import { DatedDoses, QualityReport, qualityReport, raceDemand } from './quality-load';
 import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, TrainingPlan } from './models';
-import { goalPlanned, loadRates, planCalendar, upcomingPlanned } from './plan';
+import { goalPlanned, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
 import { MatchRun, PlanMatch, SessionState, matchPlan } from '../../engine/plan/match';
 import { isoDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
@@ -98,6 +99,11 @@ export class ScienceService {
   });
 
   /** Rapprochement séances prévues ↔ sorties faites (src/engine/plan/match.ts) ; null sans plan */
+  /** Séances de renfo faites (cochées dans le suivi du plan) et leur dose d'économie de course (`strengthDose`, selon le nom) */
+  readonly strengthDone = computed(() => (this.planMatch()?.sessions ?? [])
+    .filter((s) => s.kind === 'strength' && s.state === 'done')
+    .map((s) => ({ date: s.date, dose: strengthDose(s.name) })));
+
   readonly planMatch = computed<PlanMatch | null>(() => {
     const cal = this.planCalendar();
     if (!cal.length) return null;
@@ -114,7 +120,7 @@ export class ScienceService {
     const goals = d.goals ?? [];
     const goal = plan === undefined ? g : { ...g, plan: plan ?? undefined };
     const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
-    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null), this.today, acts);
+    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? []))), this.today, acts);
   }
 
   private readonly evaluations = new Map<string, Signal<GoalEvaluation | null>>();
@@ -278,10 +284,16 @@ export class ScienceService {
         activity: a,
         doses: Object.fromEntries(sessionQualities(a, ctx).doses.map((d) => [d.quality, d.dose])) as DatedDoses['doses'],
       }));
-    return { goal, report: qualityReport(sessions, demand, at), sessions, at };
+    const strength = this.strengthDone().filter((x) => x.dose > 0 && x.date >= from && x.date <= at)
+      .map((x) => ({ date: x.date, doses: { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: x.dose } }));
+    return { goal, report: qualityReport([...sessions, ...strength], demand, at), sessions, at };
   });
 
 }
+
+/** Renfo d'un plan, avec sa dose d'économie de course (`strengthDose`, selon le nom) */
+export const strengthOf = (sessions: PlanSession[]) =>
+  sessions.filter((s) => s.kind === 'strength').map((s) => ({ date: s.date, dose: strengthDose(s.name) }));
 
 function isArchived(e: GoalEvaluation): boolean {
   return e.daysLeft < 0 || e.result !== null;

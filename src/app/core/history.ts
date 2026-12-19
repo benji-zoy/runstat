@@ -99,11 +99,13 @@ export function confidencePoint(
   goal: Goal, ref: Date, acts: Activity[], types: Map<string, SessionType>, athlete: Athlete, health: Health | null,
   planned: PlannedCalendar | null = null,
   thresholdPace: string | null = null,
+  strength: { date: string; dose: number }[] = [],
+  strengthPlanned: { date: string; dose: number }[] = [],
 ): ConfidencePoint | null {
   const daysLeft = Math.round((parseDay(goal.date).getTime() - ref.getTime()) / DAY_MS);
   // La prévision météo n'existait pas encore à plus de 15 jours
   const g: Goal = daysLeft > 15 ? { ...goal, forecast: null } : goal;
-  const e = evaluateGoal(g, goalContext(g, acts, types, athlete, ref, {}, health, planned, null, thresholdPace), ref, acts);
+  const e = evaluateGoal(g, goalContext(g, acts, types, athlete, ref, {}, health, planned, null, thresholdPace, strength, planned ? strengthPlanned : []), ref, acts);
   return e ? { date: isoDay(ref), daysLeft, index: e.index, predicted: e.predicted, scenario: e.projection.scenario } : null;
 }
 

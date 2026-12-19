@@ -636,7 +636,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 
 ## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
 
-Lots 1 à 4 codés : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
+Lots 1 à 4 codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
 de la confiance (lot 4 ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
@@ -650,6 +650,11 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   long bloc ≥ 6 min à ≥ 5 % sur route ; analyse sans D+ par bloc : temps de travail face au temps en montée), sinon terrain (plein en trail,
   au rabais sur route), temps des blocs retiré. Descente : répétitions en descente (trail, ≥ 8 %), sinon pentes ≤ −8 %, affichée en trail
   seulement. Hors côte, la vitesse d'un bloc est ramenée au plat (Minetti, pente nette du bloc) avant d'être comparée au seuil.
+  Économie et foulée (minutes équivalentes, `ECON`, d'après la littérature) : renfo et pliométrie cochés dans le suivi du plan
+  (`strengthDone` du service, `strengthDose` d’après le nom : bas du corps et pliométrie 15, gainage seul 5, haut du corps et mobilité 0 ; Balsalobre-Fernández 2016, Llanos-Lagos 2024 : l'effet le plus net),
+  seuil et intervalles longs ≥ 2 min pour moitié, courts pour un quart (Franch 1998), côtes en répétitions entièrement, long bloc en
+  côte pour moitié (Barnes 2013), lignes droites ½ min chacune, éducatifs nommés 5 ; repère de 50 min par semaine (10 km) à 30 (ultra).
+  Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
 - Lot 3 (`core/quality-load.ts`, `sections/qualities.ts`, Comprendre › Quelles qualités je travaille ?) : mémoire exponentielle par qualité
   (`TAU` : base 42 j … VO₂max 21 j), dose d'une séance plafonnée (`SESSION_CAP`, un quart au-delà : base 150 min, durabilité 120…) ;
   `raceDemand` : poids fixes (somme 1) interpolés sur le log de la distance (5 km → marathon), trail et ultra avec montée et descente
@@ -664,8 +669,8 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   tenu chaque semaine d'ici l'affûtage (`acquiredHolding`), qui sert aux leviers (`leverLabel` : « Plus de seuil : ≈ 35 min par
   semaine »). Allure au seuil COROS passée à `goalContext` (dernier paramètre, aussi pour l'historique de la confiance) ; doses des
   sorties gardées par sortie et par repères (`dosesOf`). Critère « Durabilité » mesurée renommé « Tenue en fin de sortie longue ».
-  Tests : `core/qualities.spec.ts` (séances prévues), `core/goals.spec.ts`. Économie : lignes droites
-  (blocs < 30 s), côtes courtes, éducatifs nommés. Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
+  Renfo prévu au plan : `STRENGTH_DOSE` en économie (mobilité seule : rien) ; renfo coché passé à `goalContext` (`strength`, aussi
+  pour l'historique). Tests : `core/qualities.spec.ts` (séances prévues), `core/goals.spec.ts`.
 
 ## Cycles sans course (`core/cycle.ts`, `pages/cycle.ts`, `/cycles/:id`)
 

@@ -34,7 +34,7 @@ import { Segment, Waypoint, courseSegments, courseWaypoints, fitTimeline, nightH
 import { Terrain, activityEffortKm, personalTerrain, segmentsEffortKm } from './terrain';
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from './health';
 import { addDays, dayMs, daysFromIso, isoDay, parseDay } from './stats';
-import { QUALITIES, QUALITY_INFO, Quality, QualityContext, TypicalRates, plannedQualities, sessionQualities, speedOfPace, typicalRates } from './qualities';
+import { QUALITIES, QUALITY_INFO, Quality, QualityContext, STRENGTH_DOSE, TypicalRates, plannedQualities, sessionQualities, speedOfPace, typicalRates } from './qualities';
 import { DayDoses, TAU, acquiredAt, acquiredHolding, levelOf, raceDemand, targetOf } from './quality-load';
 import { Mix, PaceClass, PaceTable, modelOfPlanned, modelOfRuns, paceTable, tandaWindow } from './training-mix';
 
@@ -116,6 +116,10 @@ export interface GoalContext {
   follow?: PlanFollow | null;
   /** Repères des qualités (allure au seuil, LT1, LT2) ; absent : vitesse critique et seuils de l'athlète */
   quality?: Omit<QualityContext, 'goal'>;
+  /** Séances de renfo faites (cochées dans le suivi du plan) et leur dose d'économie (`strengthDose`) */
+  strength?: { date: string; dose: number }[];
+  /** Renfo prévu par le plan d'ici la course (hors calendrier de l'évaluation, qui ne compte que la course) */
+  strengthPlanned?: { date: string; dose: number }[];
 }
 
 /** Plan suivi : assiduité des séances clés des 4 dernières semaines, qui tempère ce que le calendrier promet */
@@ -179,6 +183,8 @@ export function goalContext(
   planned: PlannedCalendar | null = null,
   follow: PlanFollow | null = null,
   thresholdPace: string | null = null,
+  strength: { date: string; dose: number }[] = [],
+  strengthPlanned: { date: string; dose: number }[] = [],
 ): GoalContext {
   const race = parseDay(goal.date);
   const past = race <= today;
@@ -201,6 +207,8 @@ export function goalContext(
     terrain: personalTerrain(acts, ref, athlete, goal.kind === 'trail'),
     calendar: goalCalendar(goal, planned, acts, ref, past),
     follow: past ? null : follow,
+    strength: strength.filter((x) => x.date <= isoDay(ref)),
+    strengthPlanned: past ? [] : strengthPlanned.filter((x) => x.date > isoDay(ref) && x.date < goal.date),
     quality: {
       thresholdSpeed: thrSpeed ?? cs?.cs ?? null,
       thresholdSource: thrSpeed ? 'coros' : cs ? 'cs' : null,
@@ -812,10 +820,10 @@ function qualityAdvice(q: Quality, w: number, by: string, paceTxt: string, thrTx
       ? { lever: `Du dénivelé : ≈ ${n} min de montée par semaine`, advice: `Du dénivelé : côtes en semaine, trail le week-end, ≈ ${n} min de montée par semaine d'ici le ${by}.` }
       : { lever: `Des côtes : ≈ ${n} min par semaine`, advice: `Une séance de côtes (ex. 8 × 45 s, ou un long bloc en montée) : ≈ ${n} min par semaine d'ici le ${by}.` };
     case 'descent': return { lever: `Des descentes : ≈ ${n} min par semaine`, advice: `Des descentes travaillées (pente de 8 % et plus, en relâchant) pour les quadriceps : ≈ ${n} min par semaine d'ici le ${by}.` };
-    case 'economy': {
-      const reps = Math.max(2, Math.round(2 * w));
-      return { lever: `Des lignes droites : ≈ ${reps} par semaine`, advice: `Des lignes droites après un footing (ex. 6 × 20 s, deux fois par semaine) ou des éducatifs : ≈ ${reps} par semaine.` };
-    }
+    case 'economy': return {
+      lever: 'Renfo et pliométrie 2 fois par semaine',
+      advice: `Ce qui améliore le plus l'économie : renfo des jambes et pliométrie 2 fois par semaine (squats, fentes, mollets, sauts : 20 à 30 min, à cocher dans Journal › Plan), puis le seuil et les intervalles longs, des côtes courtes et intenses, des lignes droites après un footing : ≈ ${n} min équivalentes par semaine d'ici le ${by}.`,
+    };
     default: return { lever: QUALITY_INFO[q].label, advice: '' };
   }
 }
@@ -844,8 +852,13 @@ function qualityItems(
   const past = ctx.acts.filter((a) => a.date.slice(0, 10) >= from && a.date.slice(0, 10) <= refDay).map((a) => ({ activity: a, doses: dosesOf(a, qctx) }));
   const easy = paceTable(ctx.acts, ctx.types, ctx.ref)?.easy ?? 360;
   const demand = raceDemand(goal, raceCategory(goal), factor, easy);
-  const now = acquiredAt(past, isoDay(ctx.trainingRef ?? ctx.ref));
-  const today = acquiredAt(past, refDay);
+  // Renfo coché : économie de course (pas une sortie, donc ni doses types ni autres qualités)
+  const strength: DayDoses[] = (ctx.strength ?? []).filter((x) => x.dose > 0 && x.date >= from && x.date <= refDay).map((x) => ({
+    date: x.date, doses: { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: x.dose },
+  }));
+  const done = [...past, ...strength];
+  const now = acquiredAt(done, isoDay(ctx.trainingRef ?? ctx.ref));
+  const today = acquiredAt(done, refDay);
   const end = isoDay(deadline);
   const days = Math.max(0, daysBetween(ctx.ref, deadline));
   let proj: Record<Quality, number> | null = null;
@@ -858,8 +871,11 @@ function qualityItems(
       for (const q of QUALITIES) d[q] *= f;
       return { date: x.date, doses: d };
     });
+    for (const x of ctx.strengthPlanned ?? []) {
+      if (x.date <= end && x.dose > 0) sessions.push({ date: x.date, doses: { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: f * x.dose } });
+    }
     planned = Object.fromEntries(QUALITIES.map((q) => [q, sessions.reduce((t, x) => t + x.doses[q], 0)])) as Record<Quality, number>;
-    proj = acquiredAt([...past, ...sessions], end);
+    proj = acquiredAt([...done, ...sessions], end);
   }
   const by = shortDate(deadline);
   const paceTxt = paceStr(paceSec);
@@ -871,10 +887,9 @@ function qualityItems(
     if (q === 'base' || w < 0.005) continue;
     const W = demand.weekly[q];
     const K = targetOf(q, W);
-    const unit = q === 'economy' ? 'rép.' : 'min';
+    const unit = 'min';
     const perWeek = (a: number) => (a * 7) / TAU[q];
-    // Dans les phrases, l'économie se dit en lignes droites (une répétition-équivalent = deux lignes droites)
-    const said = (x: number) => (q === 'economy' ? `${fr(2 * x)} lignes droites` : `${fr(x)} min`);
+    const said = (x: number) => `${fr(x)} min`;
     const score = levelOf(now[q], K);
     const holding = Math.max(score, levelOf(acquiredHolding(q, today[q], W, days), K));
     const projected = proj ? levelOf(proj[q], K) : holding;
@@ -894,7 +909,7 @@ function qualityItems(
       advice: score >= 0.9 || !weeksLeft ? null
         : proj ? (projected >= 0.9 ? null : `Ton calendrier mène à ≈ ${said(perWeek(proj[q]))} par semaine, pour ${said(W)} visées. ${advice}`)
         : advice,
-      explain: `${QUALITY_INFO[q].text}${q === 'economy' ? ' En répétitions-équivalent : une ligne droite ou une accélération compte ½, une côte courte ¾, des éducatifs 3.' : ''} Dose de chaque sortie (le détail est sur sa fiche${q === 'vo2' ? ', blocs comptés × 1,5' : ''}), qui compte pour moitié au bout de ${half} jours ; ramenée à une dose par semaine. Repère : ${fr(W)} ${unit} par semaine pour ${demand.profile}${amb} ; 100 % quand il est tenu chaque semaine, la moitié vaut 61 %. Pèse ${Math.round(w * 100)} % des qualités de la course.`,
+      explain: `${QUALITY_INFO[q].text}${q === 'economy' ? ` En minutes équivalentes, d'après les études : une séance de renfo du bas du corps ou de pliométrie cochée ${STRENGTH_DOSE} min, le gainage seul un tiers, le haut du corps rien (l'effet le plus net, 2 à 8 %), le seuil pour moitié et les intervalles longs aussi (+3 % en 6 semaines), les intervalles courts pour un quart, les côtes en répétitions entièrement, une ligne droite ½ min, des éducatifs 5 min.` : ''} Dose de chaque sortie (le détail est sur sa fiche${q === 'vo2' ? ', blocs comptés × 1,5' : ''}), qui compte pour moitié au bout de ${half} jours ; ramenée à une dose par semaine. Repère : ${fr(W)} ${unit} par semaine pour ${demand.profile}${amb} ; 100 % quand il est tenu chaque semaine, la moitié vaut 61 %. Pèse ${Math.round(w * 100)} % des qualités de la course.`,
     });
   }
   return items;
