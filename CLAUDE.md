@@ -533,7 +533,11 @@ jour J** (`probability`, en %), ou pour « finir » la préparation projetée su
 d'aujourd'hui (`base`, consensus des modèles) × entraînement d'ici l'affûtage (`trainingProjection`, `projection`) × ajustements :
 - `trainingProjection` : modèle de Tanda, volume et allure des 8 semaines avant l'affûtage (sorties déjà faites dans la fenêtre + semaines à
   venir) face aux 8 dernières ; semaines à venir = séances du plan × assiduité (`plan`, quand le calendrier couvre la préparation) ou rythme des
-  4 dernières semaines (`trend`, « si tu continues comme maintenant ») ; allure à venir = celle des 4 dernières semaines ; effet atténué sous le
+  4 dernières semaines (`trend`, « si tu continues comme maintenant ») ; allure à venir **par composition** (`core/training-mix.ts`) : chaque
+  séance, faite ou prévue, comptée à ton allure habituelle pour sa nature (footing, sortie longue, qualité, course : médianes des 8 dernières
+  semaines ; nature d'après `classify` et le nom de la séance, `inferKind`), rapport à celle de tes 8 semaines appliqué à l'allure de Tanda :
+  seule la part de qualité ou de sorties longues fait bouger l'allure, pas une séance de côtes lente en moyenne ni une sortie qui quitte la
+  fenêtre (jamais l'allure des étapes du plan, sans ses vraies récupérations) ; en `trend`, même composition qu'aujourd'hui ; effet atténué sous le
   marathon (½ sur 5 km), ±5 % au plus ; incertitude de projection 0,6 % × √semaines jusqu'à l'affûtage (2,5 % au plus).
 - **Affûtage** (`taperDays` : 14 jours en trail et au-delà de 30 km, sinon 10) : `ctx.trainingRef` = début de l'affûtage au plus tard ;
   volume, allure, sortie longue, régularité (`readiness`, `progressionSince`, Tanda et Vickers) y sont mesurés, et la projection vaut 1
