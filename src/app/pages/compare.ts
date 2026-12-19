@@ -323,8 +323,8 @@ interface Comparison {
     .computing app-icon { animation: compare-spin 1.2s linear infinite; }
     @keyframes compare-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .computing app-icon { animation: none; opacity: 0.6; } }
-    .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.88rem; }
-    .legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.88rem; }
+    .legend li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.2rem 0.5rem; min-width: 0; }
     app-route-map { --map-h: 340px; }
     @media (max-width: 800px) { app-route-map { --map-h: 260px; } }
     .profile { position: relative; height: 90px; }
