@@ -265,12 +265,11 @@ logins: [login Tailscale] }]`, un seul propriétaire, logins uniques sans casse 
   compte `local` → 403. Tout processus local du NAS peut se connecter à ce port et forger `Tailscale-User-Login` : seuls des conteneurs
   et services de confiance doivent tourner sur le NAS.
 - **Actions sensibles réservées au tailnet** (`lanLocked` de `app.mjs`, 403 « possible seulement par l'adresse Tailscale ») : la zone `lan`
-  n'a aucune authentification (HTTP clair, tout appareil du Wi-Fi agit en propriétaire), donc elle refuse `GET /api/export`,
-  `PUT /api/strava/client`, `PUT|DELETE /api/garmin/key`, `GET /api/strava|coros|google/connect`, `POST /api/strava/archive`, **tout
-  `/api/social/`** (le Club, lecture comprise : `FriendsService.mode` vaut null en lan, écran expliqué par `ClubUnavailableComponent`),
-  **toute méthode DELETE**, `PUT /api/sources`, `POST /api/plans/<id>/coros`, `POST /api/fit` sans `id` (retéléchargement, use le
-  quota FIT), et un `PUT /api/goals|cycles` qui retire un identifiant existant (`removesEntries`). Le reste (lecture, saisie, synchro,
-  tracé d'une sortie) reste ouvert. Les callbacks OAuth restent ouverts mais n'écrivent rien sans `state` valide (créé par un
+  n'a aucune authentification (HTTP clair, tout appareil du Wi-Fi agit en propriétaire), donc elle est **en lecture seule** (choix du
+  propriétaire, 19 déc. 2026) : toute méthode autre que GET/HEAD est refusée (saisie, suppressions, synchro, envoi dans COROS…), ainsi
+  que `GET /api/export`, `GET /api/strava|coros|google/connect` et **tout `/api/social/`** (le Club, lecture comprise :
+  `FriendsService.mode` vaut null en lan, écran expliqué par `ClubUnavailableComponent`). Côté site, `SyncService.writable` (faux en
+  lan) masque le bouton de synchro et la saisie (`EntriesService.available`). Les callbacks OAuth restent ouverts mais n'écrivent rien sans `state` valide (créé par un
   connect, donc en tailnet ; `StateStore` : 20 en attente par compte, 200 au total, les plus anciens jetés). Sans `users.json`
   (mono-utilisateur : poste, `ng serve`), pas de verrou : la zone n'y distingue rien et le poste passe par `lan`. `GET /api/me` renvoie
   `zone`, `MeService.lanLocked` désactive les boutons correspondants dans Réglages.

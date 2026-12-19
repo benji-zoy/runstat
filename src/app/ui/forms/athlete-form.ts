@@ -240,7 +240,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'nume
           </div>
         }
         <p class="hint field wide">Changer de source reconstruit toutes les données {{ local ? 'sur cet appareil' : 'sur le NAS' }} (quelques minutes).</p>
-        @if (sync.available()) {
+        @if (sync.writable()) {
           <div class="field wide">
             <div class="upload">
               <button type="button" class="btn" [disabled]="sync.running() || sync.refitting() || busy()" (click)="sync.refitRecent()">

@@ -34,7 +34,7 @@ describe('EntriesService (NAS)', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: DataService, useValue: { data, activities: () => data()?.activities ?? [], reload: async () => undefined } },
-        { provide: SyncService, useValue: { available, follow: async () => void followed++, followImport: async () => void followed++ } },
+        { provide: SyncService, useValue: { available, writable: available, follow: async () => void followed++, followImport: async () => void followed++ } },
         { provide: LocalService, useValue: {} },
         { provide: DeviceSyncService, useValue: {} },
       ],

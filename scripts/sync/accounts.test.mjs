@@ -247,10 +247,12 @@ test('API : la saisie de B n’écrit que chez B, et sa reconstruction est la si
   await idle();
   assert.deepEqual(calls, [{ user: 'bob', kind: 'rebuild', args: ['--rebuild'] }]);
 
-  // Réseau local avec en-tête forgé : écrit chez le propriétaire
-  assert.equal((await api('lan', '/api/athlete', { login: 'bob@exemple.fr', method: 'PUT', body: ATHLETE })).status, 200);
-  assert.ok(existsSync(raw('alice', 'athlete.json')));
+  // Réseau local avec en-tête forgé : lecture seule, rien n'est écrit, ni chez le propriétaire ni chez Bob
+  assert.equal((await api('lan', '/api/athlete', { login: 'bob@exemple.fr', method: 'PUT', body: ATHLETE })).status, 403);
+  assert.equal(existsSync(raw('alice', 'athlete.json')), false);
   assert.equal(existsSync(raw('bob', 'athlete.json')), false);
+  assert.equal((await api('tailnet', '/api/athlete', { login: 'alice@exemple.fr', method: 'PUT', body: ATHLETE })).status, 200);
+  assert.ok(existsSync(raw('alice', 'athlete.json')));
 
   // Classement
   const result = { event: '10 km', source: 'https://example.org', rank: 3, finishers: 10 };
@@ -372,8 +374,8 @@ test('API : chacun renomme son propre compte (PUT /api/me), rien d’autre', asy
   assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: 'Bob', role: 'owner' } })).status, 400);
   assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: '' } })).status, 400);
   assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: 'Bob' }, headers: { 'X-RunStat': '' } })).status, 403);
-  // Réseau local : le compte du propriétaire
-  assert.equal((await json(await api('lan', '/api/me', { method: 'PUT', body: { name: 'Alice' } }))).body.id, 'alice');
+  // Réseau local : lecture seule
+  assert.equal((await api('lan', '/api/me', { method: 'PUT', body: { name: 'Alice' } })).status, 403);
   assert.equal((await api('tailnet', '/api/me', { ...bob, body: { name: 'Bob' } })).status, 200);
 });
 
@@ -498,7 +500,7 @@ test('export : zip des données du compte de la requête, sans secrets ni donné
   assert.ok(!mine.entries.some((e) => e.name.includes('7.fit')));
 });
 
-test('zone lan : export, secrets, connexions et archive refusés ; le tailnet les accepte', async () => {
+test('zone lan en lecture seule : écritures, export, connexions et Club refusés ; le tailnet les accepte', async () => {
   const locked = [
     ['GET', '/api/export'],
     ['PUT', '/api/strava/client'],
@@ -534,17 +536,11 @@ test('zone lan : export, secrets, connexions et archive refusés ; le tailnet le
     const text = await res.text();
     assert.ok(!/réseau local non protégé/.test(text), `${method} ${path} en tailnet`);
   }
-  // Le reste du site reste ouvert en lan : lecture, saisie, synchro, tracé d'une seule sortie
+  // Lecture seule en lan : la lecture reste ouverte, toute écriture est refusée (saisie, synchro, tracé d'une sortie)
   assert.equal((await api('lan', '/api/goals')).status, 200);
-  assert.ok(![403].includes((await call('lan', 'POST', '/api/fit?id=123')).status));
-  // Retirer un objectif par un PUT est une suppression : refusé en lan, accepté en tailnet
-  const goal = { id: 'g-lan', name: 'Test', date: '2030-05-01', startTime: '09:00', distanceKm: 10, kind: 'road' };
-  const put = (zone, body) =>
-    fetch(`${base[zone]}/api/goals`, { method: 'PUT', headers: { 'Tailscale-User-Login': 'alice@exemple.fr', 'X-RunStat': 'sync', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  assert.equal((await put('lan', [goal])).status, 200);
-  assert.equal((await put('lan', [{ ...goal, name: 'Renommé' }])).status, 200);
-  assert.equal((await put('lan', [])).status, 403);
-  assert.equal((await put('tailnet', [])).status, 200);
+  for (const [method, path] of [['PUT', '/api/goals'], ['PUT', '/api/athlete'], ['POST', '/api/sync'], ['POST', '/api/fit?id=123'], ['PUT', '/api/me']]) {
+    assert.equal((await call('lan', method, path)).status, 403, `${method} ${path} en lan`);
+  }
   assert.equal((await api('lan', '/api/sync')).status, 200);
   // Les callbacks n'écrivent rien sans state valide, quelle que soit la zone
   for (const path of ['/api/strava/callback', '/api/coros/callback', '/api/google/callback']) {

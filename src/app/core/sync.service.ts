@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { LocalService } from './local.service';
+import { MeService } from './me.service';
 import { LOCAL_MODE } from './runtime';
 import { DataService } from './data.service';
 import { AccountService } from './account.service';
@@ -102,6 +103,7 @@ const AUTH: Record<SourceKey, string> = {
 @Injectable({ providedIn: 'root' })
 export class SyncService {
   private readonly store = inject(DataService);
+  private readonly me = inject(MeService);
   private readonly local = inject(LocalService);
   private readonly account = inject(AccountService);
   private readonly device = inject(DeviceSyncService);
@@ -134,6 +136,8 @@ export class SyncService {
     };
   });
   readonly available = computed(() => (LOCAL_MODE ? this.device.anyConnected() : this.remote() !== null));
+  /** Synchro et saisie possibles : jamais par le réseau local d'une instance à comptes (lecture seule, sans authentification) */
+  readonly writable = computed(() => this.available() && (LOCAL_MODE || !this.me.lanLocked()));
   /** Run du NAS, ou synchro et calculs sur l'appareil (mode local-first) */
   readonly running = computed(() => (LOCAL_MODE ? this.local.busy() || this.device.running() : (this.remote()?.running ?? false)));
   /** Message d'une demande refusée (déjà en cours, trop tôt, service injoignable) */
