@@ -9,7 +9,8 @@
  *   d'endurance, avec l'usure mesurée sur tes sorties longues et les arrêts aux ravitaillements.
  *
  * Niveau projeté au jour J = niveau d'aujourd'hui × entraînement d'ici l'affûtage (`trainingProjection` : ton plan, sinon
- * si tu continues comme ces 4 dernières semaines ; rien pendant l'affûtage, mesuré à son début) × ajustements du jour J
+ * si tu continues comme ces 4 dernières semaines ; allure par composition des séances, `training-mix.ts` ; rien pendant
+ * l'affûtage, mesuré à son début) × ajustements du jour J
  * (fraîcheur, récupération, météo, nuit simulée sur le profil, préparation spécifique) ; incertitude log-normale = dispersion
  * des modèles + variabilité d'un jour de course (2 % sur 5 km à 4 % au marathon, 6 % en trail, 8 % en ultra) + extrapolation
  * au-delà de ta plus longue sortie + projection → confiance = probabilité de passer sous le chrono visé.
@@ -34,6 +35,7 @@ import { Terrain, activityEffortKm, personalTerrain, segmentsEffortKm } from './
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from './health';
 import { addDays, dayMs, daysFromIso, isoDay, parseDay } from './stats';
 import { Step, parseSteps } from '../../engine/plan/plan';
+import { Mix, PaceClass, PaceTable, modelOfPlanned, modelOfRuns, paceTable, tandaWindow } from './training-mix';
 
 const DAY_MS = 86_400_000;
 const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY_MS);
@@ -1202,6 +1204,13 @@ export interface TrainingProjection {
   /** Volume et allure moyenne des 8 semaines d'entraînement : aujourd'hui (au plus tard au début de l'affûtage), et au début de l'affûtage */
   now: { kmPerWeek: number; paceSec: number } | null;
   future: { kmPerWeek: number; paceSec: number } | null;
+  /**
+   * Composition des 8 semaines d'entraînement (part des km : footing, sortie longue, qualité, course), aujourd'hui et
+   * jusqu'à l'affûtage : c'est elle, pas l'allure des dernières sorties, qui fait bouger l'allure projetée (`training-mix.ts`)
+   */
+  mix: { now: Mix; future: Mix } | null;
+  /** Tes allures habituelles par nature de séance (médianes des 8 dernières semaines) */
+  paces: PaceTable | null;
   /** Km/sem des semaines restant avant l'affûtage (séances prévues, ou rythme des 4 dernières semaines) */
   aheadKmPerWeek: number | null;
   /** Assiduité appliquée aux séances prévues (1 sans plan suivi) */
@@ -1224,6 +1233,22 @@ const volumeWeight = (goal: Goal) =>
  * semaines à venir est celle des 4 dernières (le calendrier la donne rarement). Effet atténué sous le marathon
  * (`volumeWeight`), borné à ±5 %. Pendant l'affûtage : aucun effet, l'entraînement est mesuré à son début.
  */
+/** Composition de deux ensembles de km */
+function blend(k1: number, m1: Mix, k2: number, m2: Mix): Mix {
+  const t = k1 + k2;
+  const at = (c: PaceClass) => (k1 * m1[c] + k2 * m2[c]) / t;
+  return { easy: at('easy'), long: at('long'), quality: at('quality'), race: at('race') };
+}
+
+/** « d'après la composition : 22 % de qualité, 25 % de sorties longues (18 % et 24 % ces 8 semaines) » */
+function mixText(mix: { now: Mix; future: Mix } | null): string {
+  if (!mix) return '';
+  const p = (x: number) => `${Math.round(x * 100)} %`;
+  const same = Math.abs(mix.future.quality - mix.now.quality) < 0.005 && Math.abs(mix.future.long - mix.now.long) < 0.005;
+  return ` d'après la composition des séances (${p(mix.future.quality)} de qualité, ${p(mix.future.long)} de sorties longues`
+    + (same ? ', comme ces 8 semaines)' : ` ; ${p(mix.now.quality)} et ${p(mix.now.long)} ces 8 semaines)`);
+}
+
 export function trainingProjection(
   goal: Goal, ctx: GoalContext, opts: { scenario: 'plan' | 'trend'; aheadKmPerWeek?: number; follow?: number },
 ): TrainingProjection {
@@ -1233,13 +1258,13 @@ export function trainingProjection(
   const now = t ? { kmPerWeek: t.kmPerWeek, paceSec: t.paceSec } : null;
   if (ctx.ref >= deadline) {
     return {
-      scenario: 'taper', factor: 1, taperStart, now, future: now, aheadKmPerWeek: null, follow: 1,
+      scenario: 'taper', factor: 1, taperStart, now, future: now, mix: null, paces: null, aheadKmPerWeek: null, follow: 1,
       note: `Affûtage depuis le ${shortDate(deadline)} : l'entraînement est fait. Ton niveau se mesure à cette date, la baisse voulue du volume et de l'intensité ne compte pas contre toi.`,
     };
   }
   if (!now) {
     return {
-      scenario: opts.scenario, factor: 1, taperStart, now, future: null, aheadKmPerWeek: null, follow: 1,
+      scenario: opts.scenario, factor: 1, taperStart, now, future: null, mix: null, paces: null, aheadKmPerWeek: null, follow: 1,
       note: 'Pas assez de sorties ces 8 dernières semaines (8 au moins) pour projeter l\'effet de l\'entraînement d\'ici la course.',
     };
   }
@@ -1247,23 +1272,35 @@ export function trainingProjection(
   const start = from > ctx.ref ? from : ctx.ref;
   const aheadDays = daysBetween(start, deadline);
   const km = (xs: Activity[]) => xs.reduce((s, a) => s + a.distanceKm, 0);
-  const flatOf = (xs: Activity[]) => xs.filter((a) => a.kind !== 'trail');
   const done = ctx.acts.filter((a) => dayMs(a.date) > from.getTime() && dayMs(a.date) <= ctx.ref.getTime());
-  const doneFlat = flatOf(done);
   const recent = ctx.acts.filter((a) => { const d = daysFromIso(a.date, ctx.ref); return d >= 0 && d < 28; });
-  const recentFlat = flatOf(recent);
-  const recentPace = km(recentFlat) >= 10 ? recentFlat.reduce((s, a) => s + a.durationSec, 0) / km(recentFlat) : now.paceSec;
   const follow = opts.scenario === 'plan' ? (opts.follow ?? ctx.follow?.factor ?? 1) : 1;
   const today = isoDay(ctx.ref);
-  const aheadKm = opts.aheadKmPerWeek !== undefined
-    ? (opts.aheadKmPerWeek * aheadDays) / 7
+  // Allure par composition : chaque séance à ton allure habituelle pour sa nature (ou à celle de ses étapes), jamais
+  // l'allure brute des dernières sorties (une séance de côtes avec ses récupérations n'est pas un footing lent)
+  const nowRef = ctx.trainingRef ?? ctx.ref;
+  const paces = paceTable(ctx.acts, ctx.types, nowRef);
+  const nowModel = paces ? modelOfRuns(tandaWindow(ctx.acts, nowRef), ctx.types, paces) : null;
+  const usual = nowModel && nowModel.km > 0 ? nowModel.sec / nowModel.km : now.paceSec;
+  const doneModel = paces ? modelOfRuns(done, ctx.types, paces) : { km: 0, sec: 0, mix: nowModel?.mix ?? null };
+  const asNow = (k: number) => ({ km: k, sec: k * usual, mix: nowModel?.mix ?? null });
+  const sessions = (ctx.calendar?.sessions ?? [])
+    .filter((x) => x.date >= today && dayMs(x.date) > from.getTime() && dayMs(x.date) <= deadline.getTime());
+  const ahead = opts.aheadKmPerWeek !== undefined
+    ? asNow((opts.aheadKmPerWeek * aheadDays) / 7)
     : opts.scenario === 'plan'
-      ? follow * (ctx.calendar?.sessions ?? [])
-        .filter((x) => x.date >= today && dayMs(x.date) > from.getTime() && dayMs(x.date) <= deadline.getTime())
-        .reduce((s, x) => s + (x.distanceKm ?? (x.durationSec ? x.durationSec / recentPace : 0)), 0)
-      : (km(recent) / 4) * (aheadDays / 7);
+      ? paces ? modelOfPlanned(sessions, paces, follow)
+        : asNow(follow * sessions.reduce((s, x) => s + (x.distanceKm ?? (x.durationSec ? x.durationSec / now.paceSec : 0)), 0))
+      // Si tu continues comme maintenant : volume des 4 dernières semaines, même composition que tes 8 semaines
+      : asNow((km(recent) / 4) * (aheadDays / 7));
+  const aheadKm = ahead.km;
   const K = (km(done) + aheadKm) / 8;
-  const P = (doneFlat.reduce((s, a) => s + a.durationSec, 0) + aheadKm * recentPace) / Math.max(1, km(doneFlat) + aheadKm);
+  const windowKm = doneModel.km + ahead.km;
+  const modelPace = windowKm > 0 ? (doneModel.sec + ahead.sec) / windowKm : usual;
+  // Calé sur l'allure réelle de Tanda : seul l'écart de composition compte
+  const P = now.paceSec * (modelPace / usual);
+  const futureMix = paces && windowKm > 0 && ahead.mix && doneModel.mix ? blend(doneModel.km, doneModel.mix, ahead.km, ahead.mix) : null;
+  const mix = nowModel && futureMix ? { now: nowModel.mix, future: futureMix } : null;
   const w = volumeWeight(goal);
   const raw = Math.pow(tandaPace(K, P) / tandaPace(now.kmPerWeek, now.paceSec), w);
   const factor = Math.max(1 - MAX_PROJECTION, Math.min(1 + MAX_PROJECTION, raw));
@@ -1274,9 +1311,9 @@ export function trainingProjection(
       ? `Avec ton plan : ≈ ${fr(aheadKmPerWeek ?? aheadKm)} km/sem prévus${follow < 1 ? ` (× ${fr(follow, 2)}, ton assiduité aux séances clés)` : ''}`
       : `Si tu continues comme ces 4 dernières semaines (≈ ${fr(km(recent) / 4)} km/sem)`;
   return {
-    scenario: opts.scenario, factor, taperStart, now, future: { kmPerWeek: K, paceSec: P }, aheadKmPerWeek, follow,
+    scenario: opts.scenario, factor, taperStart, now, future: { kmPerWeek: K, paceSec: P }, mix, paces, aheadKmPerWeek, follow,
     note: `${head} d'ici le ${shortDate(deadline)} : ${fr(K)} km/sem sur les 8 semaines avant l'affûtage, pour ${fr(now.kmPerWeek)} aujourd'hui, `
-      + `allure moyenne ${paceStr(P)} /km : ${effect} (modèle de Tanda${w < 0.99 ? `, effet réduit de ${Math.round((1 - w) * 100)} % sur ${fr(goal.distanceKm, 1)} km` : ''}, ±${Math.round(MAX_PROJECTION * 100)} % au plus).`,
+      + `allure moyenne ${paceStr(P)} /km${mixText(mix)} : ${effect} (modèle de Tanda${w < 0.99 ? `, effet réduit de ${Math.round((1 - w) * 100)} % sur ${fr(goal.distanceKm, 1)} km` : ''}, ±${Math.round(MAX_PROJECTION * 100)} % au plus).`,
   };
 }
 

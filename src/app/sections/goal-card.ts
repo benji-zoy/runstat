@@ -318,7 +318,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
                 }
               </p>
             }
-            <p>Ton niveau le jour J est le chrono médian : une chance sur deux de faire mieux. Il part de ton niveau d'aujourd'hui (les modèles), projeté avec l'entraînement d'ici l'affûtage (ton plan, sinon ce que tu fais ces 4 dernières semaines), puis ajusté (profil, fraîcheur, météo, préparation spécifique). La confiance est la probabilité de passer sous le chrono visé : loi log-normale centrée sur ce niveau. Viser pile ce chrono donne donc 50 %, un objectif « à ton niveau » qui demande une bonne journée. 70 % et plus : avec de la marge ; 30 à 70 % : à ton niveau ; 10 à 30 % : au-delà de ton niveau ; moins de 10 % : hors de portée.</p>
+            <p>Ton niveau le jour J est le chrono médian : une chance sur deux de faire mieux. Il part de ton niveau d'aujourd'hui (les modèles), projeté avec l'entraînement d'ici l'affûtage (ton plan, sinon ce que tu fais ces 4 dernières semaines ; l'allure d'entraînement y vient de la composition des séances, chacune à ton allure habituelle pour sa nature, pour qu'une séance de côtes ou un footing lent ne la fasse pas varier), puis ajusté (profil, fraîcheur, météo, préparation spécifique). La confiance est la probabilité de passer sous le chrono visé : loi log-normale centrée sur ce niveau. Viser pile ce chrono donne donc 50 %, un objectif « à ton niveau » qui demande une bonne journée. 70 % et plus : avec de la marge ; 30 à 70 % : à ton niveau ; 10 à 30 % : au-delà de ton niveau ; moins de 10 % : hors de portée.</p>
           </details>
       }
 
