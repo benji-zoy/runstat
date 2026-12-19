@@ -3,7 +3,7 @@
  * Chaque fonction cite sa source ; voir aussi l'onglet Labo.
  */
 import { Activity, Athlete, Goal } from './models';
-import { addDays, parseDay } from './stats';
+import { addDays, dayMs, daysFromIso, parseDay } from './stats';
 import { minetti } from '../../engine/fit/analyse';
 import { trimpOf } from '../../engine/fit/trimp';
 import { C } from '../ui/palette';
@@ -60,7 +60,7 @@ export function personalExponent(t1: number, d1: number, t2: number, d2: number)
 
 export function tanda(acts: Activity[], ref: Date): { seconds: number; kmPerWeek: number; paceSec: number } | null {
   const from = addDays(ref, -56);
-  const window = acts.filter((a) => parseDay(a.date) > from && parseDay(a.date) <= ref);
+  const window = acts.filter((a) => dayMs(a.date) > from.getTime() && dayMs(a.date) <= ref.getTime());
   if (window.length < 8) return null;
   const km = window.reduce((s, a) => s + a.distanceKm, 0);
   // Le trail fausse l'allure moyenne : il compte dans le volume mais pas dans l'allure
@@ -119,7 +119,7 @@ export function bestEfforts(acts: Activity[], ref: Date, days: number | null, ga
   const out = new Map<number, { time: number; activity: Activity }>();
   for (const a of acts) {
     if (!a.fit || a.kind === 'indoor') continue;
-    if (days !== null && daysBetween(parseDay(a.date), ref) > days) continue;
+    if (days !== null && daysFromIso(a.date, ref) > days) continue;
     const efforts = gap && Object.keys(a.fit.effortsGap).length ? a.fit.effortsGap : a.fit.efforts;
     for (const [d, t] of Object.entries(efforts)) {
       if (!t) continue;
@@ -147,7 +147,7 @@ export interface Reference {
 export function references(acts: Activity[], types: Map<string, SessionType>, ref: Date): Reference[] {
   const out: Reference[] = [];
   for (const a of acts) {
-    if (types.get(a.id) !== 'race' || a.kind !== 'road' || daysBetween(parseDay(a.date), ref) > 540) continue;
+    if (types.get(a.id) !== 'race' || a.kind !== 'road' || daysFromIso(a.date, ref) > 540) continue;
     const dist = raceDistance(a);
     out.push({ dist, time: a.durationSec, date: a.date, label: a.name, vdot: vdot(dist, a.durationSec), source: 'course' });
   }
@@ -295,7 +295,7 @@ export function personalExponentFromRaces(
   ref: Date,
 ): ExponentEstimate | null {
   const races = acts
-    .filter((a) => types.get(a.id) === 'race' && a.kind === 'road' && daysBetween(parseDay(a.date), ref) <= 730)
+    .filter((a) => types.get(a.id) === 'race' && a.kind === 'road' && daysFromIso(a.date, ref) <= 730)
     .filter((a) => (ath.raceWeights?.[a.id] ?? 1) > 0)
     .map((a) => ({ a, dist: raceDistance(a) }));
   const shorts = races.filter((r) => r.dist <= 10500);
@@ -378,7 +378,7 @@ export function vo2maxCurve(acts: Activity[], ath: Athlete, today: Date, factor 
   const start = parseDay(est[0].a.date);
   for (let d = addDays(start, 30); d <= today; d = addDays(d, 7)) {
     const win = est.filter((x) => {
-      const age = daysBetween(parseDay(x.a.date), d);
+      const age = daysFromIso(x.a.date, d);
       return age >= 0 && age < 30;
     });
     if (win.length < 3) continue;
@@ -395,13 +395,13 @@ export function vo2maxCurve(acts: Activity[], ath: Athlete, today: Date, factor 
 export function marathonShape(acts: Activity[], vo2max: number, today: Date): { shape: number; weekly: number; weeklyTarget: number; longTarget: number } {
   const weeklyTarget = Math.pow(vo2max, 1.135);
   const longTarget = 12 * Math.log(vo2max / 4);
-  const last182 = acts.filter((a) => daysBetween(parseDay(a.date), today) < 182);
-  const first = last182[0] ? daysBetween(parseDay(last182[0].date), today) : 0;
+  const last182 = acts.filter((a) => daysFromIso(a.date, today) < 182);
+  const first = last182[0] ? daysFromIso(last182[0].date, today) : 0;
   const span = Math.max(70, Math.min(182, first + 1));
   const weekly = (last182.reduce((s, a) => s + a.distanceKm, 0) / span) * 7;
   let longScore = 0;
   for (const a of acts) {
-    const age = daysBetween(parseDay(a.date), today);
+    const age = daysFromIso(a.date, today);
     if (age < 0 || age >= 70 || a.distanceKm <= 13) continue;
     longScore += (2 - (2 * age) / 70) * Math.pow((a.distanceKm - 13) / Math.max(1, longTarget - 13), 2);
   }
@@ -493,16 +493,37 @@ export function classify(a: Activity, medianKm: number, ath: Athlete): SessionTy
 /** Classification de toutes les sorties, avec la médiane glissante des 8 semaines précédentes */
 export function classifyAll(acts: Activity[], ath: Athlete): Map<string, SessionType> {
   const out = new Map<string, SessionType>();
-  for (const a of acts) {
+  const types: SessionType[] = new Array(acts.length);
+  // Chaque date est lue une fois ; fenêtre glissante des sorties à 1..56 jours (calendaires) avant la courante.
+  const n = acts.length;
+  const dayNum = acts.map((a) => {
     const d = parseDay(a.date);
-    const window = acts.filter((x) => {
-      const age = daysBetween(parseDay(x.date), d);
-      return age > 0 && age <= 56;
-    });
-    const kms = window.map((x) => x.distanceKm).sort((x, y) => x - y);
+    return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  });
+  const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => dayNum[i] - dayNum[j]);
+  let lo = 0; // première sortie (dans `order`) à moins de 56 jours
+  let hi = 0; // première sortie (dans `order`) pas strictement avant le jour courant
+  const kms: number[] = []; // distances de la fenêtre, triées
+  const insert = (v: number) => {
+    let l = 0, r = kms.length;
+    while (l < r) { const m = (l + r) >> 1; if (kms[m] < v) l = m + 1; else r = m; }
+    kms.splice(l, 0, v);
+  };
+  const remove = (v: number) => {
+    let l = 0, r = kms.length;
+    while (l < r) { const m = (l + r) >> 1; if (kms[m] < v) l = m + 1; else r = m; }
+    kms.splice(l, 1);
+  };
+  for (let k = 0; k < n; k++) {
+    const d = dayNum[order[k]];
+    // entrent : jours strictement avant d ; sortent : âge > 56
+    while (hi < n && dayNum[order[hi]] < d) { insert(acts[order[hi]].distanceKm); hi++; }
+    while (lo < hi && d - dayNum[order[lo]] > 56) { remove(acts[order[lo]].distanceKm); lo++; }
+    const a = acts[order[k]];
     const median = kms.length ? kms[Math.floor(kms.length / 2)] : a.distanceKm;
-    out.set(a.id, classify(a, median, ath));
+    types[order[k]] = classify(a, median, ath);
   }
+  acts.forEach((a, i) => out.set(a.id, types[i])); // ordre d'insertion de l'entrée
   return out;
 }
 

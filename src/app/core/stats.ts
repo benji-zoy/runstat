@@ -4,8 +4,34 @@ const DAY_MS = 86_400_000;
 
 /** "2026-10-06" -> Date locale à minuit */
 export function parseDay(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
+  return new Date(dayMs(iso));
+}
+
+// Caches : une même date ISO est lue des milliers de fois par les calculs (filtres sur toutes les sorties).
+const dayMsCache = new Map<string, number>();
+const dayUtcCache = new Map<string, number>();
+
+/** Minuit local du jour ISO, en ms (comme `parseDay(iso).getTime()`, mais sans recalcul). */
+export function dayMs(iso: string): number {
+  let v = dayMsCache.get(iso);
+  if (v === undefined) {
+    const [y, m, d] = iso.split('-').map(Number);
+    v = new Date(y, m - 1, d).getTime();
+    dayMsCache.set(iso, v);
+  }
+  return v;
+}
+
+/** Équivalent exact de `daysBetween(parseDay(iso), to)` (jours calendaires, au moins 0), sans allocation. */
+export function daysFromIso(iso: string, to: Date): number {
+  let a = dayUtcCache.get(iso);
+  if (a === undefined) {
+    const f = new Date(dayMs(iso));
+    a = Date.UTC(f.getFullYear(), f.getMonth(), f.getDate());
+    dayUtcCache.set(iso, a);
+  }
+  const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.max(0, Math.round((b - a) / DAY_MS));
 }
 
 export function isoDay(d: Date): string {
