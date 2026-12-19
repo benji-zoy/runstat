@@ -46,7 +46,24 @@ export class AiExportService {
     follow: this.follow(),
     qualitiesOf: (a) => this.sci.qualities(a).doses.map((d) => ({ label: QUALITY_INFO[d.quality].label, dose: d.dose, detail: d.detail })),
     qualityLevels: this.levels(),
+    reviewOf: (a) => this.review(a),
   }));
+
+  /** Bilan d'une course, ou constats d'une sortie d'entraînement (sans nom de sortie : seuls ceux des séances prévues) */
+  private review(a: Activity) {
+    const race = this.sci.raceReview(a);
+    if (race) {
+      const r = race.review;
+      return {
+        race: true,
+        facts: [`${r.headline} (${r.timeSource === 'officiel' ? 'temps officiel' : r.timeSource === 'puce' ? 'temps puce' : 'temps de la montre'})`, r.record?.text, r.predicted?.text, r.level, r.recovery]
+          .filter((x): x is string => !!x),
+        keep: r.keep, fix: r.fix,
+      };
+    }
+    const r = this.sci.runReview(a);
+    return r ? { race: false, facts: [], keep: r.keep, fix: r.fix } : null;
+  }
 
   /** Qualités acquises face à la prochaine course (sinon face aux repères d'un 10 km) */
   private levels() {

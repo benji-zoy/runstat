@@ -30,6 +30,8 @@ export interface AiInput {
   follow?: PlanFollowDoc | null;
   /** Qualités travaillées par une sortie : dose en minutes équivalentes et ce qui la justifie (core/qualities.ts) */
   qualitiesOf?: (a: Activity) => { label: string; dose: number; detail: string }[];
+  /** Bilan d'une sortie (à garder, à corriger) ou d'une course (core/run-review.ts) */
+  reviewOf?: (a: Activity) => RunReviewDoc | null;
   /** Qualités acquises face à la prochaine course (core/quality-load.ts) */
   qualityLevels?: QualityLevelsDoc | null;
 }
@@ -42,11 +44,29 @@ export interface QualityLevelsDoc {
   items: { label: string; weight: number; level: number; levelBefore: number; weeklyNow: number; weekly: number }[];
 }
 
+export interface RunReviewDoc {
+  race: boolean;
+  /** Faits de la course : temps, record, prédiction de la veille, niveau, récupération */
+  facts: string[];
+  keep: { text: string; proof: string }[];
+  fix: { text: string; proof: string }[];
+}
+
+/** « Bilan de la course », ou « À garder, à corriger » d'une sortie d'entraînement */
+export function runReviewSection(doc: MdDoc, a: Activity, input: AiInput): void {
+  const r = input.reviewOf?.(a);
+  if (!r || (!r.facts.length && !r.keep.length && !r.fix.length)) return;
+  doc.h(3, r.race ? 'Bilan de la course' : 'À garder, à corriger');
+  if (r.facts.length) doc.list(r.facts.map(inline));
+  if (r.keep.length) doc.p(`À garder : ${r.keep.map((f) => `${f.text} (${inline(f.proof)})`).join(' ; ')}.`);
+  if (r.fix.length) doc.p(`À corriger : ${r.fix.map((f) => `${f.text} (${inline(f.proof)})`).join(' ; ')}.`);
+}
+
 /** « Ce que cette sortie a travaillé » : une ligne par qualité */
 export function runQualitiesSection(doc: MdDoc, a: Activity, input: AiInput): void {
   const rows = input.qualitiesOf?.(a).filter((q) => q.dose >= 1) ?? [];
   if (!rows.length) return;
-  doc.h(3, 'Ce que cette sortie a travaillé').use('qualites');
+  doc.h(3, input.reviewOf?.(a)?.race ? 'Effort de la course (compté à part de l\'entraînement)' : 'Ce que cette sortie a travaillé').use('qualites');
   doc.table(['Qualité', 'Dose (min équivalentes)', 'Pourquoi'], rows.map((q) => [q.label, n(q.dose), q.detail ? inline(q.detail) : null]));
 }
 

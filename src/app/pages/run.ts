@@ -17,6 +17,7 @@ import { CountUpDirective } from '../ui/count-up';
 import { MotionService } from '../ui/motion';
 import { LinkDialogComponent } from '../ui/forms/link-dialog';
 import { SessionQualitiesComponent } from '../ui/session-qualities';
+import { RaceReviewComponent } from '../ui/race-review';
 import { sessionLink } from '../core/plan-view';
 import { weekOf } from '../../engine/plan/match';
 
@@ -25,7 +26,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
 /** Fiche d'une sortie, avec sa propre adresse : liens depuis Aujourd'hui, le journal, les records */
 @Component({
   selector: 'app-run',
-  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent, SessionQualitiesComponent],
+  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent, SessionQualitiesComponent, RaceReviewComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     @if (activity(); as a) {
@@ -61,7 +62,11 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
         </section>
         <app-link-dialog #linkDialog />
       }
-      <app-session-qualities [activity]="a" />
+      @if (isRace()) {
+        <app-race-review [activity]="a" />
+      } @else {
+        <app-session-qualities [activity]="a" />
+      }
       @if (a.result; as r) {
         <section class="card official">
           <div class="o-head">

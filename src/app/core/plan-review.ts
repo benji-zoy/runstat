@@ -20,6 +20,8 @@ export interface ReviewFinding {
 
 export type FindingId =
   | 'key' | 'easy-fast' | 'reps-fast' | 'reps-held' | 'reps-fade' | 'long-held' | 'hard-row' | 'load-jump'
+  // Constats d'une sortie et d'une course (core/run-review.ts)
+  | 'plan' | 'drift' | 'record' | 'prediction' | 'split'
   | 'missed-after-load' | 'strength' | 'quality';
 
 export interface QualityBalance {
