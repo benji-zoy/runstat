@@ -1,6 +1,6 @@
 # Qualités travaillées : ce que chaque sortie apporte à la course préparée
 
-Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 à 5 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
+Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Tous les lots codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
 règles ajustées sur les vraies sorties, voir § 3. Remplace l'idée d'une charge unique par séance (TRIMP, Tanda) par
 un vecteur de **qualités** : chaque sortie en travaille plusieurs, plus ou moins, et chaque course en demande un mélange
 différent.
@@ -227,7 +227,13 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
    seulement (le cycle montre déjà son VDOT ; les chronos et la confiance au début et à la fin restent à faire, par l'historique).
    Sur tes données (plan du 10 km de Blagnac, 30 nov. → 19 déc.) : plan suivi à 89 %, seuil au rendez-vous (24 min sur 24),
    économie en retrait (15 sur 49, renfo non coché) ; à corriger : footings au-dessus de LT1 (3 sur 5, 42 % du temps).
-6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu).
+6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu). **Fait** : apport d'une sortie pour
+   la course qu'elle prépare sur sa fiche (`raceContribution` de `quality-load.ts`, `ScienceService.contribution` : Σ poids × min(1,
+   dose / repère de la semaine), « couvre ≈ 25 % de ce que la course demande en une semaine, surtout le seuil », une étoile dès 4 %,
+   deux dès 12 %, trois dès 25 % ; course à venir dans les 26 semaines, pas la course elle-même) ; Journal › Volume, « Qualités
+   travaillées » : 26 semaines empilées par qualité, hors base aérobie (elle écraserait le reste), renfo coché en économie ; export IA :
+   « Ce que cette sortie a travaillé » (export d'une sortie) et « Qualités acquises » avec les manques (profil), glossaire `qualites` ;
+   page Confidentialité : ce que l'export dit en plus (bilan, qualités), aucun nouveau flux.
 
 ## 12. Décisions (19 déc. 2026)
 

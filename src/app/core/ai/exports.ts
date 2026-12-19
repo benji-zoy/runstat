@@ -20,7 +20,7 @@ import { PlanKind, PlanSession, TrainingPlan } from '../../../engine/plan/plan';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace, signedPct } from './md';
 import {
   AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, healthSection, keySessions, levelSection, runRow, similarRuns,
-  followSection, thresholds, trainingSection, typeLabel, weeks,
+  followSection, qualityLevelsSection, runQualitiesSection, thresholds, trainingSection, typeLabel, weeks,
 } from './context';
 
 export type AiExportKind = 'run' | 'goal' | 'plan' | 'adjust' | 'debrief' | 'profile';
@@ -419,6 +419,7 @@ export function runExport(a: Activity, input: AiInput, opts: AiOptions, conditio
   lapsSection(doc, a, opts);
   intensitySection(doc, a, input);
   durabilitySection(doc, a);
+  runQualitiesSection(doc, a, input);
   effortsSection(doc, a, input);
   conditionsSection(doc, conditions);
   similarSection(doc, a, input, opts);
@@ -923,6 +924,8 @@ export function profileExport(input: AiInput, opts: AiOptions, matrix: RunnerMat
       doc.table(['Branche', 'Métrique', 'Score', 'Il y a 6 mois', 'Échantillons'], metrics);
     }
   }
+
+  qualityLevelsSection(doc, input);
 
   const dur = durabilitySummary(acts, today, 365, (a) => ['interval', 'tempo', 'race'].includes(input.types.get(a.id) ?? ''));
   if (dur.road || dur.trail) {

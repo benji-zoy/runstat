@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
 import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
-import { cumulativeByYear, dailyGrid, inRange, periodBuckets, shiftPeriod, streaks, summarize, weekly } from '../core/stats';
+import { addDays, cumulativeByYear, dailyGrid, inRange, isoDay, parseDay, periodBuckets, shiftPeriod, startOfWeek, streaks, summarize, weekly } from '../core/stats';
 import { day, duration, km, num } from '../core/format';
 import { activeDays, eddington, weekStreaks, yearProjection } from '../core/insights';
 import { ChartComponent } from '../ui/chart';
@@ -10,6 +10,9 @@ import { PeriodNavComponent } from '../ui/period-nav';
 import { Brief, BriefComponent } from '../ui/brief';
 import { HeroComponent } from './hero';
 import { C, SERIES } from '../ui/palette';
+import { ScienceService } from '../core/science.service';
+import { QUALITY_INFO, Quality } from '../core/qualities';
+import { effectiveDose } from '../core/quality-load';
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
@@ -47,6 +50,12 @@ const LEVELS = [0, 5, 10, 15, 21];
       <div class="card">
         <h3>Volume hebdomadaire <small class="muted">· 52 dernières semaines</small></h3>
         <app-chart label="Volume hebdomadaire" [config]="weeklyChart()" />
+      </div>
+
+      <div class="card">
+        <h3>Qualités travaillées <small class="muted">· 26 dernières semaines, minutes équivalentes hors base aérobie, une séance plafonnée comme dans le calcul</small></h3>
+        <app-chart label="Qualités travaillées par semaine" [config]="qualityChart()" style="--chart-h: 300px" />
+        <p class="muted small">Le détail de chaque sortie est sur sa fiche (« Ce que cette sortie a travaillé ») ; le renfo coché dans le plan compte en économie.</p>
       </div>
 
       <div class="card">
@@ -128,6 +137,7 @@ const LEVELS = [0, 5, 10, 15, 21];
 })
 export class VolumeSection {
   private readonly store = inject(DataService);
+  private readonly sci = inject(ScienceService);
   protected readonly ps = inject(PeriodService);
   protected readonly activities = this.store.activities;
   private readonly todayDate = this.ps.today;
@@ -330,6 +340,62 @@ export class VolumeSection {
               title: (items) => items[0]?.label ?? '',
               label: (c) => (c.parsed.y == null ? '' : ` ${c.dataset.label} : ${km(c.parsed.y)}`),
             },
+          },
+        },
+      },
+    };
+  });
+
+  /**
+   * Semaines empilées par qualité (doses des sorties, renfo coché en économie), sans la base aérobie qui écraserait le reste ;
+   * dose d'une séance plafonnée comme dans la mémoire des qualités (au-delà, un quart : un ultra n'écrase pas tout)
+   */
+  protected readonly qualityChart = computed<ChartConfiguration>(() => {
+    const n = 26;
+    const first = addDays(startOfWeek(this.todayDate), -7 * (n - 1));
+    const from = isoDay(first);
+    const shown: Quality[] = ['threshold', 'vo2', 'durability', 'specific', 'climb', 'descent', 'economy'];
+    const rows = shown.map(() => Array.from({ length: n }, () => 0));
+    const index = (iso: string) => Math.floor(Math.round((parseDay(iso).getTime() - first.getTime()) / 86_400_000) / 7);
+    for (const a of this.activities()) {
+      if (a.date.slice(0, 10) < from) continue;
+      const i = index(a.date);
+      if (i < 0 || i >= n) continue;
+      for (const d of this.sci.qualities(a).doses) {
+        const k = shown.indexOf(d.quality);
+        if (k >= 0) rows[k][i] += effectiveDose(d.quality, d.dose);
+      }
+    }
+    for (const x of this.sci.strengthDone()) {
+      const i = index(x.date);
+      if (i >= 0 && i < n) rows[shown.indexOf('economy')][i] += x.dose;
+    }
+    const colors = [C.s1, C.s2, C.s3, C.s4, C.s5, C.s6, C.amber];
+    const labels = Array.from({ length: n }, (_, i) => short.format(addDays(first, 7 * i)));
+    return {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: shown.map((q, k) => ({
+          label: QUALITY_INFO[q].label,
+          data: rows[k].map((x) => Math.round(x)),
+          backgroundColor: colors[k],
+          barPercentage: 0.85,
+          categoryPercentage: 0.9,
+          stack: 'q',
+        })).filter((d) => d.data.some((x) => x > 0)),
+      },
+      options: {
+        scales: {
+          x: { stacked: true, grid: { display: false }, ticks: { maxTicksLimit: 13, maxRotation: 0 } },
+          y: { stacked: true, beginAtZero: true, ticks: { callback: (v) => `${v} min` } },
+        },
+        plugins: {
+          legend: { display: true, position: 'bottom' },
+          tooltip: {
+            mode: 'index',
+            filter: (i) => (i.raw as number) > 0,
+            callbacks: { title: (items) => `Semaine du ${items[0]?.label}`, label: (c) => ` ${c.dataset.label} : ${c.raw} min` },
           },
         },
       },

@@ -7,7 +7,7 @@ import { PlanReview, planReview } from './plan-review';
 import { sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
 import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow, raceCategory } from './goals';
-import { DatedDoses, QualityReport, qualityReport, raceDemand } from './quality-load';
+import { DatedDoses, QualityReport, RaceContribution, qualityReport, raceContribution, raceDemand } from './quality-load';
 import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
@@ -250,6 +250,21 @@ export class ScienceService {
    */
   qualities(a: Activity): SessionQualities {
     return sessionQualities(a, { ...this.qualityBase(), goal: this.specificAt(a.date) });
+  }
+
+  /**
+   * Apport d'une sortie pour la course qu'elle prépare (la première à venir à sa date, dans les 26 semaines) : part de ce que la
+   * course demande en une semaine (`raceContribution`). Null sans course, ou pour la course elle-même.
+   */
+  contribution(a: Activity): { goal: Goal; c: RaceContribution } | null {
+    const day = a.date.slice(0, 10);
+    const goal = (this.store.data()?.goals ?? [])
+      .filter((g) => g.date > day && g.date <= isoDay(addDays(parseDay(day), 182)))
+      .sort((x, y) => (x.date < y.date ? -1 : 1))[0];
+    if (!goal) return null;
+    const { easy } = this.plannedRates();
+    const demand = raceDemand(goal, raceCategory(goal), this.evaluation(goal.id)()?.demand.factor ?? 1, easy);
+    return { goal, c: raceContribution(dosesOf(this.qualities(a)), demand) };
   }
 
   /** Course préparée à une date (qualité spécifique) : le premier objectif à venir ce jour-là, chrono visé sinon probable */

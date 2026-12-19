@@ -64,7 +64,7 @@ import { LOCAL_MODE } from '../core/runtime';
         Les boutons « … avec une IA » (fiche d'une sortie, d'un objectif, Moi) préparent un texte avec tes chiffres, à copier,
         télécharger ou partager toi-même vers l'assistant de ton choix. <b>RunStat n'envoie rien à aucune IA.</b> Le texte ne
         contient ni coordonnées GPS, ni lieu, ni nom de sortie (seul le nom d'une épreuve officielle ou d'un objectif y figure),
-        ni nom d'autres coureurs. Avec un plan suivi, il dit ton assiduité des quatre dernières semaines, les séances prévues sans sortie et le motif des séances que tu as sautées. Ta santé (sommeil, VFC, FC de repos, poids) n'y est que si la case est cochée ; relis l'aperçu
+        ni nom d'autres coureurs. Avec un plan suivi, il dit ton assiduité des quatre dernières semaines, les séances prévues sans sortie, le motif des séances que tu as sautées et le bilan du plan (prévu et fait par qualité, constats avec le nom et la date des séances prévues). Il donne aussi les qualités travaillées par la sortie et tes niveaux par qualité face à ta prochaine course, calculés sur ton appareil ou ton NAS comme le reste. Ta santé (sommeil, VFC, FC de repos, poids) n'y est que si la case est cochée ; relis l'aperçu
         avant de l'envoyer. Une fois transmis, le texte relève de la politique de confidentialité de l'assistant choisi.
       </p>
 

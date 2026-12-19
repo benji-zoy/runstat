@@ -192,3 +192,30 @@ export function qualityReport(sessions: (DatedDoses | DayDoses)[], demand: RaceD
   const sum = (k: 'level' | 'levelBefore') => qualities.reduce((s, x) => s + x.weight * x[k], 0);
   return { demand, qualities, overall: sum('level'), overallBefore: sum('levelBefore') };
 }
+
+/** Apport d'une sortie pour une course : part de ce que la course demande en une semaine, qualité par qualité */
+export interface RaceContribution {
+  /** Σ poids × min(1, dose / repère de la semaine) : de 0 à 1 (une sortie qui couvrirait toute la semaine) */
+  share: number;
+  /** ★ dès 4 %, ★★ dès 12 %, ★★★ dès 25 % */
+  stars: 0 | 1 | 2 | 3;
+  /** Qualités qui apportent, de la plus utile à la moins utile */
+  parts: { quality: Quality; dose: number; weekly: number; share: number }[];
+}
+
+/** Seuils des étoiles de l'apport : une séance clé bien faite en vaut trois, un footing une */
+export const CONTRIBUTION_STARS = [0.04, 0.12, 0.25];
+
+/**
+ * Apport d'une sortie pour une course (spec § 7, « apport ★★☆ ») : chaque qualité compte pour son poids dans la course, au prorata
+ * de la dose face au repère de la semaine (au plus le repère entier) ; la somme dit quelle part des besoins de la semaine la
+ * sortie couvre.
+ */
+export function raceContribution(doses: Row, demand: RaceDemand): RaceContribution {
+  const parts = QUALITIES.filter((q) => demand.weights[q] > 0 && demand.weekly[q] > 0 && doses[q] > 0)
+    .map((q) => ({ quality: q, dose: doses[q], weekly: demand.weekly[q], share: demand.weights[q] * Math.min(1, doses[q] / demand.weekly[q]) }))
+    .sort((a, b) => b.share - a.share);
+  const share = parts.reduce((s, p) => s + p.share, 0);
+  const stars = CONTRIBUTION_STARS.filter((t) => share >= t).length as RaceContribution['stars'];
+  return { share, stars, parts };
+}

@@ -646,7 +646,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 
 ## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
 
-Lots 1 à 5 codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
+Tous les lots codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
 de la confiance (lot 4) et le bilan du plan (lot 5, voir Suivi du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
@@ -665,6 +665,11 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   seuil et intervalles longs ≥ 2 min pour moitié, courts pour un quart (Franch 1998), côtes en répétitions entièrement, long bloc en
   côte pour moitié (Barnes 2013), lignes droites ½ min chacune, éducatifs nommés 5 ; repère de 50 min par semaine (10 km) à 30 (ultra).
   Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
+- Affichages (lot 6) : apport d'une sortie pour la course à venir (26 semaines au plus) sur sa fiche (`raceContribution` de
+  `quality-load.ts`, `ScienceService.contribution` : Σ poids × min(1, dose / repère de la semaine), étoiles dès 4, 12, 25 %) ;
+  Journal › Volume « Qualités travaillées » (`qualityChart` de `sections/volume.ts` : 26 semaines empilées, hors base, renfo coché en
+  économie) ; export IA (`runQualitiesSection`, `qualityLevelsSection` de `core/ai/context.ts`, `qualitiesOf` / `qualityLevels` d'`AiInput`,
+  glossaire `qualites`). Tests : `core/quality-load.spec.ts`, `core/ai/qualities-export.spec.ts`.
 - Lot 3 (`core/quality-load.ts`, `sections/qualities.ts`, Comprendre › Quelles qualités je travaille ?) : mémoire exponentielle par qualité
   (`TAU` : base 42 j … VO₂max 21 j), dose d'une séance plafonnée (`SESSION_CAP`, un quart au-delà : base 150 min, durabilité 120…) ;
   `raceDemand` : poids fixes (somme 1) interpolés sur le log de la distance (5 km → marathon), trail et ultra avec montée et descente
