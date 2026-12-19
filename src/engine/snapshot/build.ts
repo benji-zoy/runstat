@@ -30,7 +30,7 @@ import { combineHealth, type Health, type HealthFile } from '../parsers/google.t
 import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
-import { fileKey, normalizeSources, type ActivitySource, type Sources } from '../sources.ts';
+import { fileKey, normalizeSources, snapshotTimelinePath, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
 import { parseFitness, parseLoad, parseRecords, rawText, SPORTS, toSeconds, type Fitness, type LoadDay } from './coros-text.ts';
 
@@ -436,8 +436,7 @@ export async function writeSnapshot(storage: Storage, { snapshot, routes, timeli
 }
 
 export const TIMELINE_INDEX = 'timelines/index.json';
-/** Chronologie d'une sortie dans la zone snapshot */
-export const snapshotTimelinePath = (id: string): string => `timelines/${fileKey(id)}.json.gz`;
+export { snapshotTimelinePath };
 
 async function writeTimelines(storage: Storage, timelines: Record<string, string>): Promise<void> {
   const before = (await readJson<Record<string, string>>(storage.snapshot, TIMELINE_INDEX)) ?? {};

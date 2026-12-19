@@ -89,13 +89,18 @@ export class SubTabsComponent {
 
   constructor() {
     // Sur téléphone, l'onglet actif reste visible quand la barre défile
-    afterRenderEffect(() => {
+    // Lectures de mise en page (scrollWidth, getBoundingClientRect) hors du rendu, au prochain cadre : pas de
+    // layout forcé en plein rendu, et un seul passage même si l'onglet change plusieurs fois de suite
+    afterRenderEffect((onCleanup) => {
       this.current();
-      const active = this.host.nativeElement.querySelector<HTMLElement>('a.active');
-      const bar = active?.parentElement;
-      if (!active || !bar || bar.scrollWidth <= bar.clientWidth) return;
-      const left = active.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
-      bar.scrollTo({ left: left - (bar.clientWidth - active.offsetWidth) / 2 });
+      const raf = requestAnimationFrame(() => {
+        const active = this.host.nativeElement.querySelector<HTMLElement>('a.active');
+        const bar = active?.parentElement;
+        if (!active || !bar || bar.scrollWidth <= bar.clientWidth) return;
+        const left = active.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
+        bar.scrollTo({ left: left - (bar.clientWidth - active.offsetWidth) / 2 });
+      });
+      onCleanup(() => cancelAnimationFrame(raf));
     });
   }
 }

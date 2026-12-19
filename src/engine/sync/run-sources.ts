@@ -12,9 +12,8 @@ import { DAILY_TYPES, healthFromGoogle, mergeHealth, type HealthData } from '../
 import { healthFromCoros } from '../parsers/coros-health.ts';
 import { activityFromGarmin, healthFromGarmin, type GarminActivity } from '../parsers/garmin.ts';
 import { activityFromApi, mergeStravaActivities, type StravaActivity } from '../parsers/strava.ts';
-import { STRAVA_FILE } from '../archive/strava-archive.ts';
 import { gzip } from '../archive/zip.ts';
-import { fileKey, normalizeSources, type Sources } from '../sources.ts';
+import { fileKey, normalizeSources, STRAVA_FILE, type Sources } from '../sources.ts';
 import { encodeText, readJson, type FileStore } from '../storage/types.ts';
 import { fetchRetry, RateLimited, ReauthRequired, type TokenStore } from './http.ts';
 import { sessionKey } from '../plan/links.ts';

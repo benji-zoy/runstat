@@ -8,7 +8,7 @@
 import { gunzip, isFitFile } from '../fit/parse-fit.ts';
 import { replaceSource } from '../pipeline/build-fit.ts';
 import { mergeStravaActivities, parseActivitiesCsv, type StravaActivity } from '../parsers/strava.ts';
-import { fileKey } from '../sources.ts';
+import { fileKey, STRAVA_FILE } from '../sources.ts';
 import { readJson, type FileStore } from '../storage/types.ts';
 import { ZipError, gzip, inflate, openZip, type ByteSource } from './zip.ts';
 
@@ -20,7 +20,7 @@ const MAX_TRACK = 256 * 1024 * 1024;
  */
 export const MAX_IMPORT_BYTES = 8 * 1024 ** 3;
 const TRACK_ENTRY = /^activities\/[\w.-]+\.(fit|gpx|tcx)(\.gz)?$/;
-export const STRAVA_FILE = 'strava/activities.json';
+export { STRAVA_FILE };
 
 export interface ArchiveImport {
   runs: number;

@@ -1,10 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { analyse } from '../../engine/fit/analyse';
-import { gunzip, isFitFile, parseFit } from '../../engine/fit/parse-fit';
-import { parseTrack } from '../../engine/fit/track';
+import { gunzip, isFitFile } from '../../engine/fit/fit-magic';
 import type { TimelinePoint } from '../../engine/fit/timeline';
 import { gzip } from '../../engine/archive/zip';
-import { snapshotTimelinePath } from '../../engine/snapshot/build';
+import { snapshotTimelinePath } from '../../engine/sources';
 import { DataService } from './data.service';
 import { LocalService } from './local.service';
 import { LOCAL_MODE } from './runtime';
@@ -82,10 +81,11 @@ export class CompareService {
       name = name.replace(/\.gz$/i, '');
     }
     const ext = name.match(/\.(gpx|tcx|fit)$/i)?.[1].toLowerCase();
+    // Lecteurs chargés à la demande : fit-file-parser pèse ≈ 260 Kio, hors du JavaScript initial
     const data = isFitFile(bytes)
-      ? await parseFit(bytes)
+      ? await (await import('../../engine/fit/parse-fit')).parseFit(bytes)
       : ext === 'gpx' || ext === 'tcx'
-        ? parseTrack(ext, new TextDecoder().decode(bytes))
+        ? (await import('../../engine/fit/track')).parseTrack(ext, new TextDecoder().decode(bytes))
         : null;
     if (!data) throw new Error('format non reconnu : GPX, TCX ou FIT attendu');
     // Tracé de parcours (GPX officiel d'une course, itinéraire) : des positions, mais aucune heure de passage

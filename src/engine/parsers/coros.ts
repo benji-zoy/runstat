@@ -1,7 +1,7 @@
 // Lecture des réponses texte du MCP COROS (pensées pour un LLM) vers les fichiers de data-raw/.
 // Fonctions pures, testées par scripts/sync/sync.test.mjs.
 import { uniqueNames } from '../plan/links.ts';
-export { isFitFile } from '../fit/parse-fit.ts';
+export { isFitFile } from '../fit/fit-magic.ts';
 
 /** Le texte d'un outil est souvent une chaîne JSON encodée ("…\n…") */
 export function unwrap(text: string | null | undefined): string {
