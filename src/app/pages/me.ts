@@ -260,7 +260,7 @@ export class MePage {
   });
   protected readonly sourceLabel = computed(() => CAPABILITIES[sourcesOf(this.store.data()).activities].label);
   protected readonly updatedAt = computed(() => {
-    const d = this.store.data();
-    return d ? day(new Date(d.generatedAt)) : '';
+    const g = this.store.generatedAt();
+    return g ? day(new Date(g)) : '';
   });
 }

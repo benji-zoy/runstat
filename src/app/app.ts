@@ -67,8 +67,8 @@ export class App {
 
   protected readonly sourceLabel = computed(() => CAPABILITIES[sourcesOf(this.data()).activities].label);
   protected readonly updatedAt = computed(() => {
-    const d = this.data();
-    return d ? day(new Date(d.generatedAt)) : '';
+    const g = this.store.generatedAt();
+    return g ? day(new Date(g)) : '';
   });
 
   /** Synchro terminée sans problème : la rotation laisse place à une coche qui se dessine */

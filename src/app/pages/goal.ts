@@ -172,7 +172,7 @@ export class GoalPage {
   protected readonly clock = clock;
   protected readonly num = num;
 
-  protected readonly ev = computed(() => this.sci.goals().find((e) => e.goal.id === this.params()?.get('id')) ?? null);
+  protected readonly ev = computed(() => this.sci.evaluation(this.params()?.get('id') ?? '')());
   private readonly pageTitle = usePageTitle(() => this.ev()?.goal.name);
   protected readonly planTarget = computed(() => {
     const e = this.ev();
@@ -189,9 +189,9 @@ export class GoalPage {
   }
   protected readonly archived = computed(() => {
     const e = this.ev();
-    return !!e && this.sci.archivedGoals().includes(e);
+    return !!e && (e.daysLeft < 0 || e.result !== null);
   });
-  protected readonly debrief = computed<RaceDebrief | null>(() => this.sci.debriefs().get(this.ev()?.goal.id ?? '') ?? null);
+  protected readonly debrief = computed<RaceDebrief | null>(() => this.sci.debrief(this.ev()?.goal.id ?? ''));
 
   protected readonly tiles = computed<PartTile[]>(() => {
     const e = this.ev();

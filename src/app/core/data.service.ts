@@ -11,6 +11,8 @@ export class DataService {
   private readonly motion = inject(MotionService);
   readonly data = signal<CorosData | null>(null);
   readonly error = signal<string | null>(null);
+  /** Date de génération du dernier snapshot reçu, même quand ses données sont identiques à celles gardées */
+  readonly generatedAt = signal<string | null>(null);
   /** Compte sans données pour l'instant (nouveau compte hébergé : réglages et sources à renseigner, puis synchro) */
   readonly empty = signal(false);
   private upgradeChecked = false;
@@ -38,17 +40,26 @@ export class DataService {
       .catch(() => this.routes.set({}));
   }
 
-  /** Après une synchro : nouvelles données, traces GPS rechargées à la prochaine demande */
+  /** Empreinte du dernier snapshot appliqué (contenu sans `generatedAt`) */
+  private fingerprint: string | null = null;
+
+  /** Après une synchro : nouvelles données, traces GPS rechargées à la prochaine demande (seulement si le contenu a changé) */
   async reload(): Promise<void> {
+    const before = this.fingerprint;
     await this.load();
-    if (this.routes()) {
+    if (this.fingerprint !== before && this.routes()) {
       this.routesLoading = false;
       this.loadRoutes();
     }
   }
 
   /** Nouvelles données : les sorties qui n'existaient pas encore sont signalées (surbrillance dans les listes) */
-  private setData(d: CorosData): void {
+  private setData(d: CorosData, text?: string): void {
+    // Rien de changé (hors date de génération) : ni nouveau signal, ni calculs relancés, ni historiques invalidés
+    this.generatedAt.set(d.generatedAt ?? null);
+    const fp = fingerprintOf(text ?? JSON.stringify(d));
+    if (this.data() && fp === this.fingerprint) return;
+    this.fingerprint = fp;
     const before = this.data()?.activities;
     if (before) {
       const known = new Set(before.map((a) => a.id));
@@ -79,15 +90,29 @@ export class DataService {
     try {
       const res = await fetch('data/coros.json', { cache: 'no-cache' });
       // Servi par le NAS pour le compte de la requête : 404 = compte vide, 403 = pas de compte pour ce login
-      const json = res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : null;
+      const text = res.headers.get('content-type')?.includes('json') ? await res.text().catch(() => null) : null;
+      const json = text ? parseJson(text) : null;
       if (res.status === 404 && json?.error) return this.empty.set(true);
       if (res.status === 403 && json?.error) return this.error.set(`Accès refusé : ${json.error}.`);
       if (!res.ok || !json) throw new Error(`HTTP ${res.status}`);
       this.empty.set(false);
       this.error.set(null);
-      this.setData(json);
+      this.setData(json, text ?? undefined);
     } catch (e) {
       this.error.set(`Impossible de charger data/coros.json (${(e as Error).message}). Lance « npm run data ».`);
     }
   }
+}
+
+function parseJson(text: string): any {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Contenu du snapshot sans la date de génération (qui change à chaque reconstruction, même sans nouvelle donnée) */
+export function fingerprintOf(text: string): string {
+  return text.replace(/"generatedAt"\s*:\s*"[^"]*"/, '"generatedAt":""');
 }

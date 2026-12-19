@@ -1068,7 +1068,7 @@ export class AnalysisSection {
       `En été (juin à août), la chaleur t'a coûté en moyenne ${num(avgSummer, 1)} % d'allure, soit ≈ ${num((avgSummer / 100) * 330)} s/km à 5:30.`,
       `Pire sortie : ${worst.a.name} (${this.fmt(worst.a.date)}), ${num(worst.a.weather!.temp)} °C et rosée ${num(worst.a.weather!.dew)} °C → +${num(worst.p, 1)} %.`,
     ];
-    const next = this.sci.upcomingGoals().find((e) => e.goal.forecast);
+    const next = this.sci.firstUpcoming((g) => !!g.forecast);
     if (next?.goal.forecast) {
       const f = next.goal.forecast;
       const p = heatPenalty(f.temp, f.dew);
