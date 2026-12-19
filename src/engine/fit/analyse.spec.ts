@@ -48,7 +48,7 @@ describe('blocs de travail', () => {
     const data = await parseFit(fractionneFit);
     expect(data.laps?.length).toBe(14);
     const r = analyse(data, athlete)!;
-    expect(r.v).toBe(9);
+    expect(r.v).toBe(10);
     expect(r.lapCv).toBeGreaterThan(0.12);
     expect(r.blocks.length).toBe(6);
     for (const [start, d, t, v, hr] of r.blocks) {
@@ -94,6 +94,28 @@ describe('blocs de travail', () => {
       expect(v).toBeCloseTo(4.5, 1);
       expect(hr).toBe(172);
     }
+  });
+
+  it('D+ et D− de chaque bloc : répétitions en côte, retours en descente', () => {
+    // 1 Hz : 10 min à 2 m/s sur le plat, puis 6 × (60 s en montée à 6 % à 3 m/s / 120 s de retour à 1,5 m/s), altitude lissée par detectBlocks
+    const speeds: number[] = [...Array(600).fill(2)];
+    const grades: number[] = [...Array(600).fill(0)];
+    for (let r = 0; r < 6; r++) speeds.push(...Array(60).fill(3), ...Array(120).fill(1.5)), grades.push(...Array(60).fill(0.06), ...Array(120).fill(-0.06));
+    const time = speeds.map((_, k) => k);
+    const dist: number[] = [], up: number[] = [], down: number[] = [];
+    let d = 0, u = 0, w = 0;
+    speeds.forEach((v, k) => { dist[k] = d; up[k] = u; down[k] = w; d += v; if (grades[k] > 0) u += v * grades[k]; else w -= v * grades[k]; });
+    // Vitesse ajustée à la pente : les montées ressortent nettement des retours
+    const gap = dist.map((x, k) => x + up[k] * 6);
+    const laps = [{ distance: 1200, timer: 600 }, ...Array.from({ length: 6 }, () => [{ distance: 180, timer: 60 }, { distance: 180, timer: 120 }]).flat()];
+    const blocks = detectBlocks(time, dist, gap, speeds.map(() => 160), laps, { up, down });
+    expect(blocks.length).toBe(6);
+    for (const b of blocks) {
+      expect(b[6]).toBeCloseTo(10.8, -1);
+      expect(b[7]).toBe(0);
+    }
+    // Sans altitude : null
+    expect(detectBlocks(time, dist, gap, speeds.map(() => 160), laps)[0].slice(6)).toEqual([null, null]);
   });
 
   it('sortie régulière : aucun bloc, avec ou sans tours', async () => {
