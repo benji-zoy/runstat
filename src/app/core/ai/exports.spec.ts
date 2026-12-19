@@ -55,6 +55,18 @@ describe('export pour une IA', () => {
     expectPrivate(md);
   });
 
+  it('séance structurée : échauffement, blocs, récupérations, retour au calme au lieu des km', () => {
+    const a0 = acts.find((x) => x.id === '100003')!;
+    const a = { ...a0, distanceKm: 10, durationSec: 3000, fit: { ...a0.fit!, blocks: [[2000, 1000, 240, 4.17, 170, 600], [3000, 1000, 240, 4.17, 172, 900]] } } as typeof a0;
+    const md = runExport(a, input, summary, null).markdown;
+    expect(md).toContain('Déroulé de la séance');
+    for (const p of ['Échauffement', 'Bloc 1', 'Récupération', 'Bloc 2', 'Retour au calme']) expect(md).toContain(p);
+    expect(md).not.toContain('kilomètre par kilomètre');
+    // Un seul bloc : on garde les kilomètres
+    const one = { ...a, fit: { ...a.fit!, blocks: [[2000, 1000, 240, 4.17, 170, 600]] } } as typeof a0;
+    expect(runExport(one, input, summary, null).markdown).not.toContain('Déroulé de la séance');
+  });
+
   it('ajoute la question, facultative, à la fin', () => {
     const a = acts.find((x) => x.id === '100001')!;
     const without = runExport(a, input, summary, null).markdown;
