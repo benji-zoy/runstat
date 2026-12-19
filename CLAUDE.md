@@ -266,8 +266,11 @@ logins: [login Tailscale] }]`, un seul propriétaire, logins uniques sans casse 
   et services de confiance doivent tourner sur le NAS.
 - **Actions sensibles réservées au tailnet** (`lanLocked` de `app.mjs`, 403 « possible seulement par l'adresse Tailscale ») : la zone `lan`
   n'a aucune authentification (HTTP clair, tout appareil du Wi-Fi agit en propriétaire), donc elle refuse `GET /api/export`,
-  `PUT /api/strava/client`, `PUT|DELETE /api/garmin/key`, `GET /api/strava|coros|google/connect` et `POST /api/strava/archive`. Le reste
-  (lecture, saisie, synchro) reste ouvert. Les callbacks OAuth restent ouverts mais n'écrivent rien sans `state` valide (créé par un
+  `PUT /api/strava/client`, `PUT|DELETE /api/garmin/key`, `GET /api/strava|coros|google/connect`, `POST /api/strava/archive`, **tout
+  `/api/social/`** (le Club, lecture comprise : `FriendsService.mode` vaut null en lan, écran expliqué par `ClubUnavailableComponent`),
+  **toute méthode DELETE**, `PUT /api/sources`, `POST /api/plans/<id>/coros`, `POST /api/fit` sans `id` (retéléchargement, use le
+  quota FIT), et un `PUT /api/goals|cycles` qui retire un identifiant existant (`removesEntries`). Le reste (lecture, saisie, synchro,
+  tracé d'une sortie) reste ouvert. Les callbacks OAuth restent ouverts mais n'écrivent rien sans `state` valide (créé par un
   connect, donc en tailnet ; `StateStore` : 20 en attente par compte, 200 au total, les plus anciens jetés). Sans `users.json`
   (mono-utilisateur : poste, `ng serve`), pas de verrou : la zone n'y distingue rien et le poste passe par `lan`. `GET /api/me` renvoie
   `zone`, `MeService.lanLocked` désactive les boutons correspondants dans Réglages.
@@ -653,7 +656,7 @@ sur la fiche de la course (« Temps puce, gels, ressenti ») ; à la main : `"de
 
 `src/app/core/science.ts` (affichés par `sections/analysis.ts`, cartes de Comprendre) : Daniels/VDOT, Riegel (+ exposant perso mesuré sur les
 courses), Tanda, Vickers, vitesse critique (Smyth & Muniz-Pumares), indice de forme Runalyze, marathon shape,
-TRIMP, Foster, ACWR, classification des séances, EF + anomalies (z-score MAD), Theil-Sen, chaleur (règle de Hadley),
+TRIMP (une seule définition, `src/engine/fit/trimp.ts` : coefficients féminins pour `sex: 'F'`, aussi dans l'analyse FIT ; `athleteFitKey` = empreinte `athleteFit`, le sexe n'y entre que pour « F »), Foster, ACWR, classification des séances, EF + anomalies (z-score MAD), Theil-Sen, chaleur (règle de Hadley),
 km-effort (ITRA D+/100, plus D−/300 ; D− absent = D+), index de polarisation. `src/engine/fit/analyse.ts` (lancé par `scripts/build-fit.mjs`) : meilleurs efforts, courbe d'allure, GAP (Minetti),
 zones, découplage Pa:HR, durabilité, tours au km, TRIMP seconde par seconde, tracé GPS, blocs de travail (`blocks`, voir Suivi du plan).
 Les meilleurs efforts FIT (meilleur passage sur 400 m … marathon dans n'importe quelle sortie) alimentent Comprendre › Records › Segments (bascule « Ajusté à la pente » : GAP, 16 semaines / tous les FIT)

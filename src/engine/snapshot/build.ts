@@ -24,6 +24,7 @@
 // Tout passe par un FileStore : le même code tourne sur le NAS (Node) et dans le navigateur (IndexedDB).
 import type { FitDerived } from '../fit/types.ts';
 import { firstPoint } from '../fit/analyse.ts';
+import { trimpOf } from '../fit/trimp.ts';
 import { timelinePath } from '../pipeline/build-fit.ts';
 import { combineHealth, type Health, type HealthFile } from '../parsers/google.ts';
 import type { StravaActivity } from '../parsers/strava.ts';
@@ -302,8 +303,7 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
       if (a.fit?.trimp) a.trainingLoad = a.fit.trimp;
       else if (a.avgHr && athlete) {
         const hrr = Math.max(0, Math.min(1, (a.avgHr - athlete.hrRest) / (athlete.hrMax - athlete.hrRest)));
-        const [k, b] = athlete.sex === 'F' ? [0.86, 1.67] : [0.64, 1.92];
-        a.trainingLoad = Math.round((a.durationSec / 60) * hrr * k * Math.exp(b * hrr));
+        a.trainingLoad = Math.round(trimpOf(a.durationSec / 60, hrr, athlete.sex));
       } else a.trainingLoad = null;
       if (a.fit?.efforts?.['1000']) a.bestKmSec = a.fit.efforts['1000'];
       const p = a.lat == null && routes[a.id] ? firstPoint(routes[a.id]) : null;

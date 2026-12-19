@@ -166,10 +166,11 @@ test('amis : demande, acceptation, cartes visibles des seuls amis, entre héberg
   assert.deepEqual((await as('dan', 'GET', '')).body.outgoing, []);
 });
 
-test('amis : réseau local = compte du propriétaire ; sans session publique, 401 ; carte trop grosse refusée', async () => {
-  const lan = await fetch(`${base.lan}/api/social`);
-  assert.equal(lan.status, 200);
-  assert.equal((await lan.json()).me.id, 'alice');
+test('amis : réseau local refusé (adresse Tailscale seulement) ; sans session publique, 401 ; carte trop grosse refusée', async () => {
+  for (const [method, path] of [['GET', ''], ['GET', '/export'], ['PUT', '/share'], ['POST', '/code'], ['PUT', '/traces/x']]) {
+    const lan = await fetch(`${base.lan}/api/social${path}`, { method, headers: { 'X-RunStat': 'sync', 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
+    assert.equal(lan.status, 403, `${method} ${path} en lan`);
+  }
   assert.equal((await fetch(`${base.public}/social/`, { headers: { Origin: APP } })).status, 401);
   const big = { ...CARD, volume: { ...CARD.volume, days: Array(2000).fill(CARD.volume.days[0]) } };
   await as('bob', 'PUT', '/share', { records: true, volume: true, matrix: true });

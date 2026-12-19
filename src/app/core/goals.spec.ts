@@ -2,7 +2,7 @@ import { Activity, Athlete, Goal } from './models';
 import {
   chance, consensus, csTime, daySd, freshnessPct, goalContext, normalCdf, raceCategory, trailModels, TRAIL_EXPONENT, trailExponent, trailTime,
   evaluateGoal, ultraModel, targetVerdict, readinessVerdict, oddsWords, projectedTsb, goalCalendar,
-  trailPaceBlock, plannedPaceWork, planFollow, PlanFollow,
+  trailPaceBlock, plannedPaceWork, planFollow, PlanFollow, goalResult,
 } from './goals';
 import { PlannedCalendar, PlannedSession } from './models';
 import { classifyAll, kmEffortOf } from './science';
@@ -432,5 +432,17 @@ describe('confiance projetée au jour J', () => {
     // Volume déjà au-dessus de la cible (≈ 36 km/sem pour un semi) : pas de levier de volume ; les autres font gagner un point au moins
     expect(trend.levers.some((l) => l.label.startsWith('Monter vers'))).toBe(false);
     expect(trend.levers.every((l) => l.gain >= 1)).toBe(true);
+  });
+});
+
+describe('goalResult', () => {
+  const goal: Goal = { id: 'g', name: '5 km', date: '2026-06-14', distanceKm: 5, kind: 'road' };
+  it('jamais le déblocage de la veille', () => {
+    expect(goalResult(goal, [run('2026-06-13', 5.2, 1800)])).toBeNull();
+  });
+  it('le jour même avant le lendemain, puis la distance la plus proche', () => {
+    const veille = run('2026-06-13', 5, 1800), jour = run('2026-06-14', 5.3, 1100), echauffement = run('2026-06-14', 4.4, 1500);
+    expect(goalResult(goal, [veille, echauffement, jour])).toBe(jour);
+    expect(goalResult(goal, [run('2026-06-15', 5, 1100)])?.date).toBe('2026-06-15');
   });
 });

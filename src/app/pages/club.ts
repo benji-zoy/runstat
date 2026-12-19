@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { monthWindow } from '../../engine/social/challenge';
 import { describeItem, formatProgress, standings, succeeded } from '../core/challenges';
 import { FriendTraces, FriendWithCard, FriendsService } from '../core/friends.service';
+import { MeService } from '../core/me.service';
 import { PeriodService } from '../core/period.service';
 import { ProfileService } from '../core/profile.service';
 import { ReactionBarComponent } from '../ui/reaction-bar';
@@ -25,6 +26,9 @@ import { IconComponent, IconName } from '../ui/icon';
         @if (local) {
           <p class="muted small">Ouvre ton compte depuis <a routerLink="/moi">Moi</a> › Compte et sauvegarde (lien d’invitation
             reçu du propriétaire du NAS), puis reviens ici.</p>
+        } @else if (me.lanLocked()) {
+          <p class="muted small">Le Club n’est ouvert que par l’adresse Tailscale du NAS : le réseau local n’a pas
+            d’authentification, tout appareil du Wi-Fi pourrait y agir en ton nom.</p>
         } @else {
           <p class="muted small">Ce site n’a pas de comptes (instance à une personne) : les amis n’y sont pas disponibles.</p>
         }
@@ -39,6 +43,7 @@ import { IconComponent, IconName } from '../ui/icon';
 })
 export class ClubUnavailableComponent {
   protected readonly local = LOCAL_MODE;
+  protected readonly me = inject(MeService);
 }
 
 interface FeedItem {

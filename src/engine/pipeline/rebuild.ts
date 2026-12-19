@@ -3,6 +3,7 @@
 // État dans local-state.json de la zone raw (empreinte des réglages FIT, dernière reconstruction, dernière erreur météo).
 import { buildFit, buildFitSummary } from './build-fit.ts';
 import { FIT_VERSION } from '../fit/analyse.ts';
+import { athleteFitKey } from '../fit/trimp.ts';
 import { LOCAL_STATE, type LocalState } from './local-state.ts';
 import { buildSnapshot, snapshotSummary, writeSnapshot } from '../snapshot/build.ts';
 import { fetchWeather } from '../weather.ts';
@@ -15,6 +16,7 @@ interface FitAthlete {
   hrRest: number;
   lt1Hr?: number | null;
   lt2Hr?: number | null;
+  sex?: string | null;
 }
 
 
@@ -33,7 +35,7 @@ export async function rebuild(storage: Storage, { weather = true, fetch: get = g
   try {
     // Sans réglages de l'athlète, pas d'analyse FIT (zones de FC) : le snapshot se construit quand même
     if (athlete) {
-      const fitKey = JSON.stringify([athlete.hrMax, athlete.hrRest, athlete.lt1Hr ?? null, athlete.lt2Hr ?? null]);
+      const fitKey = athleteFitKey(athlete);
       const fit = await buildFit(raw, { force: state.athleteFit !== undefined && state.athleteFit !== fitKey });
       log(buildFitSummary(fit));
       fit.warnings.forEach(log);

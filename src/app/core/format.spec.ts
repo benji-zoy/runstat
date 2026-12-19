@@ -1,4 +1,4 @@
-import { clock, parseDuration, parseKmList } from './format';
+import { clock, duration, parseDuration, parseKmList } from './format';
 
 describe('parseDuration', () => {
   it('lit les formats usuels', () => {
@@ -32,5 +32,17 @@ describe('parseKmList', () => {
     expect(parseKmList('14 ; 7')).toEqual([7, 14]);
     expect(parseKmList('7,')).toEqual([7]);
     expect(parseKmList('7, x')).toBeNull();
+  });
+});
+
+describe('clock et duration avec des secondes non entières', () => {
+  it('jamais « 60 » secondes ni minutes', () => {
+    expect(clock(5399.7)).toBe('1:30:00');
+    expect(clock(59.6)).toBe('1:00');
+    expect(clock(4290)).toBe('1:11:30');
+    expect(duration(7170)).toBe('2 h 00');
+    expect(duration(3590)).toBe('1 h 00');
+    expect(duration(3725)).toBe('1 h 02');
+    expect(duration(1500)).toBe('25 min');
   });
 });

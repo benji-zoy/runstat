@@ -21,8 +21,10 @@ export function km(n: number): string {
 
 /** 3725 -> "1 h 02" ; 7_200_000 -> "2 000 h" */
 export function duration(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.round((sec % 3600) / 60);
+  // Arrondi à la minute d'abord : 3590 s → « 1 h 00 », jamais « 60 min »
+  const total = Math.round(sec / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (h === 0) return `${m} min`;
   if (h >= 100) return `${num(h)} h`;
   return `${h} h ${String(m).padStart(2, '0')}`;
@@ -38,9 +40,11 @@ export function pace(secPerKm: number | null | undefined): string {
 
 /** 4290 -> "1:11:30" */
 export function clock(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.round(sec % 60);
+  // Arrondi à la seconde d'abord : 5399,7 s → « 1:30:00 », jamais « 1:29:60 »
+  const t = Math.round(sec);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
   const mm = String(m).padStart(h ? 2 : 1, '0');
   return `${h ? h + ':' : ''}${mm}:${String(s).padStart(2, '0')}`;
 }

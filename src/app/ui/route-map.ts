@@ -101,7 +101,8 @@ export class RouteMapComponent {
         this.dotLayer = L.layerGroup().addTo(this.map);
         this.markers = dots.map((d) => {
           const m = L.circleMarker([d.lat, d.lon], { radius: 7, color: resolveColor(C.surface), weight: 2, fillColor: resolveColor(d.color), fillOpacity: 1 });
-          if (d.label) m.bindTooltip(d.label);
+          // Libellé en texte (nom d'un ami, nom d'un fichier importé) : jamais interprété comme du HTML par Leaflet
+          if (d.label) m.bindTooltip(Object.assign(document.createElement('span'), { textContent: d.label }));
           return m.addTo(this.dotLayer!);
         });
         this.dotKey = key;

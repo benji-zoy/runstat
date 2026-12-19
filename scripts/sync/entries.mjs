@@ -1,6 +1,6 @@
 // Saisie depuis le site (objectifs, bilans, classements, réglages, sources) : écriture dans data-raw/. La validation
 // (fonctions pures, testées par sync.test.mjs) est dans le moteur, partagée avec l'appli en mode local-first.
-import { writeFileSync, renameSync, mkdirSync, existsSync, readFileSync, unlinkSync, chmodSync } from 'node:fs';
+import { writeFileSync, renameSync, mkdirSync, existsSync, readFileSync, unlinkSync, chmodSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ACTIVITY_ID, fileKey } from './sources.mjs';
 import { DATE_RESULT, validateResult } from '#engine/entries.ts';
@@ -26,7 +26,7 @@ export const readJsonFile = (file, fallback) => (existsSync(file) ? JSON.parse(r
 export function saveResult(raw, activityId, body, replaces) {
   const res = validateResult(activityId, body);
   writeJsonAtomic(join(raw, 'results', `${fileKey(activityId)}.json`), res);
-  if (replaces && DATE_RESULT.test(replaces)) unlinkSync(join(raw, 'results', replaces));
+  if (replaces && DATE_RESULT.test(replaces)) rmSync(join(raw, 'results', replaces), { force: true }); // déjà retiré : rien à faire
   return res;
 }
 

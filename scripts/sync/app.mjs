@@ -57,12 +57,33 @@ const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
 const LAN_LOCKED = ['/api/export', '/api/strava/client', '/api/garmin/key', '/api/strava/archive', '/api/strava/connect', '/api/coros/connect', '/api/google/connect'];
 /**
- * Actions réservées à l'adresse Tailscale : export complet, secrets et connexions, import d'archive. La zone `lan` n'a aucune
- * authentification (HTTP clair, tout appareil du Wi-Fi agit en propriétaire). Les callbacks OAuth restent ouverts : sans state
- * valide (créé par un connect, donc en tailnet) ils n'écrivent rien. Instance mono-utilisateur (sans users.json : poste, ng serve,
- * ancien NAS) : comportement historique, la zone n'y distingue rien.
+ * Actions réservées à l'adresse Tailscale : export complet, secrets et connexions, import d'archive, tout le Club (carte, tracés,
+ * demandes d'ami, export), suppressions, changement de sources (reconstruction complète) et effets externes (envoi du plan dans
+ * COROS, retéléchargement des FIT, qui use le quota). La zone `lan` n'a aucune authentification (HTTP clair, tout appareil du
+ * Wi-Fi agit en propriétaire) : elle garde la lecture, la saisie et la synchro. Retirer un objectif ou un cycle par un PUT est
+ * une suppression (voir `removesEntries`). Les callbacks OAuth restent ouverts : sans state valide (créé par un connect, donc en
+ * tailnet) ils n'écrivent rien. Instance mono-utilisateur (sans users.json : poste, ng serve, ancien NAS) : comportement
+ * historique, la zone n'y distingue rien.
  */
-export const lanLocked = (zone, multi, path) => zone === 'lan' && multi && LAN_LOCKED.includes(path);
+export function lanLocked(zone, multi, path, method = 'GET', query = new URLSearchParams()) {
+  if (zone !== 'lan' || !multi) return false;
+  if (LAN_LOCKED.includes(path)) return true;
+  if (path === '/api/social' || path.startsWith('/api/social/')) return true;
+  if (method === 'DELETE') return true;
+  if (method === 'PUT' && path === '/api/sources') return true;
+  if (method === 'POST' && PLAN_COROS.test(path)) return true;
+  if (method === 'POST' && path === '/api/fit' && !query.has('id')) return true;
+  return false;
+}
+
+/** Identifiants d'objectifs ou de cycles présents avant et absents du corps : une suppression déguisée en PUT */
+export function removesEntries(before, body) {
+  if (!Array.isArray(before) || !Array.isArray(body)) return false;
+  const kept = new Set(body.map((e) => e?.id));
+  return before.some((e) => e && !kept.has(e.id));
+}
+
+const LAN_REFUSED = 'possible seulement par l’adresse Tailscale (réseau local non protégé)';
 
 const send = (res, status, body) => {
   res.writeHead(status, {
@@ -202,6 +223,10 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
         if (!deleteResult(raw, result[1], replaces)) return send(res, 404, { error: 'aucun classement pour cette sortie' });
       } else {
         const body = await readBody(req);
+        if (zone === 'lan' && accounts().multi && (path === '/api/goals' || path === '/api/cycles')) {
+          const before = readJsonFile(path === '/api/goals' ? goalsFile : join(raw, 'cycles.json'), []);
+          if (removesEntries(before, body)) return send(res, 403, { error: LAN_REFUSED });
+        }
         if (path === '/api/goals') writeJsonAtomic(goalsFile, (saved = validateGoals(body)));
         else if (path === '/api/cycles')
           writeJsonAtomic(join(raw, 'cycles.json'), (saved = validateCycles(body, readJsonFile(goalsFile, []).map((g) => g.id))));
@@ -433,7 +458,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       },
     };
 
-    if (lanLocked(zone, acc.multi, path)) return send(res, 403, { error: 'possible seulement par l’adresse Tailscale (réseau local non protégé)' });
+    if (lanLocked(zone, acc.multi, path, req.method, url.searchParams)) return send(res, 403, { error: LAN_REFUSED });
 
     // Navigations du navigateur (redirections OAuth) : sans en-tête X-RunStat, protégées par le state lié au compte
     if (STRAVA_NAV.includes(path)) {

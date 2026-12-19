@@ -508,6 +508,13 @@ test('zone lan : export, secrets, connexions et archive refusés ; le tailnet le
     ['GET', '/api/coros/connect'],
     ['GET', '/api/google/connect'],
     ['POST', '/api/strava/archive'],
+    ['GET', '/api/social'],
+    ['GET', '/api/social/export'],
+    ['DELETE', '/api/plans/g1'],
+    ['DELETE', '/api/results/123'],
+    ['PUT', '/api/sources'],
+    ['POST', '/api/plans/g1/coros'],
+    ['POST', '/api/fit?days=60'],
   ];
   const call = (zone, method, path) =>
     fetch(`${base[zone]}${path}`, {
@@ -527,8 +534,17 @@ test('zone lan : export, secrets, connexions et archive refusés ; le tailnet le
     const text = await res.text();
     assert.ok(!/réseau local non protégé/.test(text), `${method} ${path} en tailnet`);
   }
-  // Le reste du site reste ouvert en lan
+  // Le reste du site reste ouvert en lan : lecture, saisie, synchro, tracé d'une seule sortie
   assert.equal((await api('lan', '/api/goals')).status, 200);
+  assert.ok(![403].includes((await call('lan', 'POST', '/api/fit?id=123')).status));
+  // Retirer un objectif par un PUT est une suppression : refusé en lan, accepté en tailnet
+  const goal = { id: 'g-lan', name: 'Test', date: '2030-05-01', startTime: '09:00', distanceKm: 10, kind: 'road' };
+  const put = (zone, body) =>
+    fetch(`${base[zone]}/api/goals`, { method: 'PUT', headers: { 'Tailscale-User-Login': 'alice@exemple.fr', 'X-RunStat': 'sync', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await put('lan', [goal])).status, 200);
+  assert.equal((await put('lan', [{ ...goal, name: 'Renommé' }])).status, 200);
+  assert.equal((await put('lan', [])).status, 403);
+  assert.equal((await put('tailnet', [])).status, 200);
   assert.equal((await api('lan', '/api/sync')).status, 200);
   // Les callbacks n'écrivent rien sans state valide, quelle que soit la zone
   for (const path of ['/api/strava/callback', '/api/coros/callback', '/api/google/callback']) {
