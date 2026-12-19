@@ -5,7 +5,7 @@ import { PeriodService } from '../core/period.service';
 import { MeService } from '../core/me.service';
 import { EntriesService } from '../core/entries.service';
 import { AccountService } from '../core/account.service';
-import { ThemeService } from '../core/theme.service';
+import { ThemePref, ThemeService } from '../core/theme.service';
 import { SyncService } from '../core/sync.service';
 import { ShellService } from '../core/shell.service';
 import { FriendsService } from '../core/friends.service';
@@ -114,19 +114,24 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </a>
         }
-        <button type="button" class="row" (click)="theme.toggle()" [attr.aria-pressed]="theme.theme() === 'light'">
+        <div class="row">
           <app-icon [name]="theme.theme() === 'dark' ? 'moon' : 'sun'" />
-          <span><b>Apparence</b><small class="muted">Thème {{ theme.theme() === 'dark' ? 'sombre' : 'clair' }} · touche pour passer au {{ theme.theme() === 'dark' ? 'clair' : 'sombre' }}</small></span>
-          <span class="switch" [class.on]="theme.theme() === 'light'" aria-hidden="true"><i></i></span>
-        </button>
+          <span><b>Apparence</b><small class="muted">{{ theme.pref() === 'system' ? 'Comme l’appareil' : 'Toujours ' + (theme.pref() === 'dark' ? 'sombre' : 'clair') }}</small></span>
+          <div class="seg" role="group" aria-label="Thème">
+            @for (o of themes; track o.id) {
+              <button type="button" [class.active]="theme.pref() === o.id" [attr.aria-pressed]="theme.pref() === o.id" (click)="theme.set(o.id)">{{ o.label }}</button>
+            }
+          </div>
+        </div>
         <a class="row" routerLink="/confidentialite">
           <app-icon name="shield" />
           <span><b>Confidentialité et mes données</b><small class="muted">Ce qui va où, export, suppression</small></span>
           <app-icon name="arrow" />
         </a>
       </div>
-      @if (updatedAt()) {
-        <p class="muted small">Données {{ sourceLabel() }} du {{ updatedAt() }}@if (sync.available()) { · {{ sync.title() }}}</p>
+      <!-- La date des données est déjà dans le pied de page : ici, seulement l'état de la synchro -->
+      @if (sync.available()) {
+        <p class="muted small">{{ sync.title() }}</p>
       }
     </section>
     <a class="soon-note muted" routerLink="/club/amis">
@@ -159,15 +164,15 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
     }
     .name-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .lede.error { color: var(--critical-text); }
-    .lede { margin: 0.3rem 0 0; color: var(--text-muted); font-size: 0.9rem; }
+    .lede { margin: 0.3rem 0 0; color: var(--text-muted); font-size: var(--fs-m); }
     .stats { display: grid; gap: 0.75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.5rem; }
     .stat { display: grid; gap: 0.15rem; color: inherit; text-decoration: none; }
     a.stat:hover { border-color: var(--accent); }
     .stat .v { font: 600 1.45rem var(--font-mono); }
     .stat .level { display: flex; align-items: center; gap: 0.5rem; font: 800 1.6rem var(--font-display); font-stretch: var(--display-stretch); }
     .stat .level i { width: 0.8rem; height: 0.8rem; border-radius: 50%; box-shadow: 0 0 0 2px var(--border); }
-    .stat .muted { font-size: 0.8rem; }
-    .soon-note { display: flex; gap: 0.6rem; align-items: flex-start; margin: 2rem 0 0; font-size: 0.82rem; line-height: 1.45; text-decoration: none; --icon: 1.1rem; }
+    .stat .muted { font-size: var(--fs-s); }
+    .soon-note { display: flex; gap: 0.6rem; align-items: flex-start; margin: 2rem 0 0; font-size: var(--fs-s); line-height: 1.45; text-decoration: none; --icon: 1.1rem; }
     .soon-note:hover b { color: var(--accent-text); }
     .soon-note app-icon { margin-top: 0.1rem; }
     .soon-note b { font-weight: 600; color: var(--text-secondary); }
@@ -176,20 +181,17 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
       text-decoration: none; text-align: left; font: inherit; --icon: 1.2rem;
     }
     button.row-link { cursor: pointer; }
-    .row-link > span, .row > span:not(.switch) { flex: 1; display: grid; gap: 0.1rem; min-width: 0; }
-    .row-link small, .row small { font-size: 0.8rem; }
+    .row-link > span, .row > span { flex: 1; display: grid; gap: 0.1rem; min-width: 0; }
+    .row-link small, .row small { font-size: var(--fs-s); }
     .row-link:hover { border-color: var(--accent); }
     .list { display: grid; padding: 0.25rem 1.25rem; }
     .row { padding: 0.5rem 0; border: none; border-bottom: 1px solid var(--border); background: none; cursor: pointer; }
+    div.row { cursor: default; }
     .row:last-child { border-bottom: none; }
     .row > app-icon:first-child { color: var(--text-muted); }
     .row:hover b { color: var(--accent-text); }
     .row.warn small { color: var(--critical-text); }
-    .switch { flex: none; width: 2.6rem; height: 1.5rem; border-radius: 1rem; background: var(--surface-3); position: relative; transition: background 0.15s; }
-    .switch i { position: absolute; top: 0.2rem; left: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--text-primary); transition: transform 0.15s; }
-    .switch.on { background: var(--accent-fill); }
-    .switch.on i { transform: translateX(1.1rem); background: var(--on-accent); }
-    .small { font-size: 0.8rem; margin: 0.6rem 0 0; }
+    .small { font-size: var(--fs-s); margin: 0.6rem 0 0; }
     @media (max-width: 600px) {
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .stats .stat:first-child { grid-column: 1 / -1; }
@@ -205,6 +207,7 @@ export class MePage {
   protected readonly entries = inject(EntriesService);
   protected readonly account = inject(AccountService);
   protected readonly theme = inject(ThemeService);
+  protected readonly themes: { id: ThemePref; label: string }[] = [{ id: 'dark', label: 'Sombre' }, { id: 'light', label: 'Clair' }, { id: 'system', label: 'Système' }];
   protected readonly sync = inject(SyncService);
   protected readonly shell = inject(ShellService);
   protected readonly local = LOCAL_MODE;
@@ -259,8 +262,4 @@ export class MePage {
     return n ? `${num(n)} sortie${n > 1 ? 's' : ''} depuis le ${day(new Date(this.store.activities()[0].date + 'T00:00:00'))}` : 'Profil, amis, souvenirs et réglages';
   });
   protected readonly sourceLabel = computed(() => CAPABILITIES[sourcesOf(this.store.data()).activities].label);
-  protected readonly updatedAt = computed(() => {
-    const g = this.store.generatedAt();
-    return g ? day(new Date(g)) : '';
-  });
 }

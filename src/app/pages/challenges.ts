@@ -158,7 +158,7 @@ interface Person {
     .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
     .head h2 { margin: 0; }
     .hero { margin-top: 1rem; }
-    .lead { margin: 0 0 0.3rem; font-size: 1.05rem; color: var(--text-primary); }
+    .lead { margin: 0 0 0.3rem; font-size: var(--fs-base); color: var(--text-primary); }
     .rank { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; }
     .rank li { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
     .rank li:first-child { border-top: 0; }
@@ -166,19 +166,19 @@ interface Person {
     .rank li.none { color: var(--text-muted); }
     .pos { width: 1.6rem; text-align: right; font: 700 0.95rem var(--font-mono); color: var(--text-muted); }
     .who { flex: 1; min-width: 0; }
-    .val { font-size: 0.92rem; }
-    .tag { font-size: 0.7rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+    .val { font-size: var(--fs-m); }
+    .tag { font-size: var(--fs-xs); font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
     .challenge { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
     .challenge header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
     .challenge header > div { display: flex; flex-direction: column; gap: 0.15rem; }
     .create { margin: 0.75rem 0; }
     .actions { display: flex; gap: 0.5rem; }
-    h3 { margin: 1rem 0 0; font-size: 0.9rem; color: var(--text-secondary); }
+    h3 { margin: 1rem 0 0; font-size: var(--fs-m); color: var(--text-secondary); }
     .error { color: var(--bad); }
     .seg { flex-wrap: wrap; }
     .check { display: flex; gap: 0.5rem; align-items: center; grid-column: 1 / -1; }
     .solo { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
-    .solo .big { font-size: 1.4rem; font-weight: 600; }
+    .solo .big { font-size: var(--fs-xl); font-weight: 600; }
     .bar { height: 0.55rem; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
     .bar i { display: block; height: 100%; background: var(--accent-fill); }
   `,

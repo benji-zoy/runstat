@@ -71,7 +71,7 @@ const MASK_KEY = 'runstat-masque-trace';
     }
     .error { margin: 0.4rem 0 0; color: var(--bad); }
     .mask { margin: 0.6rem 0 0; padding: 0.5rem 0.9rem 0.7rem; border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 0.35rem; }
-    .mask legend { padding: 0 0.3rem; font-size: 0.85rem; color: var(--muted); }
+    .mask legend { padding: 0 0.3rem; font-size: var(--fs-m); color: var(--muted); }
     .mask label { display: flex; align-items: center; gap: 0.4rem; }
     .mask .row { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; padding-left: 1.4rem; }
     .mask input[type='number'] { width: 5.5rem; }

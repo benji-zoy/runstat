@@ -12,6 +12,8 @@ export const INDEX_FILE = 'backup-index.json';
 const EXCLUDED = [/^fit-derived\//, /^local-state\.json$/, /^backup-index\.json$/, /^missing-details\.txt$/];
 const PACK_LIMIT = 4 * 2 ** 20;
 const SMALL = 256 * 1024;
+/** Objets chiffrés gardés en mémoire avant leur envoi */
+const UPLOAD_BATCH = 32 * 2 ** 20;
 
 /** En-tête clair du manifeste : enveloppes de la clé de données */
 export interface BackupHeader {
@@ -121,6 +123,9 @@ async function syncOnce({ raw, api, keys, account, device, header, now = () => n
   let base: Manifest | null = null;
   let remoteHeader: BackupHeader | null = null;
   let readVersion = 0; // version effectivement déchiffrée : seule celle-ci compte comme « vue » (pas un manifeste forgé illisible)
+  // Sauvegarde disparue alors que cet appareil a déjà vu des versions : jamais repartir de rien (l'envoi suivant ne
+  // contiendrait que les fichiers modifiés ici)
+  if (!remote && index.maxVersion > 0) throw new Rollback(`le serveur n'a plus de sauvegarde, cet appareil a déjà vu la version ${index.maxVersion}`);
   if (remote) {
     if (remote.version < index.maxVersion) throw new Rollback(`le serveur sert la version ${remote.version}, cet appareil a déjà vu la ${index.maxVersion}`);
     remoteHeader = remote.header;
@@ -150,7 +155,7 @@ async function syncOnce({ raw, api, keys, account, device, header, now = () => n
   // ---- local : fichiers modifiés depuis la dernière synchro (empreinte du contenu), et supprimés
   const paths = (await raw.keys()).filter(backedUp);
   let clock = Math.max(0, ...Object.values(index.files).map((f) => f.clock), ...Object.values(remoteFiles).map((f) => f.clock));
-  const contents = new Map<string, Uint8Array>();
+  const sizes = new Map<string, number>(); // fichiers à envoyer : relus au moment de l'envoi, jamais tous en mémoire
   const localHash = new Map<string, string>();
   const localChanged = new Map<string, { hash: string; clock: number; dev: string; del?: true }>();
   // Première synchro de cet appareil (index vide) face à une sauvegarde existante : c'est une restauration, la sauvegarde l'emporte
@@ -164,7 +169,7 @@ async function syncOnce({ raw, api, keys, account, device, header, now = () => n
     if (restoring && remoteFiles[path] && !remoteFiles[path].del) continue;
     if (index.files[path]?.hash !== hash || index.files[path]?.del) {
       localChanged.set(path, { hash, clock: ++clock, dev: device.id });
-      contents.set(path, bytes); // seulement ce qui part : pas toute la zone raw en mémoire
+      sizes.set(path, bytes.length);
     }
   }
   const present = new Set(paths);
@@ -184,7 +189,7 @@ async function syncOnce({ raw, api, keys, account, device, header, now = () => n
   const packs: { paths: string[]; size: number }[] = [];
   let small: { paths: string[]; size: number } | null = null;
   for (const path of toUpload) {
-    const size = contents.get(path)!.length;
+    const size = sizes.get(path)!;
     if (size >= SMALL) {
       packs.push({ paths: [path], size });
       continue;
@@ -193,41 +198,60 @@ async function syncOnce({ raw, api, keys, account, device, header, now = () => n
     small.paths.push(path);
     small.size += size;
   }
-  const encrypted: { id: string; data: Uint8Array }[] = [];
+  // Chiffrés et envoyés par lots d'environ 32 Mio : une première sauvegarde (toute la zone raw) tient dans un téléphone
+  let batch: { id: string; data: Uint8Array }[] = [];
+  let batchBytes = 0;
+  let sent = 0;
+  const flush = async () => {
+    const missing = new Set(batch.length ? await api.missing(batch.map((o) => o.id)) : []);
+    for (const o of batch)
+      if (missing.has(o.id)) {
+        onProgress('envoi', sent, packs.length);
+        await api.putObject(o.id, o.data);
+        sent++;
+      }
+    batch = [];
+    batchBytes = 0;
+  };
   for (const pack of packs) {
-    const data = new Uint8Array(pack.size);
-    let off = 0;
-    const placed: [string, number, number][] = [];
+    const parts: [string, Uint8Array][] = [];
     for (const path of pack.paths) {
-      const b = contents.get(path)!;
+      const b = await raw.read(path);
+      if (!b) continue; // effacé depuis l'analyse : la passe suivante notera la suppression
+      const hash = await objectId(keys, b);
+      localChanged.get(path)!.hash = hash; // modifié depuis l'analyse : l'empreinte suit ce qui part
+      localHash.set(path, hash);
+      parts.push([path, b]);
+    }
+    const data = new Uint8Array(parts.reduce((n, [, b]) => n + b.length, 0));
+    const placed: [string, number, number][] = [];
+    let off = 0;
+    for (const [path, b] of parts) {
       data.set(b, off);
       placed.push([path, off, b.length]);
       off += b.length;
     }
+    if (!placed.length) continue;
     const obj = await encryptObject(keys, data);
-    encrypted.push(obj);
+    batch.push(obj);
+    batchBytes += obj.data.length;
     for (const [path, o, len] of placed) {
       const l = localChanged.get(path)!;
       merged[path] = { hash: l.hash, obj: obj.id, off: o, len, clock: l.clock, dev: l.dev };
     }
+    if (batchBytes >= UPLOAD_BATCH) await flush();
   }
-  const missing = new Set(encrypted.length ? await api.missing(encrypted.map((o) => o.id)) : []);
-  let sent = 0;
-  for (const o of encrypted)
-    if (missing.has(o.id)) {
-      onProgress('envoi', sent, missing.size);
-      await api.putObject(o.id, o.data);
-      sent++;
-    }
+  await flush();
 
   // ---- réception : ce que les autres appareils ont changé depuis la dernière synchro de celui-ci
   let downloaded = 0;
   let deleted = 0;
-  const cache = new Map<string, Uint8Array>();
+  // Un seul objet déchiffré gardé à la fois : les fichiers sont pris objet par objet
+  let cached = null as { id: string; data: Uint8Array } | null;
   // Entrée distante gagnante, plus récente que l'état local connu, et contenu local différent (ou fichier à effacer)
-  const incoming = Object.entries(remoteFiles).filter(
-    ([path, r]) => merged[path] === r && newer(r, index.files[path]) && (r.del ? present.has(path) : localHash.get(path) !== r.hash),
-  );
+  const incoming = Object.entries(remoteFiles)
+    .filter(([path, r]) => merged[path] === r && newer(r, index.files[path]) && (r.del ? present.has(path) : localHash.get(path) !== r.hash))
+    .sort(([, a], [, b]) => (a.obj < b.obj ? -1 : a.obj > b.obj ? 1 : 0));
   // Chaque fichier reçu est noté dans l'index dès qu'il est écrit, avant l'envoi du manifeste : si celui-ci échoue (412, réseau,
   // onglet fermé), la passe suivante ne prend pas ces fichiers pour des modifications locales (qui gagneraient sur tout).
   const received: Index['files'] = {};
@@ -240,8 +264,8 @@ async function syncOnce({ raw, api, keys, account, device, header, now = () => n
       deleted++;
       continue;
     }
-    if (!cache.has(r.obj)) cache.set(r.obj, await decryptObject(keys, r.obj, await api.getObject(r.obj)));
-    const bytes = cache.get(r.obj)!.slice(r.off, r.off + r.len);
+    if (cached?.id !== r.obj) cached = { id: r.obj, data: await decryptObject(keys, r.obj, await api.getObject(r.obj)) };
+    const bytes = cached.data.slice(r.off, r.off + r.len);
     if ((await objectId(keys, bytes)) !== r.hash) {
       if (downloaded + deleted) await noteReceived();
       throw new TamperedData(`${path} : contenu inattendu`);

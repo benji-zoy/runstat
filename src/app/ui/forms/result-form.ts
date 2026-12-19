@@ -122,7 +122,7 @@ const WEIGHTS = [
   styles: `
     .check { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; }
     .trio { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
-    span.row-label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); padding-bottom: 0.7rem; }
+    span.row-label { font-size: var(--fs-s); font-weight: 600; color: var(--text-secondary); padding-bottom: 0.7rem; }
     .seg.row-label { justify-self: stretch; }
     .seg.row-label button { flex: 1; padding-inline: 0.4rem; }
     .check input { width: auto; min-height: 0; }

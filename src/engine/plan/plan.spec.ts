@@ -67,6 +67,8 @@ describe('plan importé', () => {
     ]);
     expect(parseSteps('3 km @ FC 150-160')).toEqual([{ step: { target: { type: 'distance', m: 3000 }, intensity: { type: 'hr', from: 150, to: 160 } } }]);
     expect(parseSteps('courir tranquille')).toBeNull();
+    // 30 répétitions gardées telles quelles (envoyées à la montre et comparées aux blocs faits)
+    expect((parseSteps('30×(30" @ 3:20-3:30 / 30" Z1)')?.[0] as { repeat: number }).repeat).toBe(30);
     expect(parseSteps("6×(1000 m @ vite / 2')")).toBeNull();
   });
 

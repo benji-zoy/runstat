@@ -4,7 +4,7 @@
 // Fonctions pures : les entrées sont préparées par l'appelant (classification des sorties, calendrier fusionné).
 
 import type { PlanKind } from './plan.ts';
-import { type PlanLink, sessionKey } from './links.ts';
+import { type PlanLink, normalizeName, sessionKey } from './links.ts';
 import { type BlockCheck, type PlannedWork, compareStructure, doneBlocks, plannedWork } from './structure.ts';
 
 // ---------------------------------------------------------------------------
@@ -35,6 +35,8 @@ export interface MatchRun {
   durationSec: number;
   distanceKm: number;
   type: RunType;
+  /** Nom de la sortie : le même que celui d'une séance prévue dit sa nature mieux que la classification */
+  name?: string | null;
   /** Secondes dans les zones < 60 / 60-70 / 70-80 / 80-90 / > 90 % FCmax (FIT) */
   zones5?: number[] | null;
   /** fit.blocks de l'analyse FIT (version 7 et plus) ; absent : structure inconnue, [] : sortie régulière */
@@ -216,15 +218,27 @@ interface Candidate {
   distanceKm: number;
   type: RunType;
   blocks: (number | null)[][] | null;
+  name?: string | null;
 }
 
-const single = (r: MatchRun): Candidate => ({ runs: [r], date: r.date, durationSec: r.durationSec, distanceKm: r.distanceKm, type: r.type, blocks: r.blocks ?? null });
+const single = (r: MatchRun): Candidate => ({ runs: [r], date: r.date, durationSec: r.durationSec, distanceKm: r.distanceKm, type: r.type, blocks: r.blocks ?? null, name: r.name });
 
 /** Blocs de plusieurs sorties mis bout à bout ; inconnus si l'une n'est pas analysée */
 const joinedBlocks = (runs: MatchRun[]) => (runs.every((r) => Array.isArray(r.blocks)) ? runs.flatMap((r) => r.blocks!) : null);
 
 const workCache = new Map<string, PlannedWork[] | null>();
 /** Blocs de travail prévus d'une séance (gardés en cache : les mêmes étapes reviennent souvent) */
+/** Même nom, au numéro d'homonyme près (« Footing (2) ») */
+const bare = (name: string) => normalizeName(name).replace(/ \(\d+\)$/, '');
+const sameName = (a: string, b: string) => bare(a) === bare(b);
+/**
+ * La sortie porte le nom de la séance. Un nom banal (« Footing », « Sortie longue » : celui que le coureur donne à toutes
+ * ses sorties) ne compte que le jour même ; un nom distinctif (chiffres, séance de qualité ou course) toute la semaine.
+ */
+const named = (run: { name?: string | null; date: string }, s: MatchSession) =>
+  !!run.name && sameName(run.name, s.name) && (run.date === s.date || /\d/.test(s.name) || ['quality', 'race'].includes(kindOf(s)));
+const NAMED_WEIGHT = 2;
+
 function workOf(s: MatchSession): PlannedWork[] | null {
   if (!s.steps) return null;
   if (!workCache.has(s.steps)) {
@@ -281,7 +295,7 @@ export interface PairScore {
 /** Ressemblance d'une séance et d'une sortie (ou d'un groupe), null si trop éloignées dans le temps */
 export function pairScore(
   s: MatchSession,
-  c: { date: string; durationSec: number; distanceKm: number; type: RunType; blocks?: (number | null)[][] | null },
+  c: { date: string; durationSec: number; distanceKm: number; type: RunType; blocks?: (number | null)[][] | null; name?: string | null },
 ): PairScore | null {
   const kind = kindOf(s);
   if (!isMatchable(kind)) return null;
@@ -289,7 +303,7 @@ export function pairScore(
   const sameWeek = mondayOf(c.date) === mondayOf(s.date);
   if (!sameWeek && shift >= SHIFT_PENALTY.length) return null;
   const penalty = sameWeek ? SHIFT_PENALTY_WEEK * shift : SHIFT_PENALTY[shift];
-  const nature = NATURE[kind][c.type];
+  const nature = named(c, s) ? 1 : NATURE[kind][c.type];
   const ratio = volumeRatio(s, c.durationSec, c.distanceKm);
   const volume = ratio === null ? null : Math.max(0, 1 - Math.abs(Math.log(ratio)) / Math.LN2);
   const work = workOf(s);
@@ -476,7 +490,8 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
         .filter((o): o is { cand: Candidate; pair: PairScore } => o.pair !== null && o.pair.score >= MIN_SCORE)
         .sort((a, b) => b.pair.score - a.pair.score || a.pair.shift - b.pair.shift || a.cand.date.localeCompare(b.cand.date))
         .slice(0, CANDIDATES_PER_SESSION)
-        .map((o) => ({ ...o, value: o.pair.score * w }));
+        // Sortie au nom de la séance (la montre nomme ainsi une séance suivie) : lien presque sûr, qui l'emporte sur le poids d'une séance clé
+        .map((o) => ({ ...o, value: o.pair.score * w * (o.cand.runs.some((r) => named(r, sessions[i])) ? NAMED_WEIGHT : 1) }));
     });
     const best = solve(options);
     best.choice.forEach((k, j) => {

@@ -38,10 +38,10 @@ const GRANS: { key: Granularity; label: string }[] = [
     :host { display: block; margin-top: 1.25rem; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.25rem; }
     .nav { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
-    .label { font-size: 1.5rem; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .label { font-size: var(--fs-xl); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .arrow {
       flex: none; width: 2.5rem; height: 2.5rem; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--surface-1); color: var(--text-primary); font-size: 1.4rem; line-height: 1; cursor: pointer;
+      background: var(--surface-1); color: var(--text-primary); font-size: var(--fs-xl); line-height: 1; cursor: pointer;
     }
     .arrow:hover:not(:disabled) { background: var(--surface-2); }
     .arrow:disabled { opacity: 0.3; cursor: default; }
@@ -54,12 +54,12 @@ const GRANS: { key: Granularity; label: string }[] = [
       .today { position: relative; }
       .today::after { content: ''; position: absolute; inset: -4px 0; }
     }
-    .hint { margin: 0.4rem 0 0; font-size: 0.82rem; }
+    .hint { margin: 0.4rem 0 0; font-size: var(--fs-s); }
     @media (max-width: 600px) {
       .bar { gap: 0.5rem 0.75rem; }
       .seg { flex: 1 1 100%; }
       .seg button { flex: 1; padding-inline: 0.4rem; }
-      .label { font-size: 1.3rem; flex: 1; text-align: center; }
+      .label { font-size: var(--fs-xl); flex: 1; text-align: center; }
       .nav { flex: 1 1 100%; }
     }
   `,

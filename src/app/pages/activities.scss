@@ -10,6 +10,15 @@
   margin-top: 1.5rem;
 }
 
+// Ordinateur et tablette : filtres à plat dans la barre ; téléphone : repliés derrière « Filtres »
+.filters {
+  display: contents;
+}
+
+.filter-toggle {
+  display: none;
+}
+
 select,
 input[type='search'] {
   font: 0.88rem var(--font-body);
@@ -29,7 +38,7 @@ input[type='search'] {
 .totals {
   margin: 1rem 0;
   color: var(--text-secondary);
-  font-size: 0.92rem;
+  font-size: var(--fs-m);
 
   b {
     color: var(--text-primary);
@@ -55,7 +64,7 @@ th.sortable {
 }
 
 .arrow {
-  font-size: 0.65rem;
+  font-size: var(--fs-xs);
   margin-left: 0.2rem;
 }
 
@@ -115,7 +124,7 @@ th.sortable {
 }
 
 .log-head {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   text-align: center;
@@ -129,7 +138,7 @@ th.sortable {
 }
 
 .week-label {
-  font-size: 0.78rem;
+  font-size: var(--fs-s);
 }
 
 .total-h,
@@ -173,7 +182,7 @@ th.sortable {
 }
 
 .legend {
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   margin: 0.75rem 0 0;
 }
 
@@ -197,6 +206,21 @@ th.sortable {
     gap: 0.5rem;
   }
 
+  .filter-toggle {
+    display: inline-flex;
+  }
+
+  .filters {
+    display: none;
+
+    &.open {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      flex: 1 1 100%;
+    }
+  }
+
   .toolbar {
     gap: 0.5rem;
 
@@ -212,7 +236,7 @@ th.sortable {
   }
 
   .totals {
-    font-size: 0.85rem;
+    font-size: var(--fs-m);
   }
 }
 
@@ -241,7 +265,7 @@ th.sortable {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-s);
 }
 
 .m-name {
@@ -255,7 +279,7 @@ th.sortable {
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 0.9rem;
-  font-size: 0.86rem;
+  font-size: var(--fs-m);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 

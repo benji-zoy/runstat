@@ -36,10 +36,10 @@ interface Rec {
   styles: `
     .recs { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
     .rec { display: grid; gap: 0.35rem; }
-    .label { display: inline-flex; align-items: center; gap: 0.35rem; --icon: 1rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-    .value { font-size: 2.3rem; }
-    .detail { font-size: 0.85rem; }
-    .note { font-size: 0.8rem; margin: 0; }
+    .label { display: inline-flex; align-items: center; gap: 0.35rem; --icon: 1rem; font-size: var(--fs-s); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .value { font-size: var(--fs-3xl); }
+    .detail { font-size: var(--fs-m); }
+    .note { font-size: var(--fs-s); margin: 0; }
   `,
 })
 export class HighlightsComponent {

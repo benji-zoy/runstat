@@ -36,9 +36,9 @@ export interface Brief {
     .brief.stale { border-left-color: var(--border); background: var(--surface-1); }
     .brief.stale .title, .brief.stale ul { color: var(--text-muted); }
     .label { color: var(--accent); }
-    .title { font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 1.45rem; font-weight: 700; line-height: 1.15; text-wrap: balance; }
-    ul { margin: 0.15rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; color: var(--text-secondary); font-size: 0.9rem; }
-    @media (max-width: 600px) { .title { font-size: 1.25rem; } ul { font-size: 0.86rem; } }
+    .title { font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: var(--fs-xl); font-weight: 700; line-height: 1.15; text-wrap: balance; }
+    ul { margin: 0.15rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; color: var(--text-secondary); font-size: var(--fs-m); }
+    @media (max-width: 600px) { .title { font-size: var(--fs-l); } ul { font-size: var(--fs-m); } }
   `,
 })
 export class BriefComponent {

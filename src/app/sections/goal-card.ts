@@ -6,7 +6,6 @@ import { clock, fixed, num, pace } from '../core/format';
 import { parseDay } from '../core/stats';
 import { ChartComponent } from '../ui/chart';
 import { C, alpha } from '../ui/palette';
-import { CountUpDirective } from '../ui/count-up';
 
 const TONE: Record<string, string> = { good: 'var(--good)', neutral: 'var(--series-1)', warning: 'var(--warning)', serious: 'var(--serious)' };
 
@@ -20,7 +19,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
 
 @Component({
   selector: 'app-goal-card',
-  imports: [ChartComponent, CountUpDirective],
+  imports: [ChartComponent],
   template: `
     @let e = ev();
     @let g = e.goal;
@@ -33,7 +32,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
             <circle cx="60" cy="60" r="52" class="value" [attr.stroke-dasharray]="dash(e.index)" />
           </svg>
           <div class="gauge-text">
-            <span class="display big"><span [appCountUp]="'' + e.index"></span><small>{{ g.targetSec ? '%' : '/100' }}</small></span>
+            <span class="display big"><span>{{ e.index }}</span><small>{{ g.targetSec ? '%' : '/100' }}</small></span>
             <span class="verdict">{{ e.verdict.label }}</span>
           </div>
           <p class="gauge-caption">
@@ -439,7 +438,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
   styles: `
     :host { display: block; }
     .goal { display: grid; gap: 1.1rem; }
-    h4 { margin: 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    h4 { margin: 0; font-size: var(--fs-s); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .top { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.5rem; align-items: center; }
     @media (max-width: 700px) { .top { grid-template-columns: minmax(0, 1fr); } }
     .gauge { position: relative; display: grid; justify-items: center; gap: 0.4rem; }
@@ -455,29 +454,29 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
     .gauge-text .verdict { animation: arrive var(--dur-long) var(--ease-arrivee) 1s backwards; }
     @media (prefers-reduced-motion: reduce) { .gauge .value { animation: none; } }
     .gauge-text { position: absolute; top: 0; height: 170px; display: grid; place-content: center; text-align: center; }
-    .big { font-size: 3.2rem; }
-    .big small { font-size: 1.2rem; margin-left: 2px; }
+    .big { font-size: var(--fs-4xl); }
+    .big small { font-size: var(--fs-l); margin-left: 2px; }
     .verdict { font-weight: 600; color: var(--tone); }
-    .gauge-caption { margin: 0; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
-    .target { margin: 0.2rem 0 0; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
+    .gauge-caption { margin: 0; text-align: center; font-size: var(--fs-m); color: var(--text-secondary); }
+    .target { margin: 0.2rem 0 0; text-align: center; font-size: var(--fs-m); color: var(--text-secondary); }
     .target b { color: var(--text-primary); }
     .target .tv { font-weight: 600; color: var(--tone); }
     .prediction { display: grid; gap: 0.25rem; min-width: 0; }
-    .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-    .pred { font-size: 2.6rem; }
+    .label { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .pred { font-size: var(--fs-3xl); }
     td { padding: 0.4rem 0.5rem; }
     tr.total td { font-weight: 700; border-bottom: none; }
     .note-inline { display: none; }
     @media (max-width: 600px) {
       td.note { display: none; }
       td:first-child { white-space: normal; }
-      .note-inline { display: block; font-size: 0.78rem; margin-top: 0.1rem; }
+      .note-inline { display: block; font-size: var(--fs-s); margin-top: 0.1rem; }
     }
     .adj { display: grid; grid-template-columns: 1fr auto auto; gap: 0 0.6rem; align-items: baseline; padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
-    .adj p { grid-column: 1 / -1; margin: 0.15rem 0 0; font-size: 0.8rem; }
+    .adj p { grid-column: 1 / -1; margin: 0.15rem 0 0; font-size: var(--fs-s); }
     .adj .slower { color: var(--serious); }
     .ready { display: grid; gap: 0.55rem; }
-    .ready-row { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 15rem; gap: 0 0.8rem; align-items: center; font-size: 0.9rem; }
+    .ready-row { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 15rem; gap: 0 0.8rem; align-items: center; font-size: var(--fs-m); }
     /* « au calendrier » sous la valeur, dans sa propre ligne : un texte long n'élargit plus la colonne des valeurs */
     .ready-row .planned { grid-column: 3; color: var(--text-muted); }
     @media (max-width: 700px) {
@@ -496,33 +495,33 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
     .bar .now[data-tone='good'] { background: var(--good); }
     .bar .now[data-tone='warning'] { background: var(--warning); }
     .bar .now[data-tone='serious'] { background: var(--serious); }
-    .legend { margin: 0; font-size: 0.78rem; display: flex; align-items: center; gap: 0.4rem; }
+    .legend { margin: 0; font-size: var(--fs-s); display: flex; align-items: center; gap: 0.4rem; }
     .crit { margin: 0.6rem 0 0; display: grid; gap: 0.15rem; }
     .crit dt { font-weight: 600; margin-top: 0.5rem; }
     .crit dd { margin: 0; color: var(--text-muted); }
     .sw { display: inline-block; width: 12px; height: 8px; border-radius: 3px; background: var(--warning); }
     .sw.proj { background: color-mix(in srgb, var(--good) 45%, var(--surface-3)); margin-left: 0.6rem; }
     .scen { color: var(--text-muted); }
-    .plan-value { margin: 0.1rem 0 0; text-align: center; font-size: 0.85rem; color: var(--text-secondary); }
+    .plan-value { margin: 0.1rem 0 0; text-align: center; font-size: var(--fs-m); color: var(--text-secondary); }
     .plan-value b { color: var(--text-primary); }
-    .marks { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin-top: 0.3rem; font-size: 0.85rem; color: var(--text-secondary); }
+    .marks { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin-top: 0.3rem; font-size: var(--fs-m); color: var(--text-secondary); }
     .marks b { font-family: var(--font-mono); color: var(--text-primary); margin-right: 0.3rem; }
     .lead { margin: 0; color: var(--text-secondary); }
-    .st { margin-left: 0.4rem; font-size: 0.72rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    .st { margin-left: 0.4rem; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); white-space: nowrap; }
     .st[data-tone='good'] { color: var(--good-text, var(--good)); }
     .st[data-tone='warning'] { color: var(--warning); }
     .cascade td.wrap { white-space: normal; }
-    .cascade .note-block { display: block; margin-top: 0.15rem; font-size: 0.8rem; line-height: 1.35; }
+    .cascade .note-block { display: block; margin-top: 0.15rem; font-size: var(--fs-s); line-height: 1.35; }
     .cascade .better, .better { color: var(--good-text, var(--good)); }
     .cascade .slower { color: var(--serious); }
     .levers { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.6rem; }
     .levers li { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: 0.8rem; align-items: start; padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--surface-2); }
-    .levers p { margin: 0.2rem 0 0; font-size: 0.88rem; }
-    .gain { font-family: var(--font-mono); font-weight: 700; color: var(--good-text, var(--good)); font-size: 1.05rem; }
+    .levers p { margin: 0.2rem 0 0; font-size: var(--fs-m); }
+    .gain { font-family: var(--font-mono); font-weight: 700; color: var(--good-text, var(--good)); font-size: var(--fs-base); }
     .advice { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.4rem; color: var(--text-secondary); }
     .refs .faster { color: var(--warning); }
     .progression { display: grid; gap: 0.4rem; padding: 0.8rem 1rem; border-radius: 10px; background: var(--surface-2); }
-    .prog-head { margin: 0; font-size: 0.92rem; }
+    .prog-head { margin: 0; font-size: var(--fs-m); }
     .progression td.wrap { white-space: normal; }
     .progression tr.ctx td { color: var(--text-muted); }
     .progression .better { color: var(--good); }
@@ -535,13 +534,13 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
       .pacing td.wrap { min-width: 0; }
       .seg-km { display: block; margin-left: 0; white-space: normal; }
     }
-    .tip { display: block; margin-top: 0.15rem; font-size: 0.8rem; line-height: 1.35; }
-    .watch { margin: 0; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--surface-2); font-size: 0.9rem; color: var(--text-secondary); }
+    .tip { display: block; margin-top: 0.15rem; font-size: var(--fs-s); line-height: 1.35; }
+    .watch { margin: 0; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--surface-2); font-size: var(--fs-m); color: var(--text-secondary); }
     .watch b { color: var(--text-primary); }
     .blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0.8rem; }
     .block { padding: 0.9rem 1rem; border-radius: 10px; background: var(--surface-2); display: grid; gap: 0.5rem; align-content: start; }
-    .block h5 { margin: 0; font-size: 0.95rem; color: var(--text-primary); }
-    .block ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.4; }
+    .block h5 { margin: 0; font-size: var(--fs-base); color: var(--text-primary); }
+    .block ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; font-size: var(--fs-m); color: var(--text-secondary); line-height: 1.4; }
   `,
 })
 export class GoalCardComponent {

@@ -113,18 +113,18 @@ function remember(key: string, value: string): void {
     </dialog>
   `,
   styles: `
-    .intro { margin: 0; font-size: 0.88rem; line-height: 1.45; }
+    .intro { margin: 0; font-size: var(--fs-m); line-height: 1.45; }
     .options { display: flex; flex-wrap: wrap; align-items: end; gap: 0.9rem 1.5rem; }
-    .check { display: flex; align-items: center; gap: 0.55rem; min-height: 44px; font-size: 0.9rem; cursor: pointer; }
+    .check { display: flex; align-items: center; gap: 0.55rem; min-height: 44px; font-size: var(--fs-m); cursor: pointer; }
     .check input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent-fill); }
-    .check small { display: block; font-size: 0.78rem; }
-    .size { margin: 0; font-size: 0.8rem; }
-    .preview summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--accent-text); }
+    .check small { display: block; font-size: var(--fs-s); }
+    .size { margin: 0; font-size: var(--fs-s); }
+    .preview summary { cursor: pointer; font-weight: 600; font-size: var(--fs-m); color: var(--accent-text); }
     .preview pre {
       margin: 0.5rem 0 0; max-height: 40vh; overflow: auto; padding: 0.7rem; border-radius: 8px; background: var(--surface-2);
       font: 0.75rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
     }
-    .status { margin: 0; font-size: 0.85rem; color: var(--accent-text); }
+    .status { margin: 0; font-size: var(--fs-m); color: var(--accent-text); }
   `,
 })
 export class AiExportDialogComponent {

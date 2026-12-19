@@ -143,23 +143,25 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
     }
     .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
     .page-head .lede { margin-top: 0.3rem; }
-    .countdown { font-size: 2.2rem; color: var(--accent); white-space: nowrap; }
+    .countdown { font-size: var(--fs-3xl); color: var(--accent); white-space: nowrap; }
     .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin: -0.4rem 0 -0.3rem; }
-    .tiles { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(min(46%, 170px), 1fr)); }
+    /* Toutes les parties sur une ligne dès que la place le permet ; à deux colonnes (téléphone), la dernière impaire prend la ligne */
+    .tiles { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(46%, 128px), 1fr)); }
+    @media (max-width: 640px) { .tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .tile { display: grid; gap: 0.25rem; align-content: start; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 0.85rem 0.95rem; }
     .tile.active { border-color: var(--accent); background: var(--accent-soft); }
-    .t-title { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-    .t-value { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: 1.6rem; color: var(--text-primary); }
+    .t-title { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .t-value { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); color: var(--text-primary); }
     .t-value.tone { color: var(--tone); }
-    .t-note { font-size: 0.8rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .t-note { font-size: var(--fs-s); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .panel { display: grid; gap: 1rem; scroll-margin-top: 1rem; }
     .panel h2 { margin: 0; }
     .panel .sub { margin: 0.6rem 0 0; font-size: 1rem; }
     .missing { display: grid; gap: 0.75rem; justify-items: start; }
     @media (max-width: 600px) {
-      .countdown { font-size: 1.6rem; }
+      .countdown { font-size: var(--fs-2xl); }
       .tile { padding: 0.7rem 0.8rem; }
-      .t-value { font-size: 1.1rem; }
+      .t-value { font-size: var(--fs-l); }
     }
   `,
 })

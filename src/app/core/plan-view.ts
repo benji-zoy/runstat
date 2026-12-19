@@ -3,6 +3,7 @@ import { PlanMatch, SessionMatch, SessionState, weekOf } from '../../engine/plan
 import { doneBlocks } from '../../engine/plan/structure';
 import { PlanKind, Step, StepPart, parseSteps } from '../../engine/plan/plan';
 import { Activity, PlannedSession } from './models';
+import { duration } from './format';
 
 /**
  * Vue du plan suivi (Journal › Plan, fiche d'une séance) : semaines, anneaux, graphique des étapes, liens saisis à la main.
@@ -66,6 +67,20 @@ export interface PlanWeekView {
 /** Semaines (lundis) couvertes par le calendrier, dans l'ordre */
 export function planWeekStarts(match: PlanMatch): string[] {
   return [...new Set(match.sessions.map((m) => weekOf(m.date)))].sort();
+}
+
+/**
+ * Numéro de la semaine `i` dans son plan, et nombre de semaines de ce plan : la liste contient aussi les plans passés (historique
+ * COROS, objectifs et cycles terminés), séparés par au moins une semaine sans séance.
+ * shortcut: deux plans qui se suivent sans semaine vide comptent comme un seul ; à revoir si les séances portent un jour leur plan.
+ */
+export function planWeekNumber(starts: string[], i: number): { n: number; of: number } {
+  const near = (a: string, b: string) => Date.parse(b) - Date.parse(a) <= 7 * 86_400_000;
+  let first = i;
+  while (first > 0 && near(starts[first - 1], starts[first])) first--;
+  let last = i;
+  while (last < starts.length - 1 && near(starts[last], starts[last + 1])) last++;
+  return { n: i - first + 1, of: last - first + 1 };
 }
 
 const plusDays = (iso: string, n: number) => {
@@ -331,7 +346,7 @@ export function sessionLight(i: LightInput): SessionLight {
     else if (i.readiness < 50) weak.push(`préparation basse (${i.readiness})`);
   }
   if (typeof i.sleepAvg === 'number' && i.sleepAvg < SHORT_SLEEP) {
-    weak.push(`nuits courtes (${Math.floor(i.sleepAvg / 60)} h ${String(Math.round(i.sleepAvg % 60)).padStart(2, '0')} en moyenne)`);
+    weak.push(`nuits courtes (${duration(i.sleepAvg * 60)} en moyenne)`);
   }
   if (i.fresh.tone === 'critical') weak.push('fatigue d’entraînement élevée (surcharge)');
   const freshOnly = i.hrv == null && i.rhr == null && i.readiness == null && i.sleepAvg == null;

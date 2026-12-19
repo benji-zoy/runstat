@@ -54,7 +54,9 @@ const DAY_MS = 86_400_000;
               <span class="muted">{{ num(a.distanceKm, 1) }} km · {{ clock(a.durationSec) }} · {{ pace(a.durationSec / a.distanceKm) }} /km{{ a.avgHr ? ' · ' + a.avgHr + ' bpm' : '' }}</span>
             </a>
           }
-          @if (ag.today.length) {
+          @if (linkedTo(ag.done); as linked) {
+            <span class="muted small">Séance du plan : {{ linked }}</span>
+          } @else if (ag.today.length) {
             <span class="muted small">Prévu : {{ names(ag.today) }}</span>
           }
         } @else if (ag.today.length) {
@@ -72,8 +74,8 @@ const DAY_MS = 86_400_000;
         @if (weekRings(); as wr) {
           <a class="week-rings" routerLink="/journal" [queryParams]="{ section: 'plan' }" aria-label="Semaine du plan">
             <app-ring [value]="wr.sessions.value" [max]="wr.sessions.max" [center]="wr.sessions.value + '/' + wr.sessions.max" label="Séances" [size]="56" />
-            <app-ring [value]="wr.km.value" [max]="wr.km.max" color="var(--series-1)" label="km" [sub]="'sur ' + wr.km.max" [size]="56" />
-            <app-ring [value]="wr.quality.value" [max]="wr.quality.max" color="var(--amber)" label="min qualité" [sub]="'sur ' + wr.quality.max" [size]="56" />
+            <app-ring [value]="wr.km.value" [max]="wr.km.max" label="km" [sub]="'sur ' + wr.km.max" [size]="56" />
+            <app-ring [value]="wr.quality.value" [max]="wr.quality.max" label="min qualité" [sub]="'sur ' + wr.quality.max" [size]="56" />
           </a>
         }
         <span class="tomorrow muted small">Demain : {{ ag.tomorrow.length ? names(ag.tomorrow) + (sessionLine(ag.tomorrow[0]) ? ' (' + sessionLine(ag.tomorrow[0]) + ')' : '') : 'repos' }}</span>
@@ -96,7 +98,7 @@ const DAY_MS = 86_400_000;
           </div>
           <div class="race-stats">
             <div><span class="display v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">niveau le jour J</span></div>
-            <div><span class="display v"><span [appCountUp]="'' + e.index"></span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span><span class="muted small">confiance</span></div>
+            <div><span class="display v"><span>{{ e.index }}</span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span><span class="muted small">confiance</span></div>
           </div>
           <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
         </a>
@@ -134,23 +136,23 @@ const DAY_MS = 86_400_000;
         @if (age()?.stale) { <span class="muted small stale-note">Données de {{ age()!.days }} jours : synchronise pour les valeurs du jour.</span> }
         <div class="grid4">
           @if (readiness(); as r) {
-            <div class="vital"><span class="display v"><span [appCountUp]="'' + r.score"></span><small>/100</small></span><span class="muted small">préparation{{ r.estimated ? ' estimée' : '' }}</span></div>
+            <div class="vital"><span class="display v"><span>{{ r.score }}</span><small>/100</small></span><span class="muted small">préparation{{ r.estimated ? ' estimée' : '' }}</span></div>
           }
           @if (health()?.hrv?.avg7; as hrv) {
             <div class="vital">
-              <span class="display v"><span [appCountUp]="num(hrv)"></span><small> ms</small></span>
+              <span class="display v"><span>{{ num(hrv) }}</span><small> ms</small></span>
               @if (hrvState(); as s) { <span class="pill" [attr.data-tone]="s.tone">VFC {{ s.label.toLowerCase() }}</span> }
             </div>
           }
           @if (health()?.rhr?.avg7; as rhr) {
             <div class="vital">
-              <span class="display v"><span [appCountUp]="fixed(rhr, 1)"></span><small> bpm</small></span>
+              <span class="display v"><span>{{ fixed(rhr, 1) }}</span><small> bpm</small></span>
               @if (rhrState(); as s) { <span class="pill" [attr.data-tone]="s.tone">{{ s.label }} vs base</span> }
             </div>
           }
           @if (pmcNow(); as n) {
             <div class="vital">
-              <span class="display v" [appCountUp]="(n.tsb > 0 ? '+' : '') + num(n.tsb)"></span>
+              <span class="display v">{{ (n.tsb > 0 ? '+' : '') + num(n.tsb) }}</span>
               <span class="pill" [attr.data-tone]="fresh().tone">fraîcheur {{ fresh().label.toLowerCase() }}</span>
             </div>
           }
@@ -229,19 +231,19 @@ const DAY_MS = 86_400_000;
     a.card { color: inherit; text-decoration: none; }
     .card { display: grid; gap: 0.9rem; align-content: start; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-    .go { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent); text-transform: none; letter-spacing: 0; font-size: 0.8rem; text-decoration: none; }
+    .go { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent); text-transform: none; letter-spacing: 0; font-size: var(--fs-s); text-decoration: none; }
     .src { text-transform: none; letter-spacing: 0; font-weight: 400; }
-    .v { font-size: 2rem; font-variant-numeric: tabular-nums; }
+    .v { font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }
     .v small { font-family: var(--font-body); font-size: 0.4em; font-weight: 600; color: var(--text-secondary); margin-left: 0.1em; }
-    .small { font-size: 0.8rem; }
+    .small { font-size: var(--fs-s); }
 
     .session { margin-top: 1rem; gap: 0.55rem; }
-    .today-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; color: inherit; text-decoration: none; font-size: 1rem; }
+    .today-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; color: inherit; text-decoration: none; font-size: var(--fs-base); }
     .today-run app-icon { color: var(--good-text); align-self: center; }
     .planned { display: grid; gap: 0.2rem; color: inherit; text-decoration: none; }
     .week-rings { display: flex; justify-content: space-around; gap: 0.4rem; padding: 0.4rem 0 0.2rem; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
-    .p-name { font-size: 1.15rem; }
-    .kind { justify-self: start; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
+    .p-name { font-size: var(--fs-l); }
+    .kind { justify-self: start; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
     .kind[data-kind='quality'], .kind[data-kind='race'] { color: var(--accent-text); }
     .steps { font: 0.78rem/1.4 var(--font-mono); color: var(--text-secondary); overflow-wrap: anywhere; }
     .rest { margin: 0; font-weight: 600; }
@@ -249,9 +251,9 @@ const DAY_MS = 86_400_000;
 
     .cta { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .race-id { display: flex; align-items: center; gap: 1rem; }
-    .days { font-size: 2.8rem; color: var(--accent); }
+    .days { font-size: var(--fs-4xl); color: var(--accent); }
     .race-id > div { display: grid; gap: 0.15rem; min-width: 0; }
-    .name { font-size: 1.1rem; }
+    .name { font-size: var(--fs-l); }
     .race-stats { display: flex; gap: 2rem; flex-wrap: wrap; }
     .race-stats > div, .vital { display: grid; gap: 0.25rem; align-content: start; }
 
@@ -259,7 +261,7 @@ const DAY_MS = 86_400_000;
     .vitals.stale .grid4 .v, .vitals.stale .pill { color: var(--text-muted); }
     .vitals.stale .pill { background: var(--surface-2); }
     .grid4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
-    .pill { justify-self: start; font-size: 0.72rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+    .pill { justify-self: start; font-size: var(--fs-xs); font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
     .pill[data-tone='good'] { color: var(--good-text); background: color-mix(in srgb, var(--good) 14%, transparent); }
     .pill[data-tone='warning'] { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
     .pill[data-tone='critical'] { color: var(--critical-text); background: color-mix(in srgb, var(--critical) 14%, transparent); }
@@ -270,10 +272,10 @@ const DAY_MS = 86_400_000;
       box-shadow: inset 0 1px 0 var(--edge), var(--shadow);
     }
     .kpi { display: grid; gap: 0.3rem; align-content: start; padding: 1rem 1.1rem; box-shadow: -1px -1px 0 var(--border); }
-    .kpi.hero .v { font-size: 2.8rem; }
+    .kpi.hero .v { font-size: var(--fs-4xl); }
     .kpi.hero .v small { color: var(--accent); font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 0.45em; }
-    .kpi .v { font-size: 1.7rem; }
-    .delta { font-size: 0.8rem; font-weight: 600; color: var(--good-text); }
+    .kpi .v { font-size: var(--fs-2xl); }
+    .delta { font-size: var(--fs-s); font-weight: 600; color: var(--good-text); }
     .delta.down { color: var(--serious); }
     @media (max-width: 760px) {
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -290,20 +292,20 @@ const DAY_MS = 86_400_000;
     .run { margin: 0 -0.6rem; padding-inline: 0.6rem; border-radius: var(--radius-s); transition: background-color var(--dur-moyen) var(--ease-arrivee); }
     .run:hover { background: var(--surface-2); }
     .run:hover .run-name { color: var(--accent-text); }
-    .run-date { font-size: 0.82rem; }
+    .run-date { font-size: var(--fs-s); }
     .run-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .run-stat { text-align: right; }
     @media (max-width: 600px) {
       .run { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 0.1rem; column-gap: 0.6rem; }
-      .run-date { grid-column: 1 / -1; font-size: 0.76rem; }
+      .run-date { grid-column: 1 / -1; font-size: var(--fs-s); }
       .run-stat:last-child { display: none; }
     }
     .last-cond { display: grid; gap: 0.35rem; padding: 0 0 0.7rem; }
     .highlights { gap: 1rem; }
     .hl { display: grid; gap: 0.15rem; }
     .hl.signature { margin: -0.5rem -0.6rem; padding: 0.5rem 0.6rem 0.6rem; border-radius: var(--radius-s); }
-    .new { margin-left: 0.3rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); letter-spacing: 0.04em; font-size: 0.62rem; }
-    .hl .v { font-size: 1.6rem; }
+    .new { margin-left: 0.3rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); letter-spacing: 0.04em; font-size: var(--fs-xs); }
+    .hl .v { font-size: var(--fs-2xl); }
   `,
 })
 export class TodayPage {
@@ -381,6 +383,15 @@ export class TodayPage {
     return e ? ['/courses', e.goal.id] : null;
   });
   protected names = (list: PlannedSession[]) => list.map((s) => s.name).join(' + ');
+  /** Séances du plan que les sorties du jour réalisent, d'après le rapprochement (même vue que Journal › Plan) */
+  protected linkedTo(done: Activity[]): string {
+    const ids = new Set(done.map((a) => a.id));
+    const today = isoDay(this.today);
+    return (this.sci.planMatch()?.sessions ?? [])
+      .filter((s) => s.runs.some((id) => ids.has(id)))
+      .map((s) => (s.date === today ? s.name : `${s.name} (prévue ${this.fmtDate(s.date)})`))
+      .join(' + ');
+  }
   protected kindLabel = (s: PlannedSession) => (s.kind ? PLAN_KIND_LABELS[s.kind] : 'Calendrier COROS');
   protected sessionLine = (s: PlannedSession) =>
     [s.durationSec ? duration(s.durationSec) : null, s.distanceKm ? `${num(s.distanceKm, 1)} km` : null, s.phase ?? null].filter(Boolean).join(' · ');

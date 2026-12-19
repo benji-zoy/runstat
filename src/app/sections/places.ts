@@ -71,9 +71,9 @@ import { HeatMapComponent } from '../ui/heat-map';
     .card { display: grid; gap: 0.9rem; }
     .map-card { grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); align-items: start; }
     @media (max-width: 760px) { .map-card { grid-template-columns: minmax(0, 1fr); } }
-    .places { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; font-size: 0.9rem; }
-    .small { font-size: 0.8rem; margin: 0; }
-    .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: 0.82rem; color: var(--text-secondary); }
+    .places { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.5rem; font-size: var(--fs-m); }
+    .small { font-size: var(--fs-s); margin: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: var(--fs-s); color: var(--text-secondary); }
     .legend li { display: inline-flex; align-items: center; gap: 0.45rem; }
     .legend i { width: 1.4rem; height: 0.3rem; border-radius: 2px; }
     .legend .h0 { background: color-mix(in srgb, var(--series-1) 35%, transparent); }

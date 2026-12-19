@@ -67,6 +67,16 @@
 
   // Polices auto-hébergées (@fontsource, angular.json) : hors ligne et sans requête vers Google
   --font-display: 'Archivo Variable', 'Arial Narrow', system-ui, sans-serif;
+  /* Échelle typographique : neuf tailles, pas d'intermédiaire (corps de base 15 px). Au-delà (chiffres géants, récap) : em, cqw ou clamp. */
+  --fs-xs: 0.72rem;
+  --fs-s: 0.8rem;
+  --fs-m: 0.88rem;
+  --fs-base: 1rem;
+  --fs-l: 1.15rem;
+  --fs-xl: 1.4rem;
+  --fs-2xl: 1.8rem;
+  --fs-3xl: 2.3rem;
+  --fs-4xl: 3rem;
   // Largeur des titres (axe wdth d'Archivo) : à poser à côté de chaque `font-family: var(--font-display)`
   --display-stretch: 75%;
   --font-body: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -223,7 +233,7 @@ h3 {
 // Titre de page : seul texte en grandes capitales
 h1 {
   font-family: var(--font-display); font-stretch: var(--display-stretch);
-  font-size: 2.3rem;
+  font-size: var(--fs-3xl);
   font-weight: 800;
   text-transform: uppercase;
   line-height: 1;
@@ -232,7 +242,7 @@ h1 {
 // Titre de section
 h2 {
   font-family: var(--font-display); font-stretch: var(--display-stretch);
-  font-size: 1.6rem;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   line-height: 1.1;
   display: flex;
@@ -242,7 +252,7 @@ h2 {
 
   small {
     font-family: var(--font-body);
-    font-size: 0.85rem;
+    font-size: var(--fs-m);
     font-weight: 400;
     color: var(--text-muted);
   }
@@ -251,13 +261,13 @@ h2 {
 // Titre de carte
 h3 {
   font-family: var(--font-body);
-  font-size: 0.95rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: 0;
 
   small {
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
     font-weight: 400;
     color: var(--text-muted);
   }
@@ -265,11 +275,11 @@ h3 {
 
 @media (max-width: 600px) {
   h1 {
-    font-size: 1.9rem;
+    font-size: var(--fs-2xl);
   }
 
   h2 {
-    font-size: 1.4rem;
+    font-size: var(--fs-xl);
   }
 }
 
@@ -291,7 +301,7 @@ a {
   .lede {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--fs-m);
   }
 }
 
@@ -377,7 +387,7 @@ td {
 
 th {
   font-weight: 500;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
@@ -485,7 +495,7 @@ td.wrap {
 
 // Étiquette de tuile chiffrée
 .label {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-weight: 600;
@@ -495,7 +505,7 @@ td.wrap {
 // Explication repliée sous une carte : « Méthode »
 details.method {
   color: var(--text-secondary);
-  font-size: 0.84rem;
+  font-size: var(--fs-m);
 
   > summary {
     display: inline-flex;
@@ -504,7 +514,7 @@ details.method {
     cursor: pointer;
     color: var(--text-muted);
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
     list-style: none;
 
     &::-webkit-details-marker {
@@ -580,7 +590,7 @@ dialog.sheet {
 
     h2 {
       margin: 0;
-      font-size: 1.15rem;
+      font-size: var(--fs-l);
     }
   }
 
@@ -625,7 +635,7 @@ dialog.sheet {
   display: grid;
   gap: 0.3rem;
   align-content: start;
-  font-size: 0.8rem;
+  font-size: var(--fs-s);
   font-weight: 600;
   color: var(--text-secondary);
 
@@ -678,7 +688,7 @@ dialog.sheet {
   border-radius: 8px;
   background: color-mix(in srgb, var(--critical) 14%, transparent);
   color: var(--critical-text);
-  font-size: 0.85rem;
+  font-size: var(--fs-m);
 }
 
 .btn {
@@ -714,7 +724,7 @@ dialog.sheet {
   }
 
   &.small {
-    font-size: 0.8rem;
+    font-size: var(--fs-s);
     padding: 0.3rem 0.7rem;
     min-height: 32px;
   }
@@ -724,7 +734,7 @@ dialog.sheet {
 .verdict {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.88rem;
+  font-size: var(--fs-m);
   line-height: 1.4;
 }
 
@@ -740,7 +750,7 @@ dialog.sheet {
 
   dt {
     color: var(--text-muted);
-    font-size: 0.78rem;
+    font-size: var(--fs-s);
   }
 
   dd {

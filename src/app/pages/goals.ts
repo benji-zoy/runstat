@@ -54,7 +54,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
             <div class="figures">
               <div><span class="v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">niveau le jour J</span></div>
               <div>
-                <span class="v tone"><span [appCountUp]="'' + e.index"></span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span>
+                <span class="v tone"><span>{{ e.index }}</span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span>
                 <span class="muted small">confiance</span>
               </div>
             </div>
@@ -174,27 +174,27 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
     .page-head { margin-top: 1.75rem; position: relative; }
     .add { position: absolute; right: 0; top: 0.2rem; display: flex; gap: 0.4rem; }
     @media (max-width: 600px) { .add { position: static; margin-top: 0.75rem; } }
-    .all { justify-self: start; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent-text); font-weight: 600; font-size: 0.9rem; text-decoration: none; --icon: 0.9rem; }
+    .all { justify-self: start; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent-text); font-weight: 600; font-size: var(--fs-m); text-decoration: none; --icon: 0.9rem; }
     .section { display: grid; gap: 0.75rem; }
-    .section h2 small { font-size: 0.85rem; margin-left: 0.3rem; }
-    .intro { margin: -0.4rem 0 0; font-size: 0.88rem; }
+    .section h2 small { font-size: var(--fs-m); margin-left: 0.3rem; }
+    .intro { margin: -0.4rem 0 0; font-size: var(--fs-m); }
     .tiles { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
     .tile { display: grid; gap: 0.55rem; align-content: start; color: inherit; text-decoration: none; }
     .tile:focus-visible { outline-offset: 3px; }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
-    .head h3 { font-size: 1.05rem; line-height: 1.2; }
-    .days { color: var(--accent); font-size: 1.4rem; white-space: nowrap; }
-    .small { font-size: 0.8rem; }
+    .head h3 { font-size: var(--fs-base); line-height: 1.2; }
+    .days { color: var(--accent); font-size: var(--fs-xl); white-space: nowrap; }
+    .small { font-size: var(--fs-s); }
     .figures { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; }
     /* Chiffre héros : libellé discret au-dessus, valeur en grand */
     .figures div { display: grid; gap: 0.2rem; }
-    .figures .small { order: -1; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
-    .figures .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: 1.9rem; }
+    .figures .small { order: -1; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+    .figures .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); }
     .figures .v small { font-family: var(--font-body); font-size: 0.42em; font-weight: 600; color: var(--text-secondary); }
     .tone { color: var(--tone); }
     .progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
     .progress span { display: block; height: 100%; border-radius: 3px; background: var(--tone); }
-    .verdict { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; font-weight: 600; color: var(--tone, var(--accent-text)); --icon: 0.9rem; }
+    .verdict { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-m); font-weight: 600; color: var(--tone, var(--accent-text)); --icon: 0.9rem; }
     .past .verdict { color: var(--text-secondary); }
     .past[data-tone='good'] .verdict { color: var(--good-text, var(--good)); }
     .past[data-tone='warning'] .verdict { color: var(--warning); }
@@ -204,7 +204,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
     .cycle { --tone: var(--accent); }
     .cycle.done { --tone: var(--text-muted); }
     .method ul { gap: 0.5rem; }
-    pre { background: var(--surface-2); padding: 0.8rem; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; }
+    pre { background: var(--surface-2); padding: 0.8rem; border-radius: 8px; overflow-x: auto; font-size: var(--fs-s); }
   `,
 })
 export class GoalsPage {

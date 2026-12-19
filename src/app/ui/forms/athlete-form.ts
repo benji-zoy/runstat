@@ -284,7 +284,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'nume
   `,
   styles: `
     p.hint { margin: 0; font-weight: 400; }
-    h3.group { margin: 0.6rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--border); font-size: 0.9rem; color: var(--text-primary); }
+    h3.group { margin: 0.6rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--border); font-size: var(--fs-m); color: var(--text-primary); }
     .upload { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .btn.disabled { opacity: 0.55; pointer-events: none; }
     a.btn { text-decoration: none; }

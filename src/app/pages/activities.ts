@@ -41,6 +41,12 @@ export class JournalState {
         <button type="button" [class.active]="view() === 'list'" (click)="view.set('list')">Liste</button>
         <button type="button" [class.active]="view() === 'log'" (click)="view.set('log')">Semaines</button>
       </div>
+      <!-- Téléphone : type, distance et séance repliés derrière un seul bouton -->
+      <button type="button" class="chip filter-toggle" [class.active]="filtersOpen() || activeFilters() > 0"
+        [attr.aria-expanded]="filtersOpen()" aria-controls="journal-filters" (click)="filtersOpen.set(!filtersOpen())">
+        Filtres{{ activeFilters() ? ' · ' + activeFilters() : '' }}
+      </button>
+      <div class="filters" id="journal-filters" [class.open]="filtersOpen()">
       <div class="chips">
         @for (k of kinds; track k.key) {
           <button type="button" class="chip" [class.active]="kind() === k.key" (click)="kind.set(k.key)">{{ k.label }}</button>
@@ -59,6 +65,7 @@ export class JournalState {
           <option [value]="t.key">{{ t.label }}</option>
         }
       </select>
+      </div>
       <input id="search" type="search" placeholder="Rechercher une séance…" [value]="query()" (input)="query.set($any($event.target).value)" />
     </div>
 
@@ -76,7 +83,7 @@ export class JournalState {
             <a class="mrun-head" [routerLink]="['/sortie', a.id]">
               <span class="m-top">
                 <span class="muted m-date">{{ fmtDate(a.date) }}</span>
-                <span class="muted m-kind"><span class="t-dot" [title]="typeOf(a.id).label" [style.--c]="typeOf(a.id).color"></span> {{ kindLabel(a.kind) }}</span>
+                <span class="muted m-kind"><span class="t-dot" aria-hidden="true" [style.--c]="typeOf(a.id).color"></span> {{ typeOf(a.id).label }}{{ a.kind === 'road' || typeOf(a.id).label === kindLabel(a.kind) ? '' : ' · ' + kindLabel(a.kind) }}</span>
               </span>
               <span class="m-name">{{ a.name || 'Sortie' }}</span>
               <span class="m-stats">
@@ -116,7 +123,7 @@ export class JournalState {
                 <tr class="row" (click)="open(a.id)" [appMorph]="'run:' + a.id" [class.fresh]="motion.fresh().has(a.id)">
                   <td>{{ fmtDate(a.date) }}</td>
                   <td class="name"><a [routerLink]="['/sortie', a.id]" (click)="$event.stopPropagation()">{{ a.name || 'Sortie' }}</a></td>
-                  <td class="muted"><span class="t-dot" [title]="typeOf(a.id).label" [style.--c]="typeOf(a.id).color"></span> {{ kindLabel(a.kind) }}</td>
+                  <td class="muted"><span class="t-dot" aria-hidden="true" [style.--c]="typeOf(a.id).color"></span> {{ typeOf(a.id).label }}{{ a.kind === 'road' || typeOf(a.id).label === kindLabel(a.kind) ? '' : ' · ' + kindLabel(a.kind) }}</td>
                   <td class="num">{{ num(a.distanceKm, 2) }} km</td>
                   <td class="num">{{ clock(a.durationSec) }}</td>
                   <td class="num">{{ pace(a.durationSec / a.distanceKm) }}</td>
@@ -216,6 +223,8 @@ export class ActivitiesPage {
   protected readonly minKm = this.state.minKm;
   protected readonly query = this.state.query;
   protected readonly sessionType = this.state.sessionType;
+  protected readonly filtersOpen = signal(false);
+  protected readonly activeFilters = computed(() => +(this.kind() !== 'all') + +(this.minKm() > 0) + +(this.sessionType() !== 'all'));
   protected readonly sort = this.state.sort;
   protected readonly asc = this.state.asc;
   protected readonly limit = this.state.limit;

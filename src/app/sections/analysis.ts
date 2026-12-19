@@ -688,7 +688,7 @@ export class AnalysisSection {
           {
             label: 'Charge',
             data: weeks.map((w) => w.load),
-            backgroundColor: C.s1,
+            backgroundColor: C.accent,
             borderRadius: { topLeft: 4, topRight: 4 },
             borderSkipped: 'bottom',
             order: 2,
@@ -750,7 +750,7 @@ export class AnalysisSection {
       data: {
         labels,
         datasets: [
-          { label: 'Ratio aigu / chronique', data: ratio.map((r) => Math.round(r * 100) / 100), borderColor: C.s1, backgroundColor: C.s1, borderWidth: 2, pointRadius: 0, tension: 0.3 },
+          { label: 'Ratio aigu / chronique', data: ratio.map((r) => Math.round(r * 100) / 100), borderColor: C.accent, backgroundColor: C.accent, borderWidth: 2, pointRadius: 0, tension: 0.3 },
           { label: 'Zone 0,8 – 1,3', data: band(1.3), borderColor: alpha(C.neutral, 0.5), borderDash: [4, 4], borderWidth: 1, pointRadius: 0, fill: false },
           { label: '', data: band(0.8), borderColor: alpha(C.neutral, 0.5), borderDash: [4, 4], borderWidth: 1, pointRadius: 0, fill: false },
           ...(corosSeries.some((x) => x !== null)
@@ -851,7 +851,7 @@ export class AnalysisSection {
     // Le trail et le tapis faussent l'allure : on ne garde que la route et la piste
     const flat = this.acts().filter((a) => a.kind === 'road' || a.kind === 'track');
     const m = monthly(flat, this.today, 24).filter((b) => b.count > 0);
-    return this.trendLine(m.map((b) => monthFmt.format(b.start)), m.map((b) => Math.round(b.sec / b.km)), C.s1, (v) => `${pace(v)} /km`, true);
+    return this.trendLine(m.map((b) => monthFmt.format(b.start)), m.map((b) => Math.round(b.sec / b.km)), C.accent, (v) => `${pace(v)} /km`, true);
   });
 
   protected readonly hrTrend = computed(() => {
@@ -888,7 +888,7 @@ export class AnalysisSection {
       type: 'bar',
       data: {
         labels: keys.map((k) => FOCUS[k]),
-        datasets: [{ label: 'Sorties', data: keys.map((k) => counts.get(k)!), backgroundColor: C.s1, borderRadius: 4, barPercentage: 0.8 }],
+        datasets: [{ label: 'Sorties', data: keys.map((k) => counts.get(k)!), backgroundColor: C.accent, borderRadius: 4, barPercentage: 0.8 }],
       },
       options: {
         indexAxis: 'y',

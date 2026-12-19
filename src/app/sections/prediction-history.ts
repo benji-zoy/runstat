@@ -77,7 +77,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short'
     .seg { overflow-x: auto; }
     .seg button { padding-inline: 0.65rem; }
     .summary { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; }
-    .now { font-size: 2rem; }
+    .now { font-size: var(--fs-2xl); }
     .loading { margin: 0; min-height: 240px; display: grid; place-items: center; }
     .better { color: var(--good-text, var(--good)); }
     .worse { color: var(--serious); }

@@ -80,7 +80,7 @@ const km = (text: string): number | undefined => {
     </app-form-dialog>
   `,
   styles: `
-    .soft { margin: 0; font-size: 0.85rem; color: var(--warning); }
+    .soft { margin: 0; font-size: var(--fs-m); color: var(--warning); }
     .hint.bad { color: var(--warning); }
     .del { display: inline-flex; gap: 0.4rem; }
   `,

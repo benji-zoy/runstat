@@ -131,7 +131,7 @@ pour tourner aussi dans le navigateur (local-first, phase 4) : `fit/` (`analyse(
 `raw` (data-raw) et `snapshot` (public/data) ; `MemoryStore`, `IndexedDbStore` (base `runstat-engine`, un magasin par zone), et
 `NodeStore` côté Node (`scripts/node-storage.mjs`, écriture atomique). Aussi dans le moteur : `weather.ts` (Open-Meteo, `fetch`
 injecté ; `fetch-weather.mjs` n'est plus qu'une enveloppe ; cache `weather/<case>.json` = `{ utc: true, hourly }`, heures en UTC
-(`timezone=GMT`), jours de sortie et leur lendemain seulement ; ancien cache en heure locale converti pour les cases d'Europe de
+(`timezone=GMT`), jours de sortie, leur veille et leur lendemain seulement ; ancien cache en heure locale converti pour les cases d'Europe de
 l'Ouest et centrale, oublié ailleurs ; lu par `buildSnapshot` selon `utc` ; 30 s par requête ; une case en échec n'arrête ni les
 autres, ni l'altitude, ni les prévisions, qui restent en heure locale du lieu), `archive/` (lecteur zip sur une source à accès direct, `Blob` du navigateur ou
 `fs.openAsBlob` de Node, `DecompressionStream` borné ; import de l'archive Strava, enveloppé par `strava-archive.mjs`), `entries.ts`
@@ -236,7 +236,7 @@ identifiants opaques, des tailles et des versions ; tout est chiffré sur l'appa
 - `sync.ts`, `syncBackup` : envoie les fichiers de `raw` modifiés, télécharge ceux des autres appareils, fusionne, puis `PUT` du manifeste
   avec `If-Match` (412 → relecture et nouvelle fusion, 4 essais). Fusion par fichier : horloge de Lamport, appareil pour départager,
   suppression = pierre tombale (pas d'horloge murale ; même fichier modifié sur deux appareils : le dernier écrit gagne). Fichiers de
-  moins de 256 Kio regroupés en paquets de 4 Mio au plus. Anti-retour : plus haute version vue gardée dans `backup-index.json`, un manifeste
+  moins de 256 Kio regroupés en paquets de 4 Mio au plus, relus, chiffrés et envoyés par lots de 32 Mio (jamais toute la zone en mémoire), reçus un objet déchiffré à la fois ; sauvegarde absente du serveur alors que l'appareil a déjà vu une version → `Rollback`. Anti-retour : plus haute version vue gardée dans `backup-index.json`, un manifeste
   plus ancien est refusé (`Rollback`) ; manifeste le plus récent illisible → dernier lisible, jamais plus ancien qu'une version déjà
   déchiffrée. Fichiers reçus notés dans l'index avant l'envoi du manifeste (un envoi raté ne les renvoie pas comme locaux) ; une passe à la
   fois (verrou `runstat-sauvegarde`). Première synchro d'un appareil (index vide) face à une sauvegarde existante = restauration : la
@@ -306,7 +306,7 @@ logins: [login Tailscale] }]`, un seul propriétaire, logins uniques sans casse 
 Toutes les routes (`/api/sync`, `/api/fit`, saisie, `/api/strava/*`, `/api/data/<coros|routes>.json`) résolvent d'abord le compte puis
 ne touchent qu'à ses dossiers (`userPaths`) ; nginx renvoie `/data/` vers `/api/data/` (plus d'instantané dans la racine web).
 `GET|PUT /api/me` (PUT `{ name }` seul : nom affiché de son propre compte, `renameUser`/`cleanName` d'`accounts.mjs`, 1 à 60 caractères
-sans `<>`, jamais le nom d'un autre compte à la casse, aux accents et à la ponctuation près, `nameKey` ; local-first : `PUT /auth/profile`, session) ; `GET|PUT /api/admin/users` (propriétaire par le tailnet seulement ; il garde son compte, son rôle et le login de sa
+sans `<>`, jamais le nom d'un autre compte à la casse, aux accents et à la ponctuation près, `nameKey` ; local-first : `PUT /auth/profile`, session) ; `GET|PUT /api/admin/users` (propriétaire par le tailnet seulement ; le PUT exige en `If-Match` l'`ETag` du GET, 412 sinon : une liste périmée ferait revenir un compte supprimé entre-temps ; il garde son compte, son rôle et le login de sa
 requête ; dossiers créés à l'ajout, données gardées au retrait) : bouton « Proches » de l'en-tête (`ui/forms/users-form.ts`). Ajouter un
 proche hébergé : son login Tailscale dans Proches, puis partager le nœud du NAS dans la console Tailscale (Machines › Partager). Nouveau
 compte : écran « Bienvenue » (404 sur `data/coros.json`), puis Réglages et sources. Le `state` OAuth de Strava est lié au compte.
@@ -414,7 +414,7 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   sans la partie partagée : pas de rang). Club › Défis : défi du mois automatique (km, D+, heures, jours courus), défis lancés, records à âge
   égal ; vignette « Défi du mois » sur le Fil, défis réussis (objectif atteint) et tracés partagés dans le Fil.
   `reactions.json` : `{ from, to, item, kind, at }`, quatre réactions (`REACTIONS` : heart, flame, bolt, trophy, icônes de `ui/icon.ts`), une par
-  personne et par élément (`PUT /reactions { to, item, kind|null }`, amis seulement, `ITEM` : `race:<m>:<date>`, `effort:…`, `trace:<id>`,
+  personne et par élément, oubliées après 180 jours (`PUT /reactions { to, item, kind|null }`, amis seulement, `ITEM` : `race:<m>:<date>`, `effort:…`, `trace:<id>`,
   `week:<lundi>`, `challenge:<id>`), `GET /reactions` (données et reçues) ; pastille sur le sélecteur d'espace tant que des encouragements
   reçus n'ont pas été vus (Fil ouvert, `runstat-encouragements-vus`). Âge égal : `CardRace.aged` = % du niveau mondial ÷ `ageFactor`
   (`ageFactor` de `matrix.ts`, table WMA route 2020 exacte de `wma-road.ts`, par âge entier et par distance : 5, 10, 15 km, semi, marathon ; interpolation entre les deux ; source Lytton Jones / USATF), calculé chez le propriétaire d'après sa date de naissance
@@ -614,7 +614,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
   recopié dans `planned.history` du snapshot ; sauvegardé) et `data-raw/plan-links.json` (`{ v: 1, links }` : `session` = clé `<date>|<nom normalisé>` (`sessionKey`, `links.ts` ; homonymes du même jour numérotés « Footing (2) » par `uniqueNames`, dans `parseSchedule` et `parsePlanMarkdown`) + `activities` (1 à 3)
   ou `missed` / `skipped` (+ `reason`) / `done` (renfo), `activity` + `unplanned` ; `validatePlanLinks` dans `entries.ts`, 2 000 liens ; `remapPlanLinks` suit une séance renommée).
   `GET|PUT /api/plan-links` (garde `X-RunStat`, ≤ 64 Ko) **sans reconstruction** ; en local-first, zone raw (sauvegardée) ; recopié dans `planLinks` du snapshot ; `EntriesService.savePlanLinks`.
-- **`match.ts`** (pur) : score d'un couple `S` = 0,55 nature + 0,45 volume (0,4 / 0,3 / 0,3 avec la structure, voir plus bas), moins une pénalité de décalage (**ordre libre dans la semaine** : 0,02 par jour d'écart, simple départage ; d'une semaine à l'autre, 0,05 / 0,12 / 0,25 jusqu'à 3 jours), candidat dès 0,35. Doute aussi si la structure est sous 0,5 ; jamais entre deux séances interchangeables (même nature hors qualité : deux footings). Affectation **par semaine** maximisant Σ poids × S
+- **`match.ts`** (pur) : score d'un couple `S` = 0,55 nature + 0,45 volume (0,4 / 0,3 / 0,3 avec la structure, voir plus bas), nature = 1 si la sortie porte le nom de la séance (au numéro d'homonyme près ; la montre nomme ainsi une séance suivie, et ce couple compte double dans l'affectation), moins une pénalité de décalage (**ordre libre dans la semaine** : 0,02 par jour d'écart, simple départage ; d'une semaine à l'autre, 0,05 / 0,12 / 0,25 jusqu'à 3 jours), candidat dès 0,35. Doute aussi si la structure est sous 0,5 ; jamais entre deux séances interchangeables (même nature hors qualité : deux footings). Affectation **par semaine** maximisant Σ poids × S
   (séance clé ×1,5), sorties du même jour regroupées si leur somme ressemble mieux ; égalités départagées par le décalage puis la date. **Doutes** : lien dont la perte coûte moins de 0,15 ou S < 0,5, posé
   seulement sur les 14 derniers jours. **Liens manuels prioritaires** (retirés de l'affectation avant le calcul). États : `done`, `adapted` (note < 80), `upcoming`, `late` (semaine pas finie), `missed`, `skipped` ;
   sortie sans séance = « non prévue », jamais une pénalité. **Complétion** (volume, intensité par zones, `estimated` sans FIT) notée sur 100, couleurs vert / jaune / orange. **Assiduité** : `adherence` (4 semaines et tout le plan,
@@ -850,8 +850,9 @@ Ne jamais lire `#st` avant sa déclaration dans le gabarit. Trois contrôles, tr
 
 Identité « Piste » : fonds graphite, un seul accent jaune-vert (volt, `--accent`), olive en thème clair pour les traits et les liens, volt gardé
 pour les aplats (`--accent-fill`, texte `--on-accent`) ; titres en Archivo condensé (`--font-display` + `font-stretch: var(--display-stretch)` à
-chaque usage), corps en Inter, chiffres en JetBrains Mono (`--font-mono`). Thème sombre par défaut, clair au choix (Moi › Apparence,
-`core/theme.service.ts`, `data-theme` sur `<html>`). Toutes les couleurs sont des variables CSS
+chaque usage), corps en Inter, chiffres en JetBrains Mono (`--font-mono`). Thème Sombre / Clair / Système (défaut : celui de l'appareil, suivi en direct ; Moi › Apparence,
+`core/theme.service.ts`, `data-theme` sur `<html>` ; même règle dans le script de `src/index.html`, dont l'empreinte est dans la CSP).
+Tailles de texte : seulement l'échelle `--fs-xs` … `--fs-4xl` de `styles.scss` (neuf tailles) ; em, cqw ou clamp pour les chiffres géants et le récap. Toutes les couleurs sont des variables CSS
 (`styles.scss`) ; dans les graphiques Chart.js et les cartes Leaflet, utiliser les jetons de `ui/palette.ts` (`C.s1`, `alpha(C.accent, 0.3)`…), résolus au dessin
 (`resolveColors` dans `ui/chart.ts`), jamais de couleur hexadécimale en dur. Interface en tutoiement.
 
@@ -860,7 +861,7 @@ qui part accélère et sort à vitesse de croisière sans freiner (`--ease-depar
 (fondus gardés, déplacements supprimés ; `prefersReducedMotion()` côté JS). Transitions de page par `withViewTransitions` (pas pour un simple
 changement de `?…`), carte → en-tête de fiche par `[appMorph]="'run:' + id"` et `.vt-hero` (un seul nom `hero` à la fois), cartes en cascade,
 `<dialog>` par `@starting-style`, `details` par `::details-content`, indicateur qui glisse (`installSlidingIndicators` : `.seg`, sous-onglets,
-barres de navigation), chiffres clés `[appCountUp]` (texte déjà formaté ; nombres simples qui défilent depuis zéro à la première apparition, mais durées, chronos et allures, texte avec « : », affichés tels quels, sans défilement, et seulement transformés d'un chrono à l'autre), graphiques animés à leur première apparition
+barres de navigation), chiffres clés `[appCountUp]` (quantités cumulées seulement : km, sorties, D+, temps ; jamais une confiance, une note sur 100 ni une valeur de santé, qui mentiraient en défilant ; texte déjà formaté ; nombres simples qui défilent depuis zéro à la première apparition, mais durées, chronos et allures, texte avec « : », affichés tels quels, sans défilement, et seulement transformés d'un chrono à l'autre), graphiques animés à leur première apparition
 à l'écran puis transformés d'une donnée à l'autre, sorties nouvelles après une synchro `.fresh` (`MotionService.fresh`), moment signature
 `[appSignature]` (une fois par clé et par appareil). Profondeur : `--edge`, `--shadow`, `--shadow-lift` ; rayons `--radius-s` / `--radius` / `--radius-l`.
 

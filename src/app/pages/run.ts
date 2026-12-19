@@ -39,7 +39,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
         <div><span class="v" [appCountUp]="clock(a.durationSec)"></span><span class="muted">durée</span></div>
         <div><span class="v" [appCountUp]="pace(a.durationSec / a.distanceKm)"></span><span class="muted">min/km</span></div>
         @if (a.avgHr) {
-          <div><span class="v" [appCountUp]="'' + a.avgHr"></span><span class="muted">FC moy.</span></div>
+          <div><span class="v">{{ a.avgHr }}</span><span class="muted">FC moy.</span></div>
         }
       </div>
       @if (planInfo(); as pi) {
@@ -145,22 +145,22 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     .figures { display: flex; flex-wrap: wrap; gap: 1.5rem 2.25rem; }
     .figures div { display: grid; }
     .figures .v { font: 600 1.5rem var(--font-mono); }
-    .figures .muted { font-size: 0.8rem; }
+    .figures .muted { font-size: var(--fs-s); }
     /* Chiffres héros de la sortie : libellé discret au-dessus, valeur en grand */
     .figures.hero div { gap: 0.25rem; }
-    .figures.hero .muted { order: -1; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
-    .figures.hero .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: 2.4rem; }
-    @media (max-width: 600px) { .figures.hero { gap: 1rem 1.6rem; } .figures.hero .v { font-size: 2rem; } }
+    .figures.hero .muted { order: -1; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+    .figures.hero .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: var(--fs-3xl); }
+    @media (max-width: 600px) { .figures.hero { gap: 1rem 1.6rem; } .figures.hero .v { font-size: var(--fs-2xl); } }
     .missing { display: grid; gap: 0.75rem; justify-items: start; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .actions a { text-decoration: none; }
     .official { display: grid; gap: 0.6rem; }
     .o-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-    .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
-    .event { font-size: 1.05rem; }
-    .figures small { font-size: 0.85rem; color: var(--text-muted); }
-    .note { margin: 0; font-size: 0.88rem; }
-    .links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: 0.88rem; }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+    .event { font-size: var(--fs-base); }
+    .figures small { font-size: var(--fs-m); color: var(--text-muted); }
+    .note { margin: 0; font-size: var(--fs-m); }
+    .links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: var(--fs-m); }
     .links a { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent-text); font-weight: 600; text-decoration: none; --icon: 0.85rem; }
     .declare {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem;

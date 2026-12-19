@@ -70,10 +70,10 @@ interface Choice {
     .txt { display: grid; gap: 0.15rem; min-width: 0; }
     .t { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 600; }
     .score { font-family: var(--font-mono); font-weight: 500; color: var(--text-secondary); }
-    .d { font-size: 0.8rem; }
-    .tag { justify-self: start; font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 99px; background: var(--surface-3); color: var(--text-secondary); }
-    .effect { min-height: 2.6em; margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--text-secondary); }
-    .small { font-size: 0.82rem; }
+    .d { font-size: var(--fs-s); }
+    .tag { justify-self: start; font-size: var(--fs-xs); padding: 0.05rem 0.45rem; border-radius: 99px; background: var(--surface-3); color: var(--text-secondary); }
+    .effect { min-height: 2.6em; margin: 0.8rem 0 0; font-size: var(--fs-m); color: var(--text-secondary); }
+    .small { font-size: var(--fs-s); }
   `,
 })
 export class LinkDialogComponent {

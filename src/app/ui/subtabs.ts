@@ -45,12 +45,12 @@ export interface SubTab {
     .bar { display: flex; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     .bar::-webkit-scrollbar { display: none; }
     a { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none; font-weight: 600; white-space: nowrap; }
-    .badge { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); background: var(--surface-2); border-radius: 999px; padding: 0.05rem 0.45rem; }
+    .badge { font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted); background: var(--surface-2); border-radius: 999px; padding: 0.05rem 0.45rem; }
 
     :host(.tabs) { margin-top: 0.9rem; border-bottom: 1px solid var(--border); }
     :host(.tabs) .bar { gap: 1.4rem; }
     :host(.tabs) a {
-      color: var(--text-muted); font-size: 0.95rem; padding: 0.55rem 0 0.7rem; min-height: 44px;
+      color: var(--text-muted); font-size: var(--fs-base); padding: 0.55rem 0 0.7rem; min-height: 44px;
       box-shadow: inset 0 -2px 0 transparent; transition: color 0.15s, box-shadow 0.15s;
     }
     :host(.tabs) a:hover { color: var(--text-primary); }
@@ -62,7 +62,7 @@ export interface SubTab {
       display: inline-flex; max-width: 100%; padding: 3px; gap: 2px; background: var(--surface-1);
       border: 1px solid var(--border); border-radius: 10px;
     }
-    :host(.segment) a { color: var(--text-secondary); font-size: 0.86rem; padding: 0.45rem 0.9rem; border-radius: 7px; min-height: 36px; }
+    :host(.segment) a { color: var(--text-secondary); font-size: var(--fs-m); padding: 0.45rem 0.9rem; border-radius: 7px; min-height: 36px; }
     @media (pointer: coarse) {
       :host(.segment) a { position: relative; min-height: 38px; }
       :host(.segment) a::after { content: ''; position: absolute; inset: -3px 0; }

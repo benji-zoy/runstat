@@ -138,7 +138,7 @@ const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('fr-FR', { da
     .field { display: grid; gap: 0.3rem; }
     .field .btn.small { justify-self: start; }
     p { margin: 0; }
-    h3.group { margin: 0.4rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    h3.group { margin: 0.4rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--border); font-size: var(--fs-m); }
     code.link { display: block; overflow-wrap: anywhere; user-select: all; font: 600 0.8rem ui-monospace, monospace; padding: 0.5rem; background: var(--surface-2); border-radius: var(--radius); }
   `,
 })

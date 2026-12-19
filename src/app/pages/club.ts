@@ -38,7 +38,7 @@ import { IconComponent, IconName } from '../ui/icon';
   styles: `
     .hero { display: flex; gap: 1rem; align-items: flex-start; margin-top: 1rem; }
     .badge { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); --icon: 1.4rem; }
-    .lead { margin: 0.2rem 0 0.4rem; font-size: 1.02rem; color: var(--text-primary); }
+    .lead { margin: 0.2rem 0 0.4rem; font-size: var(--fs-base); color: var(--text-primary); }
   `,
 })
 export class ClubUnavailableComponent {
@@ -136,7 +136,7 @@ export function feedOf(cards: FriendWithCard[], since: Map<string, string>, toda
     .hero { display: flex; gap: 1rem; align-items: flex-start; margin-top: 1rem; }
     .badge { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); --icon: 1.4rem; }
     .badge.small { width: 2.25rem; height: 2.25rem; --icon: 1.05rem; }
-    .lead { margin: 0.2rem 0 0.4rem; font-size: 1.05rem; color: var(--text-primary); }
+    .lead { margin: 0.2rem 0 0.4rem; font-size: var(--fs-base); color: var(--text-primary); }
     .feed { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
     .feed li { display: flex; gap: 0.8rem; align-items: center; margin: 0; }
     .feed li .txt { flex: 1; }

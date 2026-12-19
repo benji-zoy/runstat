@@ -121,18 +121,18 @@ const bar = (color: string = C.s1) => ({
     .profile .title { font-size: clamp(2rem, 7vw, 2.6rem); color: var(--accent); }
     .profile ul { margin: 0.3rem 0 0; padding-left: 1.1rem; color: var(--text-secondary); display: grid; gap: 0.2rem; }
     .card { display: grid; gap: 0.9rem; }
-    h3 small { font-family: var(--font-body); font-size: 0.8rem; font-weight: 400; text-transform: none; }
+    h3 small { font-family: var(--font-body); font-size: var(--fs-s); font-weight: 400; text-transform: none; }
     .punch-wrap { overflow-x: auto; }
     .punch { display: grid; grid-template-columns: 2.4rem repeat(24, minmax(18px, 1fr)); gap: 2px; min-width: 560px; align-items: center; }
-    .hour, .wd { font-size: 0.7rem; }
+    .hour, .wd { font-size: var(--fs-xs); }
     .slot { aspect-ratio: 1; display: grid; place-items: center; background: var(--surface-2); border-radius: 4px; }
     .slot i { width: var(--r); height: var(--r); border-radius: 50%; background: var(--series-1); }
     .moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem; }
     .moment { gap: 0.2rem; }
     .moment.top { border-color: var(--accent); }
-    .m-val { font-size: 2.2rem; }
-    .m-label { font-weight: 600; font-size: 0.9rem; }
-    .small { font-size: 0.8rem; }
+    .m-val { font-size: var(--fs-3xl); }
+    .m-label { font-weight: 600; font-size: var(--fs-m); }
+    .small { font-size: var(--fs-s); }
     .two { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
     @media (max-width: 600px) { :host { --chart-h: 210px; } .punch { min-width: 520px; } }
     .empty { margin-top: 3rem; }

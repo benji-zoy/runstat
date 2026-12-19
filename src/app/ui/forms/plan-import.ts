@@ -117,19 +117,19 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
     </dialog>
   `,
   styles: `
-    .small { margin: 0; font-size: 0.85rem; }
+    .small { margin: 0; font-size: var(--fs-m); }
     .file { justify-self: start; cursor: pointer; }
-    .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.88rem; }
+    .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: var(--fs-m); }
     .warn { color: var(--warning); }
     li app-icon { vertical-align: -0.15em; --icon: 1em; }
-    .ignored { font-size: 0.75rem; overflow-wrap: anywhere; }
-    .diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; font-size: 0.85rem; }
+    .ignored { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+    .diff { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; font-size: var(--fs-m); }
     .diff li { display: grid; grid-template-columns: 6rem 1fr auto 1fr; gap: 0.4rem; align-items: baseline; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border); }
     .before { color: var(--text-muted); }
     .after.cleared { color: var(--warning); }
     .arrow { color: var(--text-muted); }
     @media (max-width: 600px) { .diff li { grid-template-columns: 1fr; gap: 0.1rem; } .arrow { display: none; } }
-    .effect { margin: 0; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--accent-soft); font-size: 0.95rem; }
+    .effect { margin: 0; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--accent-soft); font-size: var(--fs-base); }
   `,
 })
 export class PlanImportComponent {

@@ -211,6 +211,41 @@ describe('synchro entre appareils', () => {
     expect(text(await a.read('goals.json'))).toBe('[2]');
   });
 
+  it('sauvegarde disparue du serveur après des versions vues : refusée, rien de partiel envoyé', async () => {
+    const nas = fakeNas();
+    const a = new MemoryStore({ 'goals.json': '[1]', 'athlete.json': '{}' });
+    await syncBackup({ raw: a, api: nas, keys, account: 'carol', device: device('a'), header });
+    nas.manifests.length = 0;
+    await a.write('goals.json', '[2]');
+    // Même avec un en-tête (changement de phrase de passe), qui permettait d'envoyer une version 1 sans athlete.json
+    await expect(syncBackup({ raw: a, api: nas, keys, account: 'carol', device: device('a'), header })).rejects.toBeInstanceOf(Rollback);
+    expect(nas.manifests).toEqual([]);
+  });
+
+  it('envoi par lots : beaucoup de gros fichiers, tous restaurés ; fichier modifié pendant la passe envoyé tel qu’il part', async () => {
+    const nas = fakeNas();
+    const big = (n: number) => new Uint8Array(3 * 2 ** 20).fill(n);
+    const files: Record<string, Uint8Array> = {};
+    for (let i = 0; i < 14; i++) files[`fit/${i}.fit`] = big(i); // 42 Mio : au moins deux lots
+    const a = new MemoryStore(files);
+    let calls = 0;
+    const missing = nas.missing;
+    nas.missing = async (ids) => (calls++, missing(ids));
+    // Modifié entre l'analyse (première lecture) et l'envoi (deuxième)
+    const read = a.read.bind(a);
+    let reads = 0;
+    a.read = async (path: string) => {
+      if (path === 'fit/13.fit' && ++reads === 2) await a.write(path, big(99));
+      return read(path);
+    };
+    await syncBackup({ raw: a, api: nas, keys, account: 'carol', device: device('a'), header });
+    expect(calls).toBeGreaterThan(1);
+    const b = new MemoryStore();
+    await syncBackup({ raw: b, api: nas, keys, account: 'carol', device: device('b') });
+    for (let i = 0; i < 13; i++) expect((await b.read(`fit/${i}.fit`))?.[0]).toBe(i);
+    expect((await b.read('fit/13.fit'))?.[0]).toBe(99);
+  });
+
   it('serveur malveillant : retour à une version déjà vue refusé ; manifeste indéchiffrable → dernier lisible', async () => {
     const nas = fakeNas();
     const a = new MemoryStore({ 'goals.json': '[]' });

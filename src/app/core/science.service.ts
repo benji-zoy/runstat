@@ -99,6 +99,7 @@ export class ScienceService {
       durationSec: a.durationSec,
       distanceKm: a.distanceKm,
       type: types.get(a.id) ?? 'easy',
+      name: a.name,
       zones5: a.fit?.zones5 ?? null,
       blocks: a.fit?.blocks ?? null,
     }));

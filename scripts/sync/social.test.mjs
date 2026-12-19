@@ -352,6 +352,21 @@ test('encouragements : amis seulement, une réaction par élément, retirée ave
   assert.equal((await as('alice', 'GET', '/reactions')).body.received.length, 0);
 });
 
+test('réactions : le plafond ne bloque pas pour toujours, les plus vieilles sont oubliées', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'runstat-reactions-'));
+  let t = Date.UTC(2026, 0, 1);
+  const store = new SocialStore(dir, () => t);
+  try {
+    for (let i = 0; i < 600; i++) store.react('carol', 'alice', `week:${i}`, 'heart');
+    assert.throws(() => store.react('carol', 'alice', 'week:600', 'heart'), /trop de réactions/);
+    t += 181 * 86_400_000;
+    store.react('carol', 'alice', 'week:600', 'heart');
+    assert.deepEqual(store.reactions().map((r) => r.item), ['week:600']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('compte retiré : ses défis et réactions aussi', async () => {
   const store = new SocialStore(usersDir);
   assert.ok(store.challenges().some((c) => c.owner === 'alice'));
