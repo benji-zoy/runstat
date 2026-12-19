@@ -32,7 +32,7 @@ import { Durability, durability, isTrailRun, kmLaps } from './durability';
 import { Segment, Waypoint, courseSegments, courseWaypoints, fitTimeline, nightHours, nightWindow, runsAtNight, simulate } from './course';
 import { Terrain, activityEffortKm, personalTerrain, segmentsEffortKm } from './terrain';
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from './health';
-import { addDays, isoDay, parseDay } from './stats';
+import { addDays, dayMs, daysFromIso, isoDay, parseDay } from './stats';
 import { Step, parseSteps } from '../../engine/plan/plan';
 
 const DAY_MS = 86_400_000;
@@ -177,7 +177,7 @@ export function goalContext(
   const race = parseDay(goal.date);
   const past = race <= today;
   const ref = past ? addDays(race, -1) : today;
-  const acts = all.filter((a) => parseDay(a.date) <= ref);
+  const acts = all.filter((a) => dayMs(a.date) <= ref.getTime());
   const taperStart = addDays(race, -taperDays(goal));
   return {
     acts,
@@ -277,7 +277,7 @@ export function raceReferences(goal: Goal, ctx: GoalContext): RaceReference[] {
   const trail = goal.kind === 'trail';
   const eqGoal = trail ? segmentsEffortKm(courseSegments(goal), ctx.terrain.cost) : 0;
   const eq = (a: Activity) => activityEffortKm(a, ctx.terrain.cost);
-  const age = (a: Activity) => daysBetween(parseDay(a.date), ctx.ref);
+  const age = (a: Activity) => daysFromIso(a.date, ctx.ref);
   const races = ctx.acts.filter((a) => ctx.types.get(a.id) === 'race' && age(a) <= 730 && (trail ? isTrail(a) : !isTrail(a)));
   const closeness = (a: Activity) => Math.abs(Math.log(eqGoal / eq(a))) - Math.log(terrainSimilarity(a, goal));
   const picked = trail
@@ -362,8 +362,11 @@ export function progressionSince(ref: RaceReference, ctx: GoalContext): Progress
     fitness.push(fEf);
   }
   // Contexte : séances de qualité et sorties longues, déjà reflétées par l'allure moyenne et le volume
-  const count = (end: Date, test: (x: Activity) => boolean) =>
-    ctx.acts.filter((x) => parseDay(x.date) > addDays(end, -56) && parseDay(x.date) <= end && test(x)).length;
+  const count = (end: Date, test: (x: Activity) => boolean) => {
+    const lo = addDays(end, -56).getTime();
+    const hi = end.getTime();
+    return ctx.acts.filter((x) => { const t = dayMs(x.date); return t > lo && t <= hi && test(x); }).length;
+  };
   const quality = (x: Activity) => ['interval', 'tempo'].includes(ctx.types.get(x.id) ?? '');
   const long = (x: Activity) => x.durationSec >= 90 * 60 && !isTrail(x);
   const trainingRef = ctx.trainingRef ?? ctx.ref;
@@ -398,7 +401,7 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
   }
   // Meilleure performance des 12 derniers mois : les meilleurs efforts FIT viennent souvent de l'entraînement
   // (sous-maximaux), ils ne l'emportent que s'ils battent les courses
-  const recent = ctx.refs.find((r) => daysBetween(parseDay(r.date), ctx.ref) <= 365) ?? ctx.refs[0];
+  const recent = ctx.refs.find((r) => daysFromIso(r.date, ctx.ref) <= 365) ?? ctx.refs[0];
   if (recent) {
     out.push({ label: 'VDOT de Daniels', seconds: timeForVdot(recent.vdot, d), weight: 1, note: `d'après ${recent.label}` });
     const k = ctx.exponent?.k;
@@ -434,7 +437,7 @@ export function efProgress(ctx: GoalContext, since: Date): { gain: number; befor
   if (daysBetween(since, ctx.ref) < 28) return null;
   const median = (from: Date, to: Date) => {
     const xs = ctx.acts
-      .filter((a) => parseDay(a.date) > from && parseDay(a.date) <= to && isComparableEasy(a, ctx.types.get(a.id)))
+      .filter((a) => dayMs(a.date) > from.getTime() && dayMs(a.date) <= to.getTime() && isComparableEasy(a, ctx.types.get(a.id)))
       .map((a) => efficiency(a)!)
       .sort((x, y) => x - y);
     return xs.length >= 5 ? xs[Math.floor(xs.length / 2)] : null;
@@ -456,7 +459,7 @@ const notQuality = (a: Activity, ctx: GoalContext) => !['interval', 'tempo'].inc
 /** Usure : perte d'efficacité par heure (médiane des sorties régulières de ≥ 1 h 30 sur 16 semaines), 1,5 à 4 %/h */
 export function fadeEstimate(ctx: GoalContext): { perHour: number; measured: boolean } {
   const lossPerHour = ctx.acts
-    .filter((a) => daysBetween(parseDay(a.date), ctx.ref) <= 112 && notQuality(a, ctx))
+    .filter((a) => daysFromIso(a.date, ctx.ref) <= 112 && notQuality(a, ctx))
     .map(durability)
     .filter((d): d is Durability => d !== null && d.steady && d.hours >= 1.5)
     .map((d) => d.efLoss / d.hours)
@@ -485,7 +488,7 @@ export function ultraModel(goal: Goal, ctx: GoalContext, segs: Segment[] = cours
   if (raceCategory(goal) !== 'ultra') return null;
   const hrTarget = ctx.athlete.lt1Hr ?? 0.8 * ctx.athlete.hrMax;
   const surface = ctx.terrain.surface ?? 1.08;
-  const recent = ctx.acts.filter((a) => daysBetween(parseDay(a.date), ctx.ref) <= 84 && a.durationSec >= 5400 && notQuality(a, ctx));
+  const recent = ctx.acts.filter((a) => daysFromIso(a.date, ctx.ref) <= 84 && a.durationSec >= 5400 && notQuality(a, ctx));
   const laps = recent.flatMap((a) =>
     kmLaps(a)
       .filter((l) => Math.abs(l.hr - hrTarget) <= 6 && l.start >= 600 && l.start < 5400)
@@ -510,12 +513,12 @@ export function ultraModel(goal: Goal, ctx: GoalContext, segs: Segment[] = cours
   // Recalage sur tes trails de plus de 2 h de l'année : la même simulation les aurait-elle prédits ? (à forme égale,
   // pondéré comme les références ; rapproché de 1 tant qu'il y en a peu, ±10 % au plus)
   const calib = ctx.acts
-    .filter((a) => isTrail(a) && a.durationSec >= 7200 && daysBetween(parseDay(a.date), ctx.ref) <= 365)
+    .filter((a) => isTrail(a) && a.durationSec >= 7200 && daysFromIso(a.date, ctx.ref) <= 365)
     .map((a) => {
       const own = courseSegments({ distanceKm: a.distanceKm, elevGain: a.elevGain ?? 0, elevLoss: a.elevLoss ?? a.elevGain ?? 0, kind: 'trail' });
       const predicted = simulate(own, { ...sim, speed: v0 / Math.pow(surface, trailShare(a.distanceKm, a.elevGain, a.elevLoss)) }).total
         * (1 + ULTRA_STOPS * Math.min(1, a.durationSec / 36000));
-      const age = daysBetween(parseDay(a.date), ctx.ref);
+      const age = daysFromIso(a.date, ctx.ref);
       return {
         name: a.name,
         ratio: (a.durationSec * (formSince(ctx, a.date)?.factor ?? 1)) / predicted,
@@ -550,9 +553,9 @@ export function trailModels(goal: Goal, ctx: GoalContext): Model[] {
   const eqGoal = segmentsEffortKm(segs, ctx.terrain.cost);
   const ultra = ultraModel(goal, ctx, segs);
   const candidatesWithin = (maxAge: number, only: (a: Activity) => boolean) => ctx.acts
-    .filter((a) => isTrail(a) && kmEffort(a) >= 15 && daysBetween(parseDay(a.date), ctx.ref) <= maxAge && only(a))
+    .filter((a) => isTrail(a) && kmEffort(a) >= 15 && daysFromIso(a.date, ctx.ref) <= maxAge && only(a))
     .map((a) => {
-      const age = daysBetween(parseDay(a.date), ctx.ref);
+      const age = daysFromIso(a.date, ctx.ref);
       const eq = activityEffortKm(a, ctx.terrain.cost);
       const form = formSince(ctx, a.date);
       const sim = terrainSimilarity(a, goal);
@@ -574,7 +577,7 @@ export function trailModels(goal: Goal, ctx: GoalContext): Model[] {
   const out: Model[] = candidates.slice(0, 4).map(({ label, seconds, weight, note }) => ({ label, seconds, weight, note }));
 
   // Niveau route actuel × coefficient trail : rapport entre tes trails et ce que ton VDOT donnerait sur le plat
-  const recent = ctx.refs.find((r) => daysBetween(parseDay(r.date), ctx.ref) <= 365);
+  const recent = ctx.refs.find((r) => daysFromIso(r.date, ctx.ref) <= 365);
   if (recent && candidates.length) {
     const flatTime = (km: number) => km * 1000 <= 42195
       ? timeForVdot(recent.vdot, km * 1000)
@@ -595,7 +598,7 @@ export function trailModels(goal: Goal, ctx: GoalContext): Model[] {
   // Pas de trail récent : extrapolation depuis la route, majorée de 25 % pour le terrain
   const best = ctx.refs[0];
   return best
-    ? [{ label: 'Depuis la route', seconds: trailTime(best.time, best.dist, eqGoal * 1000) * 1.25, weight: 1, note: `${best.label}, ${fr(eqGoal)} km équivalent plat, +25 % pour le terrain (${ageLabel(daysBetween(parseDay(best.date), ctx.ref))})` }]
+    ? [{ label: 'Depuis la route', seconds: trailTime(best.time, best.dist, eqGoal * 1000) * 1.25, weight: 1, note: `${best.label}, ${fr(eqGoal)} km équivalent plat, +25 % pour le terrain (${ageLabel(daysFromIso(best.date, ctx.ref))})` }]
     : [];
 }
 
@@ -820,7 +823,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const { factor } = goalDemand(goal, baseSec);
   const race = parseDay(goal.date);
   // Mesuré au début de l'affûtage au plus tard : la baisse voulue du volume ne fait pas baisser la préparation
-  const age = (a: Activity) => daysBetween(parseDay(a.date), ctx.trainingRef ?? ctx.ref);
+  const age = (a: Activity) => daysFromIso(a.date, ctx.trainingRef ?? ctx.ref);
   const window = (days: number) => ctx.acts.filter((a) => age(a) >= 0 && age(a) < days);
   const clamp = (x: number) => Math.max(0, Math.min(1, x));
   const deadline = addDays(race, -taperDays(goal));
@@ -831,15 +834,16 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const lamp = atNight ? 'idéalement de nuit, avec le sac et la frontale' : 'avec le sac et le matériel de course';
   // Calendrier : séances prévues d'ici le début de l'affûtage, prises en compte seulement s'il va jusque-là
   const cal = ctx.calendar;
-  const planUntil = (end: Date) => (cal?.sessions ?? []).filter((x) => parseDay(x.date) <= end);
+  const planUntil = (end: Date) => (cal?.sessions ?? []).filter((x) => dayMs(x.date) <= end.getTime());
   const usePlan = ctx.ref < deadline && calendarCovers(cal, deadline);
   const beforeTaper = usePlan ? planUntil(deadline) : [];
   // Plan suivi depuis 3 semaines : ce que le calendrier promet est multiplié par l'assiduité des séances clés (4 sem.)
   const fol = usePlan ? ctx.follow ?? null : null;
   const f = fol?.factor ?? 1;
   // Les 6 semaines qui précèdent l'affûtage : sorties déjà faites dans cette fenêtre et séances prévues d'ici là
-  const prepActs = ctx.acts.filter((a) => parseDay(a.date) > addDays(deadline, -42) && age(a) >= 0);
-  const prepPlan = beforeTaper.filter((x) => parseDay(x.date) > addDays(deadline, -42));
+  const prepFrom = addDays(deadline, -42).getTime();
+  const prepActs = ctx.acts.filter((a) => dayMs(a.date) > prepFrom && age(a) >= 0);
+  const prepPlan = beforeTaper.filter((x) => dayMs(x.date) > prepFrom);
   const nameDay = (x: PlannedSession) => `${x.name.replace(/\s+/g, ' ').trim()}, le ${shortDate(parseDay(x.date))}`;
 
   const weekly = window(42).reduce((s, a) => s + a.distanceKm, 0) / 6;
@@ -847,8 +851,8 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const reachable = weekly * Math.pow(1.1, weeksLeft);
   // Volume des 6 semaines qui précèdent l'affûtage : sorties faites dans cette fenêtre + séances prévues
   const plannedWeekly = usePlan
-    ? (ctx.acts.filter((a) => parseDay(a.date) > addDays(deadline, -42)).reduce((s, a) => s + a.distanceKm, 0)
-      + f * beforeTaper.filter((x) => parseDay(x.date) > addDays(deadline, -42)).reduce((s, x) => s + (x.distanceKm ?? 0), 0)) / 6
+    ? (ctx.acts.filter((a) => dayMs(a.date) > prepFrom).reduce((s, a) => s + a.distanceKm, 0)
+      + f * beforeTaper.filter((x) => dayMs(x.date) > prepFrom).reduce((s, x) => s + (x.distanceKm ?? 0), 0)) / 6
     : null;
   items.push({
     label: 'Volume',
@@ -1244,9 +1248,9 @@ export function trainingProjection(
   const aheadDays = daysBetween(start, deadline);
   const km = (xs: Activity[]) => xs.reduce((s, a) => s + a.distanceKm, 0);
   const flatOf = (xs: Activity[]) => xs.filter((a) => a.kind !== 'trail');
-  const done = ctx.acts.filter((a) => parseDay(a.date) > from && parseDay(a.date) <= ctx.ref);
+  const done = ctx.acts.filter((a) => dayMs(a.date) > from.getTime() && dayMs(a.date) <= ctx.ref.getTime());
   const doneFlat = flatOf(done);
-  const recent = ctx.acts.filter((a) => { const d = daysBetween(parseDay(a.date), ctx.ref); return d >= 0 && d < 28; });
+  const recent = ctx.acts.filter((a) => { const d = daysFromIso(a.date, ctx.ref); return d >= 0 && d < 28; });
   const recentFlat = flatOf(recent);
   const recentPace = km(recentFlat) >= 10 ? recentFlat.reduce((s, a) => s + a.durationSec, 0) / km(recentFlat) : now.paceSec;
   const follow = opts.scenario === 'plan' ? (opts.follow ?? ctx.follow?.factor ?? 1) : 1;
@@ -1255,7 +1259,7 @@ export function trainingProjection(
     ? (opts.aheadKmPerWeek * aheadDays) / 7
     : opts.scenario === 'plan'
       ? follow * (ctx.calendar?.sessions ?? [])
-        .filter((x) => x.date >= today && parseDay(x.date) > from && parseDay(x.date) <= deadline)
+        .filter((x) => x.date >= today && dayMs(x.date) > from.getTime() && dayMs(x.date) <= deadline.getTime())
         .reduce((s, x) => s + (x.distanceKm ?? (x.durationSec ? x.durationSec / recentPace : 0)), 0)
       : (km(recent) / 4) * (aheadDays / 7);
   const K = (km(done) + aheadKm) / 8;
@@ -1391,7 +1395,7 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
   const projection = trainingProjection(goal, ctx, { scenario: planned ? 'plan' : 'trend' });
   const fixedAdj = adjustments(goal, ctx, left, course, c.seconds);
   // Extrapolation : au-delà de ta plus longue sortie de l'année, +4 % d'écart-type par facteur e de durée (ultra)
-  const longest = ctx.acts.filter((a) => daysBetween(parseDay(a.date), ctx.ref) <= 365).reduce((m, a) => Math.max(m, a.durationSec), 0);
+  const longest = ctx.acts.filter((a) => daysFromIso(a.date, ctx.ref) <= 365).reduce((m, a) => Math.max(m, a.durationSec), 0);
   // Projection : plus l'affûtage est loin, plus le niveau projeté est incertain (0,6 % × √semaines, 2,5 % au plus)
   const weeksAhead = Math.max(0, daysBetween(ctx.ref, deadline)) / 7;
   const projectionSd = Math.min(0.025, 0.006 * Math.sqrt(weeksAhead));
