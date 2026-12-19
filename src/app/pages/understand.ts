@@ -8,6 +8,7 @@ import { AnalysisSection } from '../sections/analysis';
 import { RecoveryComponent } from '../sections/recovery';
 import { RaceStandingSection } from '../sections/race-standing';
 import { PlacesSection } from '../sections/places';
+import { QualitiesSection } from '../sections/qualities';
 import { HabitsPage } from './habits';
 import { RecordsPage } from './records';
 import { IconComponent } from '../ui/icon';
@@ -18,7 +19,7 @@ import { IconComponent } from '../ui/icon';
  */
 @Component({
   selector: 'app-understand',
-  imports: [RouterLink, IconComponent, AnalysisSection, RecoveryComponent, RaceStandingSection, PlacesSection, HabitsPage, RecordsPage],
+  imports: [RouterLink, IconComponent, AnalysisSection, RecoveryComponent, RaceStandingSection, PlacesSection, QualitiesSection, HabitsPage, RecordsPage],
   template: `
     <header class="page-head">
       <h1>Comprendre</h1>
@@ -54,6 +55,7 @@ import { IconComponent } from '../ui/icon';
                   @case ('progres') { <app-analysis view="efficacite" [compact]="true" /> }
                   @case ('endurance') { <app-analysis view="durabilite" [compact]="true" /> }
                   @case ('seances') { <app-analysis view="seances" [compact]="true" /> }
+                  @case ('qualites') { <app-qualities [compact]="true" /> }
                   @case ('habitudes') { <app-habits [compact]="true" /> }
                   @case ('carte') { <app-places [compact]="true" /> }
                   @case ('profil') { <app-analysis view="matrice" [compact]="true" /> }
@@ -72,7 +74,7 @@ import { IconComponent } from '../ui/icon';
     .tile:focus-visible { outline-offset: 3px; }
     .tile h3 { font-size: 0.98rem; line-height: 1.25; }
     .body { display: grid; align-content: start; gap: 0.5rem; min-width: 0; }
-    .body :is(app-analysis, app-records, app-race-standing, app-recovery, app-habits, app-places) { display: grid; gap: 0.5rem; min-width: 0; }
+    .body :is(app-analysis, app-records, app-race-standing, app-recovery, app-habits, app-places, app-qualities) { display: grid; gap: 0.5rem; min-width: 0; }
     .body .verdict { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .race { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; }
     .race .big { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 2.1rem; line-height: 1; font-variant-numeric: tabular-nums; }

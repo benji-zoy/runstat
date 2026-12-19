@@ -1,6 +1,6 @@
 # Qualités travaillées : ce que chaque sortie apporte à la course préparée
 
-Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 et 2 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
+Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 à 3 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
 règles ajustées sur les vraies sorties, voir § 3. Remplace l'idée d'une charge unique par séance (TRIMP, Tanda) par
 un vecteur de **qualités** : chaque sortie en travaille plusieurs, plus ou moins, et chaque course en demande un mélange
 différent.
@@ -197,7 +197,12 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
    21 séances de côte reconnues (dont « Qualité réduite », sans nom de côte, et « Côtes + fartlek », mixte), 14 faux positifs
    de l'ancienne règle écartés (sorties avec accélérations, trails de course) ; tolérance ± 40 % avec un nom (pyramides) ; vitesse
    des blocs ramenée au plat.
-3. Mémoire, poids des courses, niveau par qualité ; carte dans Comprendre.
+3. Mémoire, poids des courses, niveau par qualité ; carte dans Comprendre. **Fait** (`core/quality-load.ts`,
+   `sections/qualities.ts`). Ajouts en codant : dose d'une seule séance plafonnée (au-delà, un quart : une SaintéLyon mettait
+   base et durabilité à 100 % pour des semaines) ; repères hebdomadaires hors base (seuil, VO₂max, durabilité, spécifique, montée,
+   économie) d'après les séances type des plans de Daniels et Pfitzinger, base = volume conseillé × allure des footings ; trail :
+   montée = D+ / 25 min par semaine (20 à 120), descente = D− / 40 (10 à 80) ; niveau ramené à 100 % au repère tenu chaque
+   semaine (la moitié du repère vaut 61 %).
 4. Doses des séances prévues (étapes) ; les qualités remplacent les critères de la préparation dans `evaluateGoal` ; leviers.
 5. Bilan du plan (semaine, cycle, course) ; export IA.
 6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu).

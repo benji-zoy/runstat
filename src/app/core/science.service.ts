@@ -3,7 +3,9 @@ import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, references } from './science';
 import { QualityContext, SessionQualities, sessionQualities, speedOfPace } from './qualities';
-import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow } from './goals';
+import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow, raceCategory } from './goals';
+import { DatedDoses, QualityReport, qualityReport, raceDemand } from './quality-load';
+import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, TrainingPlan } from './models';
@@ -250,6 +252,34 @@ export class ScienceService {
     }
     return sessionQualities(a, { ...this.qualityBase(), goal });
   }
+
+  /**
+   * Qualités acquises face à la prochaine course (core/quality-load.ts) : doses des sorties des 200 derniers jours (la
+   * spécifique face à cette course), poids et repères de la course proportionnés à l'ambition. Sans course à venir : repères
+   * d'un 10 km (`goal` null). N'entre pas encore dans la confiance (lot 4).
+   */
+  readonly qualityLoad = computed((): { goal: Goal | null; report: QualityReport; sessions: DatedDoses[]; at: string } | null => {
+    const acts = this.store.activities();
+    if (!acts.length) return null;
+    const at = isoDay(this.today);
+    const e = this.firstUpcoming();
+    const goal = e?.goal ?? null;
+    const target: Goal = goal ?? { id: 'repere-10km', name: '10 km', date: at, distanceKm: 10, kind: 'road' };
+    const easy = paceTable(acts, this.types(), this.today)?.easy ?? 360;
+    const demand = raceDemand(target, raceCategory(target), e?.demand.factor ?? 1, easy);
+    let specific: QualityContext['goal'] = null;
+    const sec = goal?.targetSec ?? e?.predicted ?? null;
+    if (goal && sec) specific = { name: goal.name, paceSec: sec / (goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm), trail: goal.kind === 'trail' };
+    const from = isoDay(new Date(this.today.getTime() - 200 * 86_400_000));
+    const ctx = { ...this.qualityBase(), goal: specific };
+    const sessions = acts
+      .filter((a) => a.date >= from && a.date.slice(0, 10) <= at)
+      .map((a): DatedDoses => ({
+        activity: a,
+        doses: Object.fromEntries(sessionQualities(a, ctx).doses.map((d) => [d.quality, d.dose])) as DatedDoses['doses'],
+      }));
+    return { goal, report: qualityReport(sessions, demand, at), sessions, at };
+  });
 
 }
 

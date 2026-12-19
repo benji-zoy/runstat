@@ -5,7 +5,7 @@
 export type TopicId =
   | 'pret' | 'potentiel' | 'records' | 'classements'
   | 'recuperation' | 'charge' | 'progres' | 'endurance'
-  | 'seances' | 'habitudes' | 'carte' | 'profil';
+  | 'seances' | 'qualites' | 'habitudes' | 'carte' | 'profil';
 
 export interface Topic {
   id: TopicId;
@@ -47,6 +47,7 @@ export const TOPIC_GROUPS: TopicGroup[] = [
     label: 'Entraînement',
     topics: [
       { id: 'seances', question: 'Comment je m\'entraîne ?', lede: 'Types de séances, reconnus automatiquement.' },
+      { id: 'qualites', question: 'Quelles qualités je travaille ?', lede: 'Base, seuil, VO₂max, durabilité… ce que tes séances ont construit, face à ce que demande ta prochaine course.' },
       { id: 'habitudes', question: 'Quelles sont mes habitudes ?', lede: 'Quand et comment tu cours.' },
       { id: 'carte', question: 'Où je cours le plus ?', lede: 'Carte thermique de tes parcours et lieux de départ.' },
       { id: 'profil', question: 'Quel coureur suis-je ?', lede: 'Tes points forts et tes points faibles, sur six axes.' },
