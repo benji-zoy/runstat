@@ -114,7 +114,7 @@ export class ScienceService {
     const goals = d.goals ?? [];
     const goal = plan === undefined ? g : { ...g, plan: plan ?? undefined };
     const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
-    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today)), this.today, acts);
+    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null), this.today, acts);
   }
 
   private readonly evaluations = new Map<string, Signal<GoalEvaluation | null>>();
@@ -256,7 +256,7 @@ export class ScienceService {
   /**
    * Qualités acquises face à la prochaine course (core/quality-load.ts) : doses des sorties des 200 derniers jours (la
    * spécifique face à cette course), poids et repères de la course proportionnés à l'ambition. Sans course à venir : repères
-   * d'un 10 km (`goal` null). N'entre pas encore dans la confiance (lot 4).
+   * d'un 10 km (`goal` null). Mêmes calculs que la préparation de la confiance (`qualityItems` de goals.ts).
    */
   readonly qualityLoad = computed((): { goal: Goal | null; report: QualityReport; sessions: DatedDoses[]; at: string } | null => {
     const acts = this.store.activities();

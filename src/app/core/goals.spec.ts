@@ -2,11 +2,12 @@ import { Activity, Athlete, Goal } from './models';
 import {
   chance, consensus, csTime, daySd, freshnessPct, goalContext, normalCdf, raceCategory, trailModels, TRAIL_EXPONENT, trailExponent, trailTime,
   evaluateGoal, ultraModel, targetVerdict, readinessVerdict, oddsWords, projectedTsb, goalCalendar,
-  trailPaceBlock, plannedPaceWork, planFollow, PlanFollow, goalResult,
+  planFollow, PlanFollow, goalResult,
 } from './goals';
 import { PlannedCalendar, PlannedSession } from './models';
 import { classifyAll, kmEffortOf } from './science';
 import { courseSegments } from './course';
+import { raceDemand } from './quality-load';
 import { priorCost, segmentsEffortKm } from './terrain';
 
 const ath: Athlete = { hrMax: 195, hrRest: 50, sex: 'M', weightKg: 70, heightCm: 175, birthday: '1990-01-01' };
@@ -238,24 +239,24 @@ describe('calendrier des séances prévues', () => {
     expect(withPlan.demand.factor).toBeCloseTo(1, 1);
     expect(without.plannedPrep).toBe(false);
     expect(withPlan.plannedPrep).toBe(true);
-    const longest = (e: typeof withPlan) => e.readiness.find((r) => r.label === 'Sortie la plus longue')!;
-    // Sans calendrier : comptée telle qu'aujourd'hui, la sortie longue faite n'est qu'atteignable (levier) ; avec : 2 h 30
-    // prévues, moins que la durée visée
+    const longest = (e: typeof withPlan) => e.readiness.find((r) => r.quality === 'durability')!;
+    // Sans calendrier : comptée telle qu'aujourd'hui, le repère tenu chaque semaine n'est qu'atteignable (levier) ; avec :
+    // une seule sortie longue prévue (2 h 30), moins que le repère de l'ultra
     expect(longest(without).projected).toBe(longest(without).score);
-    expect(longest(without).reachable).toBe(1);
+    expect(longest(without).reachable).toBeGreaterThan(longest(without).score);
+    expect(longest(without).leverLabel).toMatch(/^Des sorties longues : ≈ \d+ min par semaine au-delà de 1 h 15$/);
     expect(longest(withPlan).projected).toBeLessThan(1);
-    expect(longest(withPlan).projected).toBeGreaterThan(longest(withPlan).score);
-    expect(longest(withPlan).planned).toBe('2 h 30 (Sortie longue nocturne, le 8 nov.)');
-    expect(longest(withPlan).advice).toMatch(/^Ton calendrier ne prévoit pas de sortie de/);
-    // Course de jour (pas d'heure de départ, ≈ 7 h) : ni critère « Sorties de nuit », ni frontale dans les conseils
+    expect(longest(withPlan).planned).toMatch(/min\/sem au 15 nov\. \(75 min prévues\)$/);
+    expect(longest(withPlan).advice).toMatch(/^Ton calendrier mène à ≈ \d+ min par semaine, pour \d+ min visées/);
+    // Course de jour (pas d'heure de départ, ≈ 7 h) : pas de critère « Sorties de nuit »
     expect(withPlan.readiness.find((r) => r.label === 'Sorties de nuit')).toBeUndefined();
-    expect(longest(withPlan).advice).not.toMatch(/nuit|frontale/);
+    // Ultra : pas de VO₂max ni de spécifique, montée et descente, la base reste dans le volume
+    expect(withPlan.readiness.filter((r) => r.quality).map((r) => r.quality)).toEqual(['threshold', 'durability', 'climb', 'descent', 'economy']);
 
     // Départ à 18 h fin novembre : arrivée de nuit, le critère revient avec la séance nocturne prévue
     const evening: Goal = { ...level, startTime: '18:00' };
     const atNight = evaluateGoal(evening, goalContext(evening, acts, classifyAll(acts, ath), ath, today, {}, null, cal), today, acts)!;
     expect(atNight.readiness.find((r) => r.label === 'Sorties de nuit')!.planned).toBe('1 séance de nuit');
-    expect(longest(atNight).advice).toMatch(/frontale/);
     expect(withPlan.calendar!.sessions.length).toBeGreaterThan(20);
     // Hors fenêtre de fraîcheur (> 21 jours) : seul l'ajustement « Préparation » dépend du calendrier
     expect(withPlan.adjustments.find((a) => a.label === 'Fraîcheur')).toBeUndefined();
@@ -268,7 +269,7 @@ describe('calendrier des séances prévues', () => {
 
   it('tempère la projection par l’assiduité du plan suivi', () => {
     const ctxOf = (follow: PlanFollow | null) => goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, cal, follow);
-    const item = (e: ReturnType<typeof evaluateGoal>) => e!.readiness.find((r) => r.label === 'Sortie la plus longue')!;
+    const item = (e: ReturnType<typeof evaluateGoal>) => e!.readiness.find((r) => r.quality === 'durability')!;
     const full = evaluateGoal(goal, ctxOf(null), today, acts)!;
     const half = evaluateGoal(goal, ctxOf({ done: 1, due: 4, factor: 0.6 }), today, acts)!;
     expect(item(half).projected).toBeLessThanOrEqual(item(full).projected);
@@ -289,22 +290,23 @@ describe('calendrier des séances prévues', () => {
     expect(planFollow(match(day(30), 4, 4), today)!.factor).toBe(1);
   });
 
-  it('ne suppose pas l’allure ni le dénivelé que le calendrier ne dit pas', () => {
-    const ctxOf = (g: Goal, planned: PlannedCalendar | null) => goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, planned);
-    const item = (e: ReturnType<typeof evaluateGoal>, start: string) => e!.readiness.find((r) => r.label.startsWith(start))!;
-    const coros = evaluateGoal(goal, ctxOf(goal, cal), today, acts)!;
+  it('lit dans les étapes d’un plan importé le travail que le calendrier COROS ne dit pas', () => {
+    // Trail de 30 km (pas un ultra) : la qualité spécifique y pèse
+    const g: Goal = { ...goal, distanceKm: 30, targetSec: 3.5 * 3600 };
+    const ctxOf = (planned: PlannedCalendar | null) => goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, planned);
+    const item = (e: ReturnType<typeof evaluateGoal>) => e!.readiness.find((r) => r.quality === 'specific')!;
+    const coros = evaluateGoal(g, ctxOf(cal), today, acts)!;
     expect(coros.plannedPrep).toBe(true);
-    // Calendrier COROS sans étapes : bloc et D+ comptés tels qu'aujourd'hui, et dit
-    expect(item(coros, 'Bloc').projected).toBe(item(coros, 'Bloc').score);
-    expect(item(coros, 'Bloc').planned).toMatch(/aucune séance/);
-    expect(item(coros, 'D+').projected).toBe(item(coros, 'D+').score);
-    // Plan importé avec un bloc à l'allure du chrono visé : projeté
-    const p = Math.round(goal.targetSec! / goal.distanceKm);
-    const tempo = `20' Z1 + 75' @ ${Math.floor((p - 10) / 60)}:${String((p - 10) % 60).padStart(2, '0')}-${Math.floor(p / 60)}:${String(p % 60).padStart(2, '0')} + 10' Z1`;
-    const withSteps: PlannedCalendar = { ...cal, sessions: [...cal.sessions, { ...session('2026-11-01', 18, 6300, 150, 'Tempo'), imported: true, steps: tempo }] };
-    const imported = evaluateGoal(goal, ctxOf(goal, withSteps), today, acts)!;
-    expect(item(imported, 'Bloc').projected).toBeGreaterThan(item(coros, 'Bloc').projected);
-    expect(item(imported, 'Bloc').planned).toBe('bloc de 75 min au plus long');
+    // Footings sans étapes : doses types de tes footings, rien à l'allure visée
+    expect(item(coros).projected).toBeLessThanOrEqual(item(coros).score + 1e-9);
+    // Plan importé avec un bloc à l'allure du chrono visé (équivalent plat) : projeté
+    const p = Math.round(g.targetSec! / kmEffortOf(g.distanceKm, g.elevGain, g.elevLoss));
+    const clk = (x: number) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
+    const tempo = `20' Z1 + 3×(15' @ ${clk(p - 5)}-${clk(p + 5)} / 3' Z1) + 10' Z1`;
+    const steps = [...cal.sessions, ...['2026-10-20', '2026-10-27', '2026-11-03', '2026-11-10'].map((d) => ({ ...session(d, 18, 5400, 150, 'Tempo'), imported: true, steps: tempo }))];
+    const imported = evaluateGoal(g, ctxOf({ ...cal, sessions: steps }), today, acts)!;
+    expect(item(imported).projected).toBeGreaterThan(item(coros).projected + 0.2);
+    expect(item(imported).planned).toMatch(/\(180 min prévues\)$/);
   });
 
   it('proportionne les cibles de préparation à l’objectif face au niveau', () => {
@@ -323,59 +325,22 @@ describe('calendrier des séances prévues', () => {
     expect(easy.label).toMatch(/sous ton niveau/);
   });
 
-  it('demande en trail un bloc à l’allure cible, plus long quand l’objectif dépasse le niveau', () => {
+  it('proportionne les repères des qualités à l’objectif face au niveau', () => {
     const ctx = goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, null);
     const level = evaluateGoal(goal, ctx, today, acts)!.base;
-    const block = (targetSec?: number) => {
+    const items = (targetSec?: number) => {
       const g = { ...goal, targetSec };
-      return evaluateGoal(g, goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, null), today, acts)!
-        .readiness.find((r) => r.label.startsWith("Bloc à l'allure cible"));
+      return evaluateGoal(g, goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, null), today, acts)!.readiness.filter((r) => r.quality);
     };
-    const hard = block(level * 0.92)!, even = block(level)!;
-    expect(parseFloat(hard.target)).toBeGreaterThan(parseFloat(even.target));
-    // Sorties sans tours au km : aucun bloc mesuré
-    expect(hard.value).toBe('0 min');
-    expect(hard.score).toBe(0);
-    expect(block(undefined)).toBeUndefined();
+    const hard = items(level * 0.92), even = items(level);
+    const seuil = (xs: typeof hard) => parseFloat(xs.find((r) => r.quality === 'threshold')!.target);
+    expect(seuil(hard)).toBeGreaterThan(seuil(even));
+    // Poids : ceux de la course hors base, laissée au volume (ultra au dénivelé modeste : montée et descente allégées)
+    const base = raceDemand(goal, 'ultra').weights.base;
+    expect(Math.abs(even.reduce((t, r) => t + r.weight, 0) - 100 * (1 - base))).toBeLessThanOrEqual(2);
   });
 });
 
-describe('travail à l’allure prévu par un plan importé', () => {
-  const s = (steps?: string): PlannedSession => ({ date: '2027-03-01', name: 'Séance', distanceKm: 12, durationSec: 3600, load: 80, steps });
-  it('compte les km et le plus long bloc à l’allure ou plus vite', () => {
-    const r = plannedPaceWork([s("15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1"), s("10' Z1 + 3 km @ 4:05-4:15 + 2 km @ 4:10-4:12 + 10' Z1"), s(), s('20 min @ 5:00-5:10')], 255);
-    expect(r.km).toBe(6 + 3 + 2);
-    // 3 km à 4:10 puis 2 km à 4:11 enchaînés
-    expect(r.blockSec).toBeCloseTo(3 * 250 + 2 * 251, 6);
-  });
-
-  it('compte une fourchette dont le milieu reste à 5 s de l’allure cible', () => {
-    expect(plannedPaceWork([s('2 km @ 4:14-4:20')], 252).km).toBe(2); // milieu 4:17 = cible + 5 s
-    expect(plannedPaceWork([s('2 km @ 4:15-4:21')], 252).km).toBe(0); // milieu 4:18
-  });
-});
-
-describe('bloc à l’allure cible en trail', () => {
-  const goal: Goal = { id: 'q', name: 'Trail', date: '2027-04-25', distanceKm: 28, elevGain: 1500, elevLoss: 1500, kind: 'trail', targetSec: 4 * 3600 };
-  const pace = 4 * 3600 / segmentsEffortKm(courseSegments(goal), priorCost);
-  const lap = (sec: number, up = 0, down = 0, d = 1000) => [d, sec, 150, up, down, 0, 0, 0];
-
-  it('mesure le plus long bloc continu, chaque km ramené au plat par sa pente', () => {
-    const trail = run('2027-03-01', 12, 5000, {
-      kind: 'trail', elevGain: 400,
-      km: [lap(pace * 0.95), lap(pace * 0.95), lap(pace * 1.3), lap(pace * 0.9), lap(pace * 1.4, 100), lap(200, 0, 0, 500), lap(pace * 0.97), lap(pace * 1.1)],
-    });
-    const r = trailPaceBlock(goal, [trail], priorCost);
-    expect(r.pace).toBeCloseTo(pace, 6);
-    // 4e km, montée de 10 % à 1,4 × l'allure (coût ≈ 1,5 : dans l'allure), tour partiel ignoré, 7e km
-    expect(r.minutes).toBe(Math.round((pace * (0.9 + 1.4 + 0.97)) / 60));
-  });
-
-  it('ignore la route, plus rapide que les sentiers à effort égal', () => {
-    const road = run('2027-03-02', 15, 4000, { km: Array.from({ length: 15 }, () => lap(pace * 0.8)) });
-    expect(trailPaceBlock(goal, [road], priorCost).minutes).toBe(0);
-  });
-});
 
 describe('confiance projetée au jour J', () => {
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

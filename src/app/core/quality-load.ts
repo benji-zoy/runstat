@@ -4,7 +4,8 @@
 // τ propre à chaque qualité (études de désentraînement : la VO₂max se perd plus vite que la base). Ce que demande une course :
 // poids fixes par qualité (somme 1), interpolés selon la distance ; repères en dose hebdomadaire, proportionnés à
 // l'ambition (`goalDemand`). Niveau d'une qualité : rendements décroissants face au repère, 100 % quand l'acquis atteint ce
-// que donne le repère tenu chaque semaine. Rien ici ne pèse encore dans la confiance (lot 4).
+// que donne le repère tenu chaque semaine. Dans la confiance (lot 4) : `qualityItems` de goals.ts, à la place des anciens
+// critères de préparation (sortie longue, D+, km et bloc à l'allure).
 
 import { Activity, Goal } from './models';
 import { QUALITIES, Quality } from './qualities';
@@ -111,19 +112,34 @@ export interface DatedDoses {
   doses: Row;
 }
 
+/** Doses d'une séance prévue (pas encore de sortie) */
+export interface DayDoses {
+  date: string;
+  doses: Row;
+}
+
 const DAY = 86_400_000;
 const dayOf = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z');
 
 /** Acquis de chaque qualité au jour `at` (séances de ce jour comprises, aucune postérieure) */
-export function acquiredAt(sessions: DatedDoses[], at: string): Row {
+export function acquiredAt(sessions: (DatedDoses | DayDoses)[], at: string): Row {
   const t = dayOf(at);
   const out = row(0, 0, 0, 0, 0, 0, 0, 0);
   for (const s of sessions) {
-    const age = (t - dayOf(s.activity.date)) / DAY;
+    const age = (t - dayOf('date' in s ? s.date : s.activity.date)) / DAY;
     if (age < 0) continue;
     for (const q of QUALITIES) if (s.doses[q]) out[q] += effectiveDose(q, s.doses[q]) * Math.exp(-age / TAU[q]);
   }
   return out;
+}
+
+/**
+ * Acquis au bout de `days` jours en tenant `weekly` chaque semaine (doses étalées), en partant de `acquired` : ce que
+ * donnerait le conseil suivi d'ici le début de l'affûtage (leviers).
+ */
+export function acquiredHolding(q: Quality, acquired: number, weekly: number, days: number): number {
+  const k = Math.exp(-Math.max(0, days) / TAU[q]);
+  return acquired * k + ((weekly / 7) * TAU[q]) * (1 - k);
 }
 
 /** Séances qui pèsent le plus aujourd'hui dans une qualité (dose effacée par la mémoire), `n` au plus */

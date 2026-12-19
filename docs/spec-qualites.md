@@ -1,6 +1,6 @@
 # Qualités travaillées : ce que chaque sortie apporte à la course préparée
 
-Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 à 3 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
+Spec, 19 déc. 2026. Décisions du 19 déc. intégrées (§ 12). **Lots 1 à 4 codés** (`core/qualities.ts`, carte sur la fiche d'une sortie ; D+ et D− par bloc, `FIT_VERSION` 10) ;
 règles ajustées sur les vraies sorties, voir § 3. Remplace l'idée d'une charge unique par séance (TRIMP, Tanda) par
 un vecteur de **qualités** : chaque sortie en travaille plusieurs, plus ou moins, et chaque course en demande un mélange
 différent.
@@ -203,7 +203,12 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
    économie) d'après les séances type des plans de Daniels et Pfitzinger, base = volume conseillé × allure des footings ; trail :
    montée = D+ / 25 min par semaine (20 à 120), descente = D− / 40 (10 à 80) ; niveau ramené à 100 % au repère tenu chaque
    semaine (la moitié du repère vaut 61 %).
-4. Doses des séances prévues (étapes) ; les qualités remplacent les critères de la préparation dans `evaluateGoal` ; leviers.
+4. Doses des séances prévues (étapes) ; les qualités remplacent les critères de la préparation dans `evaluateGoal` ; leviers. **Fait**
+   (`plannedQualities`, `typicalRates`, `qualityItems`). Choix en codant : la base reste dans le volume (Tanda), pas de critère à
+   part ; « Durabilité » mesurée (perte d'efficacité) gardée, renommée « Tenue en fin de sortie longue » (elle dit le résultat, la
+   qualité dit la dose) ; sans plan, `projected` = le repère tenu chaque semaine (leviers). Sur tes données : 10 km de Blagnac
+   27 → 24 % (avec le plan : seuil, VO₂max, spécifique couverts ; économie à 5 %, deux séances de lignes droites seulement, levier
+   +3) ; trail de Quillan 22 → 19 % (montée 49 %, descente 32 %, seuil 52 % en décembre).
 5. Bilan du plan (semaine, cycle, course) ; export IA.
 6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu).
 

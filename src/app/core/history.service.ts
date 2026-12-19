@@ -47,9 +47,10 @@ export class HistoryService {
     const since = owner?.importedAt ? isoDay(new Date(owner.importedAt)) : sessions[0]?.date ?? null;
     const rates = this.sci.loadRates();
     const plannedAt = (d: Date) => (since && sessions.length && isoDay(d) >= since ? goalPlanned(g, goals, null, rates, d, cycles) : null);
-    const key = `c|${JSON.stringify(g)}|${since ?? ''}|`;
+    const thr = data?.fitness?.thresholdPace ?? null;
+    const key = `c|${JSON.stringify(g)}|${since ?? ''}|${thr ?? ''}|`;
     const points = this.read<ConfidencePoint | null>(
-      confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health, plannedAt(d))]),
+      confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health, plannedAt(d), thr)]),
     );
     return points && [...points.filter((p): p is ConfidencePoint => p !== null), currentPoint(e, this.today)];
   }

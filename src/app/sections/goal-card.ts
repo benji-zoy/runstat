@@ -364,15 +364,20 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
         @if (g.targetSec) {
           <p>L'ambition pèse sur les cibles : exigence = (chrono probable ÷ chrono visé)⁵, entre 0,75 et 1,5
             (ici {{ fixed(e.demand.factor, 2) }}). D'après Tanda, doubler le volume ne fait gagner qu'environ 6 % : viser 5 % plus
-            vite que son niveau demande donc nettement plus. Volume, D+ et km à l'allure sont multipliés par l'exigence ; la sortie
-            longue et le bloc à l'allure, par sa racine. Expérience, durabilité, régularité et récupération ne dépendent pas du chrono visé.</p>
+            vite que son niveau demande donc nettement plus. Le volume et les repères des qualités sont multipliés par l'exigence.
+            Expérience, tenue en fin de sortie longue, régularité et récupération ne dépendent pas du chrono visé.</p>
         } @else {
           <p>Objectif « finir » : cibles allégées (exigence 0,97 → × {{ fixed(e.demand.factor, 2) }}).</p>
         }
-        <p>Seul ce que le calendrier (COROS ou plan importé) dit vraiment est projeté : les volumes et durées, et les allures des étapes
-          d'un plan importé, même envoyé dans COROS (fourchette comptée si son milieu est au plus 5 s/km plus lent que l'allure cible).
-          Le dénivelé, que le calendrier ne donne pas, est compté tel qu'aujourd'hui. Sans plan, la barre claire montre ce qui est
-          atteignable en suivant les conseils (volume +10 % par semaine au plus) : ce sont les leviers.</p>
+        <p>Les <b>qualités</b> (seuil, VO₂max, durabilité, spécifique, montée, descente, économie) viennent de ce que chaque sortie a
+          travaillé (détail sur sa fiche) : une mémoire qui s'efface, de moitié en 15 à 29 jours selon la qualité, face à un repère par
+          semaine propre à la course ; chacune pèse son poids dans la course (Comprendre › Quelles qualités je travaille ?). La base
+          aérobie n'y figure pas : le volume la dit déjà.</p>
+        <p>Seul ce que le calendrier (COROS ou plan importé) dit vraiment est projeté : les volumes et durées, et le travail lu dans les
+          étapes d'un plan importé, même envoyé dans COROS (minutes au seuil, à la VMA, à l'allure visée, lignes droites ; côtes d'après le
+          nom). Une séance sans étapes vaut ce que valent d'habitude tes séances de même nature, et le dénivelé, jamais écrit, aussi.
+          Sans plan, la barre claire montre ce qui est atteignable en tenant chaque repère d'ici l'affûtage (volume +10 % par semaine au
+          plus) : ce sont les leviers.</p>
         <dl class="crit">
           @for (r of e.readiness; track r.label) {
             @if (r.explain) {

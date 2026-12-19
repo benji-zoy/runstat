@@ -528,15 +528,14 @@ Séances prévues (`planned`, calendrier de moins de 14 jours, `goalCalendar`) :
 si le calendrier va jusqu'au début de l'affûtage (à 7 jours près), la préparation projetée (volume des 6 semaines avant l'affûtage,
 sortie la plus longue, sorties de nuit d'après le nom) remplace l'hypothèse « tu suis les conseils » et sert à l'ajustement « Préparation »
 même à moins de 3 semaines (`plannedPrep`). Liste et « au calendrier : … » dans la partie Préparation de la fiche.
-Cibles de préparation (volume, sortie longue, D+, km à l'allure) proportionnées à l'objectif face au niveau (`goalDemand` :
-ambition = chrono probable / chrono visé, « finir » = 0,97 ; facteur ambition⁵ borné à [0,75 ; 1,5], d'après Tanda ; sortie longue × √facteur),
-dites en tête de la partie Préparation. En trail avec un chrono visé, « Bloc à l'allure cible » (`trailPaceBlock`) : plus long bloc
-continu sur sentier (tours au km, chacun ramené au plat par la courbe vitesse / pente ; route exclue, plus rapide à effort égal) au
-rythme du chrono visé sur 6 semaines, face à 30 % de la durée visée (90 min au plus) × √facteur ; poids 20, 5 en ultra. Sans lui,
-une préparation d'ultra remplissait toutes les cibles d'un trail court visé au-delà du niveau (indice 97, 10 % de chances).
-Projection sur le calendrier : seul ce qu'il dit est projeté (volumes, durées, nuit d'après le nom ; allures des étapes d'un plan
-importé par `plannedPaceWork`) ; km et bloc à l'allure sans étapes, et D+ (jamais donné), comptés tels qu'aujourd'hui, et dit sous le
-critère. Chaque critère porte `explain` (ce qu'il mesure, d'où vient sa cible), affiché dans « Comment la préparation pèse sur la
+Critères de préparation : volume (projection de Tanda, hors ajustement), **qualités travaillées** (`qualityItems`, voir Qualités
+travaillées : seuil, VO₂max, durabilité, spécifique, montée, descente en trail, économie ; elles remplacent depuis le lot 4 la sortie
+longue, le D+, les km et le bloc à l'allure), expérience et sorties de nuit (trail), tenue en fin de sortie longue, régularité,
+récupération. Repères proportionnés à l'objectif face au niveau (`goalDemand` : ambition = chrono probable / chrono visé, « finir » =
+0,97 ; facteur ambition⁵ borné à [0,75 ; 1,5], d'après Tanda), dits en tête de la partie Préparation.
+Projection sur le calendrier : seul ce qu'il dit est projeté (volumes, durées, nuit d'après le nom ; travail lu dans les étapes d'un
+plan importé, `plannedQualities`) ; une séance sans étapes (calendrier COROS) vaut la dose type de tes séances de même nature
+(`typicalRates`), le dénivelé aussi. Chaque critère porte `explain` (ce qu'il mesure, d'où vient sa cible), affiché dans « Comment la préparation pèse sur la
 confiance » (partie Préparation de `sections/goal-card.ts`).
 **Confiance** (`index`, seule note affichée ; spec de la refonte du 16 déc. 2026) : chances de faire le chrono visé **avec le niveau projeté au
 jour J** (`probability`, en %), ou pour « finir » la préparation projetée sur 100 (`readinessVerdict`). Niveau le jour J = niveau
@@ -628,7 +627,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 - **`runstat-plan-update`** (`PLAN_UPDATE_FORMAT`, export « Ajuster mon plan », `parsePlanMarkdown` → `update`, `restDays`, `mergePlanDays`) : l'IA ne rend que les jours modifiés, qui remplacent ceux du plan ; le futur seulement.
 - **`fit.blocks`** (`analyse()`, `FIT_VERSION` 10) : blocs de travail `[début m, distance m, durée s, vitesse m/s, FC, début s, D+ m, D− m]` (D+ et D− : altitude lissée, hystérésis de 1 m, null sans altitude ; 40 au plus ; le chrono de départ cale le réalisé du graphique sur les vrais temps, récupérations comprises), d'abord depuis les tours de la montre (dès 60 m et 15 s, lignes droites comprises, sauf un dernier tour court) s'ils ressemblent à une séance structurée, sinon par la vitesse ajustée à la pente (deux groupes) ; aucun bloc si la sortie est régulière. Réglages : PR #49.
 - **Structure (lot 6)** : structure des séances (`src/engine/plan/structure.ts` : blocs de travail prévus d'après les étapes face à `fit.blocks`, score 0,4 nature + 0,3 volume + 0,3 structure, complétion bloc par bloc ± 5 s/km, plus ±1,5 s sur le bloc pour les blocs courts (15 s/km sur 100 m) ; blocs non appariés 10 % plus lents que les répétitions ignorés ; structure ≥ 0,8 face à une autre séance sous 0,5 = pas de doute ; appariement dans l'ordre par alignement pondéré : un bloc en trop, échauffement vif ou retour au calme, est écarté sans décaler les répétitions), graphique prévu / réalisé et feu sur la fiche d'une séance à venir.
-- **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, sortie longue, bloc et km à l'allure) est multiplié par
+- **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, doses des qualités des séances prévues) est multiplié par
   l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
   plan suivi, assiduité sur 4 semaines, séances manquées ou sautées avec la raison, complétion moyenne, jamais un nom de sortie ; *cycles* (`cycleTracking` prend les états du rapprochement ; seule une séance inconnue du rapprochement
   retombe sur « une sortie le même jour ») ; *Aujourd'hui* (séance du jour faite d'après le lien).
@@ -637,9 +636,9 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 
 ## Qualités travaillées (`core/qualities.ts`, `ui/session-qualities.ts`, spec `docs/spec-qualites.md`)
 
-Lots 1 à 3 codés : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
-affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; **rien ne pèse encore dans la confiance** (lots 3-4 :
-mémoire par qualité, poids des courses, remplacement des critères de préparation ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
+Lots 1 à 4 codés : pour chaque sortie, huit doses en minutes équivalentes (répétitions pour l'économie), avec le détail qui les justifie,
+affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
+de la confiance (lot 4 ; lot 5 : bilan du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
 à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort).
 - Base aérobie : minutes sous LT2, au-delà pour moitié. Seuil : blocs (`fit.blocks`) à 92-106 % de la vitesse au seuil (85-92 % pour moitié),
@@ -656,8 +655,16 @@ repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critiq
   `raceDemand` : poids fixes (somme 1) interpolés sur le log de la distance (5 km → marathon), trail et ultra avec montée et descente
   selon le D+ et le D− par km, repères en dose par semaine (base = volume conseillé de la préparation × allure des footings de
   `paceTable`) × ambition (`goalDemand`) ; niveau = 1 − exp(−acquis / repère), ramené à 100 % au repère tenu chaque semaine ;
-  `ScienceService.qualityLoad` face à la prochaine course (repères d'un 10 km sans course). Rien dans la confiance (lot 4).
-  Tests : `core/quality-load.spec.ts`. Économie : lignes droites
+  `ScienceService.qualityLoad` face à la prochaine course (repères d'un 10 km sans course). Tests : `core/quality-load.spec.ts`.
+- Lot 4 (`qualityItems` de `goals.ts`) : un critère de préparation par qualité de poids non nul, hors base (le volume la dit déjà),
+  poids = poids de la qualité × 100 ; `score` = niveau au début de l'affûtage au plus tard ; `projected` avec le plan = séances prévues
+  d'ici l'affûtage (`plannedQualities` de `qualities.ts` : étapes classées comme des blocs, allure face au seuil, sinon zone ou FC,
+  lignes droites sous 30 s, côtes d'après le nom, spécifique à ± 6 % ; sans étapes, `typicalRates` : dose par minute de tes sorties de
+  même nature sur 120 jours ; montée et descente toujours ainsi ; durabilité au-delà de 1 h 15) × assiduité ; sans plan, le repère
+  tenu chaque semaine d'ici l'affûtage (`acquiredHolding`), qui sert aux leviers (`leverLabel` : « Plus de seuil : ≈ 35 min par
+  semaine »). Allure au seuil COROS passée à `goalContext` (dernier paramètre, aussi pour l'historique de la confiance) ; doses des
+  sorties gardées par sortie et par repères (`dosesOf`). Critère « Durabilité » mesurée renommé « Tenue en fin de sortie longue ».
+  Tests : `core/qualities.spec.ts` (séances prévues), `core/goals.spec.ts`. Économie : lignes droites
   (blocs < 30 s), côtes courtes, éducatifs nommés. Sans FIT : FC moyenne et nom, « estimé ». Tests : `core/qualities.spec.ts`.
 
 ## Cycles sans course (`core/cycle.ts`, `pages/cycle.ts`, `/cycles/:id`)

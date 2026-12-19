@@ -33,7 +33,7 @@ import { num } from '../core/format';
             moitié. Durabilité : minutes au-delà de 1 h 15, × 1,3 au plus si la fin est plus rapide
             sans perte d'efficacité. Spécifique : minutes près de l'allure de la course que tu prépares à cette date. Économie et
             foulée : lignes droites, accélérations et côtes courtes. La barre compare la dose à une séance type de chaque qualité.
-            Ces doses ne pèsent pas encore dans la confiance.</p>
+            Cumulées sur les dernières semaines, elles entrent dans la préparation de tes courses (confiance).</p>
         </details>
       </section>
     }

@@ -92,16 +92,18 @@ export function confidenceDates(goal: Goal, today: Date, weeks = 26): Date[] {
 
 /**
  * La confiance telle qu'elle aurait été calculée le jour `ref`. `planned` : le plan importé tel qu'il était connu ce
- * jour-là (null avant son import) ; l'assiduité n'est pas rejouée.
+ * jour-là (null avant son import) ; l'assiduité n'est pas rejouée. `thresholdPace` : allure au seuil COROS d'aujourd'hui (repère
+ * des qualités, le même pour tous les points, comme l'évaluation affichée).
  */
 export function confidencePoint(
   goal: Goal, ref: Date, acts: Activity[], types: Map<string, SessionType>, athlete: Athlete, health: Health | null,
   planned: PlannedCalendar | null = null,
+  thresholdPace: string | null = null,
 ): ConfidencePoint | null {
   const daysLeft = Math.round((parseDay(goal.date).getTime() - ref.getTime()) / DAY_MS);
   // La prévision météo n'existait pas encore à plus de 15 jours
   const g: Goal = daysLeft > 15 ? { ...goal, forecast: null } : goal;
-  const e = evaluateGoal(g, goalContext(g, acts, types, athlete, ref, {}, health, planned), ref, acts);
+  const e = evaluateGoal(g, goalContext(g, acts, types, athlete, ref, {}, health, planned, null, thresholdPace), ref, acts);
   return e ? { date: isoDay(ref), daysLeft, index: e.index, predicted: e.predicted, scenario: e.projection.scenario } : null;
 }
 

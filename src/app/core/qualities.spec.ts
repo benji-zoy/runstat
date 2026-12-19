@@ -1,5 +1,6 @@
 import { Activity, FitAnalysis } from './models';
-import { QualityContext, Quality, fastFinish, sessionQualities, speedOfPace } from './qualities';
+import { QualityContext, Quality, fastFinish, plannedQualities, sessionQualities, speedOfPace, typicalRates } from './qualities';
+import type { SessionType } from './science';
 
 const THR = speedOfPace('4:22')!; // 3,82 m/s
 const ctx: QualityContext = { thresholdSpeed: THR, thresholdSource: 'coros', lt1: 153, lt2: 177, goal: null };
@@ -181,5 +182,61 @@ describe('qualités travaillées par une sortie', () => {
     const q = sessionQualities(a, ctx);
     expect(q.estimated).toBe(true);
     expect(dose(a, 'base')).toBeCloseTo(2900 / 60, 1);
+  });
+});
+
+describe('qualités d’une séance prévue', () => {
+  const zero = { base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: 0 };
+  // Doses types : footing = 1 min de base par minute, longue en trail avec de la montée
+  const rates = {
+    easy: { ...zero, base: 1, economy: 0.02 },
+    quality: { ...zero, base: 0.6, threshold: 0.3 },
+    long: { ...zero, base: 1, climb: 0.2, descent: 0.1 },
+    race: { ...zero, base: 0.5, threshold: 0.5 },
+  };
+  const plan = (name: string, durationSec: number | null, steps?: string, kind?: 'easy' | 'quality' | 'long' | 'race' | 'strength') =>
+    plannedQualities({ name, durationSec, distanceKm: null, steps, kind }, { ...ctx, goal: { name: '10 km', paceSec: 250, trail: false } }, rates, 330);
+
+  it('lit le seuil, la VMA et les lignes droites dans les étapes', () => {
+    const thr = plan('Seuil', 3600, "15' Z1 + 3×(8' @ 4:20-4:25 / 2' Z1) + 10' Z1");
+    expect(thr.threshold).toBeCloseTo(24, 1);
+    // Échauffement et retour au calme, récupérations, seuil pour moitié, 5 min hors étapes
+    expect(thr.base).toBeCloseTo(15 + 10 + 6 + 12 + 5, 1);
+    // 6 × 3 min à 3:50 : au-delà de 106 % du seuil, × 1,5
+    expect(plan('VMA', 3000, "20' Z1 + 6×(3' @ 3:48-3:52 / 2' Z1) + 5' Z1").vo2).toBeCloseTo(27, 1);
+    expect(plan('Footing', 2700, "35' Z1 + 6×(20\" Z5 / 1' Z1)").economy).toBe(3);
+  });
+
+  it('compte la spécifique près de l’allure visée et les côtes d’après le nom', () => {
+    // 3 × 3 km à 4:10 (allure visée 250 s/km) : 3 × 12 min 30
+    expect(plan('Allure 10 km', 3600, "15' Z1 + 3×(3 km @ 4:08-4:12 / 2' Z1) + 10' Z1").specific).toBeCloseTo(37.5, 1);
+    const hill = plan('Côtes', 3000, "20' Z1 + 8×(90\" Z5 / 2' Z1) + 10' Z1");
+    expect(hill.climb).toBeCloseTo(12, 1);
+    expect(hill.vo2).toBeCloseTo(12, 1);
+  });
+
+  it('sans étapes : doses types de la nature, durabilité au-delà de 1 h 15, rien pour le renfo', () => {
+    const long = plan('Sortie longue', 2 * 3600);
+    expect(long.durability).toBe(45);
+    expect(long.climb).toBe(24);
+    expect(long.base).toBe(120);
+    expect(plan('Seuil 3x10', 3600).threshold).toBe(18);
+    expect(plan('Renfo', 1800, undefined, 'strength')).toEqual(zero);
+  });
+
+  it('doses types tirées de tes sorties de même nature', () => {
+    const a = (id: string, min: number) => ({ id, durationSec: min * 60 }) as Activity;
+    const types = new Map<string, SessionType>([['f', 'easy'], ['t', 'tempo'], ['l', 'trail']]);
+    const r = typicalRates([
+      { activity: a('f', 60), doses: { ...zero, base: 60 } },
+      { activity: a('t', 50), doses: { ...zero, base: 30, threshold: 20, durability: 0 } },
+      { activity: a('l', 120), doses: { ...zero, base: 120, climb: 30, durability: 45 } },
+    ], types);
+    expect(r.quality.threshold).toBeCloseTo(0.4, 9);
+    // Trail de 2 h : sortie longue ; la durabilité ne se moyenne pas
+    expect(r.long.climb).toBeCloseTo(0.25, 9);
+    expect(r.long.durability).toBe(0);
+    // Pas de course : footing à 1 min de base par minute
+    expect(r.race.base).toBe(1);
   });
 });

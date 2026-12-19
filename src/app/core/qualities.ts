@@ -3,14 +3,19 @@
 // Une sortie ne nourrit pas une charge unique : elle travaille plusieurs qualités, plus ou moins. Chaque dose est en
 // « minutes équivalentes » (l'économie en répétitions-équivalent), avec le détail qui la justifie. Calcul pur depuis le
 // résumé FIT déjà présent pour chaque sortie (zones de FC, blocs de travail, tours au km, terrain, durabilité) : pas de
-// nouvelle analyse. Rien ici ne pèse encore dans la confiance (lots 3 et 4).
+// nouvelle analyse. Cumulées (core/quality-load.ts), elles forment la préparation de la confiance (lot 4).
 //
 // Repères : allure au seuil (COROS), sinon vitesse critique ; LT1 et LT2 en FC. Fractionné : la vitesse des blocs prime
 // sur la FC (qui n'a pas le temps de monter sur des répétitions courtes), sauf en côte où la vitesse ne dit plus l'effort.
 // Séances de côte et de descente reconnues au D+ et au D− de chaque bloc (lot 2, FIT_VERSION 10).
+// Séances prévues (lot 4) : doses lues dans les étapes (minutes à une intensité, fiables), sinon dose type de la nature de
+// la séance d'après tes sorties de même nature (`typicalRates`).
 
 import { minetti } from '../../engine/fit/analyse';
-import { Activity } from './models';
+import { inferKind } from '../../engine/plan/match';
+import { PlanKind, Step, parseSteps } from '../../engine/plan/plan';
+import { Activity, PlannedSession } from './models';
+import type { SessionType } from './science';
 
 export type Quality = 'base' | 'threshold' | 'vo2' | 'durability' | 'specific' | 'climb' | 'descent' | 'economy';
 export const QUALITIES: readonly Quality[] = ['base', 'threshold', 'vo2', 'durability', 'specific', 'climb', 'descent', 'economy'];
@@ -321,3 +326,149 @@ export function speedOfPace(p: string | null | undefined): number | null {
   const sec = Number(m[1]) * 60 + Number(m[2]);
   return sec > 0 ? 1000 / sec : null;
 }
+
+// ---------------------------------------------------------------------------
+// Séances prévues (lot 4)
+// ---------------------------------------------------------------------------
+
+export type Doses = Record<Quality, number>;
+const zero = (): Doses => ({ base: 0, threshold: 0, vo2: 0, durability: 0, specific: 0, climb: 0, descent: 0, economy: 0 });
+
+/** Nature d'une séance prévue, pour les doses types : la course, le fractionné ou le tempo, la sortie longue, le reste */
+type Nature = 'easy' | 'quality' | 'long' | 'race';
+const NATURE_OF: Record<SessionType, Nature> = { race: 'race', interval: 'quality', tempo: 'quality', long: 'long', trail: 'easy', recovery: 'easy', easy: 'easy' };
+const natureOfKind = (k: PlanKind): Nature | null => (k === 'strength' ? null : k === 'other' ? 'easy' : k);
+
+/** Dose par minute de chaque qualité, par nature de séance (moyenne pondérée par la durée de tes sorties) */
+export type TypicalRates = Record<Nature, Doses>;
+
+/**
+ * Doses types par minute, d'après tes sorties (doses déjà calculées) : c'est ce que vaut une séance prévue sans étapes, et
+ * la montée et la descente d'une séance avec étapes (le terrain n'est jamais écrit). Un trail compte comme une sortie longue
+ * au-delà de 1 h 30. Nature sans sortie : footing à 1 minute de base par minute.
+ */
+export function typicalRates(sessions: { activity: Activity; doses: Doses }[], types: Map<string, SessionType>): TypicalRates {
+  const sum: Record<Nature, { d: Doses; min: number }> = { easy: { d: zero(), min: 0 }, quality: { d: zero(), min: 0 }, long: { d: zero(), min: 0 }, race: { d: zero(), min: 0 } };
+  for (const { activity: a, doses } of sessions) {
+    const t = types.get(a.id) ?? 'easy';
+    const n = t === 'trail' && a.durationSec >= 5400 ? 'long' : NATURE_OF[t];
+    const min = a.durationSec / 60;
+    if (min < 10) continue;
+    sum[n].min += min;
+    // La durabilité suit la durée de la séance prévue (au-delà de 1 h 15), jamais une moyenne par minute
+    for (const q of QUALITIES) if (q !== 'durability') sum[n].d[q] += doses[q];
+  }
+  const out = {} as TypicalRates;
+  for (const n of ['easy', 'quality', 'long', 'race'] as Nature[]) {
+    const { d, min } = sum[n];
+    const r = zero();
+    if (min >= 30) for (const q of QUALITIES) r[q] = d[q] / min;
+    else r.base = 1;
+    out[n] = r;
+  }
+  if (sum.long.min < 30) out.long = { ...out.easy };
+  return out;
+}
+
+/** Une étape, durée et intensité : vitesse (m/s) si l'allure est donnée, sinon zone ou FC */
+interface Piece { sec: number; dist: number; speed: number | null; zone: number | null; hr: number | null }
+
+function pieces(parts: ReturnType<typeof parseSteps>, easySpeed: number, thr: number | null): Piece[] {
+  const out: Piece[] = [];
+  const one = (st: Step) => {
+    const it = st.intensity;
+    const speed = it?.type === 'pace' ? 2000 / (it.from + it.to) : null;
+    const zone = it?.type === 'zone' ? it.zone : null;
+    const hr = it?.type === 'hr' ? (it.from + it.to) / 2 : null;
+    // Vitesse supposée d'une étape en distance sans allure : zone face au seuil, sinon allure facile
+    const guess = speed ?? (zone && zone >= 3 && thr ? thr * [0.88, 0.98, 1.08][Math.min(zone, 5) - 3] : easySpeed);
+    const sec = st.target.type === 'time' ? st.target.sec : st.target.m / guess;
+    out.push({ sec, dist: st.target.type === 'distance' ? st.target.m : sec * guess, speed, zone, hr });
+  };
+  for (const part of parts ?? []) {
+    if ('step' in part) one(part.step);
+    else for (let i = 0; i < part.repeat; i++) part.steps.forEach(one);
+  }
+  return out;
+}
+
+/**
+ * Doses d'une séance prévue. Avec des étapes lisibles : chaque étape classée comme un bloc de sortie (allure face au seuil :
+ * VO₂max au-delà de 106 % jusqu'à 8 min, × 1,5 ; seuil de 92 à 106 % ; tempo pour moitié ; sinon zone 3, 4, 5 ou FC face à
+ * LT1 et LT2), lignes droites sous 30 s, côtes d'après le nom, spécifique au noyau de ± 6 % de l'allure visée ; base = les
+ * étapes faciles et tempo, les autres pour moitié ; montée et descente par minute d'après tes séances de même nature.
+ * Sans étapes : dose type de la nature × durée. Durabilité : minutes au-delà de 1 h 15 dans les deux cas. Renfo : rien.
+ */
+export function plannedQualities(
+  s: Pick<PlannedSession, 'name' | 'durationSec' | 'distanceKm' | 'steps' | 'kind'>,
+  ctx: QualityContext,
+  rates: TypicalRates,
+  easyPaceSec: number,
+): Doses {
+  const out = zero();
+  const nature = natureOfKind(s.kind ?? inferKind(s.name));
+  if (!nature) return out;
+  const easySpeed = 1000 / easyPaceSec;
+  const thr = ctx.thresholdSpeed;
+  const ps = s.steps ? pieces(parseSteps(s.steps), easySpeed, thr) : [];
+  const stepSec = ps.reduce((t, p) => t + p.sec, 0);
+  const sec = s.durationSec ?? (stepSec || (s.distanceKm ? s.distanceKm * easyPaceSec * (nature === 'quality' || nature === 'race' ? 0.85 : 1) : 0));
+  if (!sec) return out;
+  const min = sec / 60;
+  const rate = rates[nature];
+  if (min > LONG_FROM_MIN) out.durability = min - LONG_FROM_MIN;
+
+  if (!ps.length || stepSec < 0.5 * sec) {
+    for (const q of QUALITIES) if (q !== 'durability') out[q] = rate[q] * min;
+    return round(out);
+  }
+
+  const hillNamed = HILL_NAME.test(s.name);
+  const goal = ctx.goal;
+  let specific = 0;
+  for (const p of ps) {
+    if (p.sec < 30 || p.dist < 150) {
+      if (hillNamed) out.economy += 0.75; else out.economy += 0.5;
+      continue;
+    }
+    // Classe de l'étape : facile, tempo (pour moitié), seuil, VO₂max
+    let cls: 'easy' | 'tempo' | 'threshold' | 'vo2' = 'easy';
+    if (p.speed && thr) {
+      const r = p.speed / thr;
+      cls = r >= THRESHOLD_HIGH && p.sec <= VO2_MAX_SEC ? 'vo2' : r >= THRESHOLD_LOW ? 'threshold' : r >= TEMPO_LOW ? 'tempo' : 'easy';
+    } else if (p.zone) {
+      cls = p.zone >= 5 ? (p.sec <= VO2_MAX_SEC ? 'vo2' : 'threshold') : p.zone === 4 ? 'threshold' : p.zone === 3 ? 'tempo' : 'easy';
+    } else if (p.hr) {
+      cls = p.hr >= ctx.lt2 - 3 ? (p.sec <= VO2_MAX_SEC ? 'vo2' : 'threshold') : p.hr >= ctx.lt1 ? 'tempo' : 'easy';
+    }
+    const m = p.sec / 60;
+    if (hillNamed && cls !== 'easy' && p.sec <= VO2_MAX_SEC) {
+      // Côte : la montée est le travail, l'effort (FC) compte en seuil ou en VO₂max sans le bonus de vitesse
+      out.climb += m;
+      if (cls === 'vo2') out.vo2 += m; else if (cls === 'threshold') out.threshold += m; else out.threshold += 0.5 * m;
+      out.base += 0.5 * m;
+      continue;
+    }
+    if (cls === 'vo2') { out.vo2 += VO2_FACTOR * m; out.base += 0.5 * m; }
+    else if (cls === 'threshold') { out.threshold += m; out.base += 0.5 * m; }
+    else if (cls === 'tempo') { out.threshold += 0.5 * m; out.base += m; }
+    else out.base += m;
+    if (goal && p.speed) {
+      const pace = 1000 / p.speed;
+      specific += Math.max(0, 1 - Math.abs(pace - goal.paceSec) / (SPECIFIC_BAND * goal.paceSec)) * p.sec;
+    }
+  }
+  // Temps hors étapes (échauffement non écrit) : facile
+  if (sec > stepSec) out.base += (sec - stepSec) / 60;
+  if (specific >= 60) out.specific = specific / 60;
+  if (DRILL_NAME.test(s.name)) out.economy += 3;
+  // Terrain : jamais écrit dans les étapes, d'après tes séances de même nature (hors côtes déjà comptées)
+  if (!hillNamed) out.climb += rate.climb * min;
+  out.descent += rate.descent * min;
+  return round(out);
+}
+
+const round = (d: Doses): Doses => {
+  for (const q of QUALITIES) d[q] = r1(d[q]);
+  return d;
+};
