@@ -309,7 +309,7 @@ describe('calendrier des séances prévues', () => {
 
   it('proportionne les cibles de préparation à l’objectif face au niveau', () => {
     const ctx = goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, null);
-    const level = evaluateGoal(goal, ctx, today, acts)!.predicted;
+    const level = evaluateGoal(goal, ctx, today, acts)!.base;
     const vol = (targetSec?: number) => {
       const g = { ...goal, targetSec };
       const e = evaluateGoal(g, goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, null), today, acts)!;
@@ -325,7 +325,7 @@ describe('calendrier des séances prévues', () => {
 
   it('demande en trail un bloc à l’allure cible, plus long quand l’objectif dépasse le niveau', () => {
     const ctx = goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null, null);
-    const level = evaluateGoal(goal, ctx, today, acts)!.predicted;
+    const level = evaluateGoal(goal, ctx, today, acts)!.base;
     const block = (targetSec?: number) => {
       const g = { ...goal, targetSec };
       return evaluateGoal(g, goalContext(g, acts, classifyAll(acts, ath), ath, today, {}, null, null), today, acts)!
@@ -432,6 +432,48 @@ describe('confiance projetée au jour J', () => {
     // Volume déjà au-dessus de la cible (≈ 36 km/sem pour un semi) : pas de levier de volume ; les autres font gagner un point au moins
     expect(trend.levers.some((l) => l.label.startsWith('Monter vers'))).toBe(false);
     expect(trend.levers.every((l) => l.gain >= 1)).toBe(true);
+  });
+
+  describe('allure à venir par composition des séances', () => {
+    const today = new Date(2026, 11, 20);
+    // 8 semaines : cinq footings de 9 km à 5:00 et un fractionné de 10 km à 4:50 (récupérations comprises) par semaine
+    const acts: Activity[] = [];
+    for (let i = 0; i < 56; i++) {
+      const d = iso(day('2026-10-25T12:00:00', i));
+      if (i % 7 === 3) continue;
+      acts.push(i % 7 === 5 ? run(d, 10, 2900, { name: 'Fractionné 6 × 1000 m', trainingLoad: 110 }) : run(d, 9, 2700, { name: 'Footing', trainingLoad: 70 }));
+    }
+    acts.push(run('2026-11-22', 10, 2580, { name: '10 km de la ville', avgHr: 182, trainingLoad: 150 }));
+    const plan = (quality: boolean): PlannedCalendar => {
+      const sessions: PlannedSession[] = [];
+      for (let i = 1; i < 56; i++) {
+        if (i % 7 === 3) continue;
+        const q = quality && i % 7 >= 5;
+        sessions.push({ date: iso(day('2026-12-20T12:00:00', i)), name: q ? 'Seuil 3 × 8\'' : 'Footing', distanceKm: 9, durationSec: null, load: 80 });
+      }
+      return { source: 'import', fetchedAt: today.toISOString(), from: iso(today), to: race, sessions };
+    };
+    const projection = (xs: Activity[], cal: PlannedCalendar) =>
+      evaluateGoal(semi, goalContext(semi, xs, classifyAll(xs, ath), ath, today, {}, null, cal), today, xs)!.projection;
+
+    it('une séance de côtes, lente en moyenne avec ses récupérations, ne ralentit pas l’allure projetée', () => {
+      const before = projection(acts, plan(false));
+      // 7 km à 6:48 de moyenne : compté comme une séance de qualité, à ton allure habituelle de qualité
+      const after = projection([...acts, run(iso(today), 7.12, 2907, { name: 'Côte 8 × 120 m' })], plan(false));
+      // L'allure projetée suit ton allure réelle (Tanda), mais l'écart entre les deux, qui fait l'effet, ne bouge pas
+      const gap = (p: typeof before) => p.future!.paceSec - p.now!.paceSec;
+      expect(Math.abs(gap(after) - gap(before))).toBeLessThan(0.3);
+      expect(Math.abs(after.factor - before.factor)).toBeLessThan(0.002);
+    });
+
+    it('plus de qualité dans le plan que ces dernières semaines : allure projetée plus vive', () => {
+      const easy = projection(acts, plan(false));
+      const hard = projection(acts, plan(true));
+      expect(hard.mix!.future.quality).toBeGreaterThan(hard.mix!.now.quality);
+      expect(hard.future!.paceSec).toBeLessThan(easy.future!.paceSec);
+      expect(hard.factor).toBeLessThan(easy.factor);
+      expect(hard.note).toMatch(/composition des séances/);
+    });
   });
 });
 
