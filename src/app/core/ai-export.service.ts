@@ -1,4 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { addDays, isoDay } from './stats';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
@@ -41,8 +42,19 @@ export class AiExportService {
     fitness: this.store.data()?.fitness ?? null,
     caps: this.sci.caps(),
     today: this.today,
-    follow: followOf(this.sci.planMatch(), this.today),
+    follow: this.follow(),
   }));
+
+  /** Suivi des 4 dernières semaines, avec le bilan du plan (prévu, fait, constats) */
+  private follow() {
+    const f = followOf(this.sci.planMatch(), this.today);
+    if (!f) return f;
+    const r = this.sci.planReview(isoDay(addDays(this.today, -27)), isoDay(this.today));
+    return {
+      ...f,
+      review: r && r.due ? { verdict: r.verdict, qualities: r.qualities, keep: r.keep, fix: r.fix } : null,
+    };
+  }
 
   /** Le plan suivi, nommé d'après l'objectif ou le plan dont on parle */
   private named(name: string): AiInput {

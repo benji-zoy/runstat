@@ -15,6 +15,7 @@ import { IconComponent } from '../ui/icon';
 import { RingComponent } from '../ui/ring';
 import { LinkDialogComponent } from '../ui/forms/link-dialog';
 import { errorList } from '../ui/forms/form-dialog';
+import { PlanReviewComponent } from '../ui/plan-review';
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
@@ -30,7 +31,7 @@ const plusDays = (iso: string, n: number) => {
  */
 @Component({
   selector: 'app-plan',
-  imports: [RouterLink, IconComponent, RingComponent, LinkDialogComponent],
+  imports: [RouterLink, IconComponent, RingComponent, LinkDialogComponent, PlanReviewComponent],
   template: `
     <app-link-dialog #links />
     @if (match(); as m) {
@@ -125,6 +126,18 @@ const plusDays = (iso: string, n: number) => {
         }
         @if (error().length) { <p class="error small" role="alert">{{ error()[0] }}</p> }
       </section>
+      @if (review(); as r) {
+        <section class="card bilan">
+          <div class="bilan-head">
+            <h2>{{ scope() === 'week' ? (r.partial ? 'Bilan de la semaine, à ce jour' : 'Bilan de la semaine') : 'Bilan du plan, à ce jour' }}</h2>
+            <div class="seg" role="group" aria-label="Période du bilan">
+              <button type="button" [class.active]="scope() === 'week'" [attr.aria-pressed]="scope() === 'week'" (click)="scope.set('week')">Semaine</button>
+              <button type="button" [class.active]="scope() === 'plan'" [attr.aria-pressed]="scope() === 'plan'" (click)="scope.set('plan')">Tout le plan</button>
+            </div>
+          </div>
+          <app-plan-review [review]="r" />
+        </section>
+      }
       <p class="muted small foot">Une sortie est rapprochée de la séance qu'elle réalise dans la semaine, même un autre jour ou dans le désordre. En cas de doute, la question est posée ici.</p>
     } @else {
       <section class="card empty">
@@ -137,6 +150,9 @@ const plusDays = (iso: string, n: number) => {
   styles: `
     :host { display: grid; gap: 1rem; margin-top: 1rem; }
     .head { display: grid; gap: 1.1rem; }
+    .bilan { display: grid; gap: 0.9rem; }
+    .bilan-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+    .bilan-head h2 { margin: 0; }
     .nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .fwd app-icon { transform: scaleX(-1); display: inline-flex; }
     .title { display: grid; justify-items: center; text-align: center; gap: 0.1rem; }
@@ -236,6 +252,18 @@ export class PlanPage {
   });
 
   protected readonly error = signal<string[]>([]);
+
+  /** Bilan : la semaine affichée (commencée), ou tout le plan jusqu'à aujourd'hui */
+  protected readonly scope = signal<'week' | 'plan'>('week');
+  protected readonly review = computed(() => {
+    const w = this.week();
+    const starts = this.starts();
+    if (!w || !starts.length) return null;
+    if (this.scope() === 'plan') return this.sci.planReview(starts[0], plusDays(starts.at(-1)!, 6));
+    if (w.start > this.today()) return null;
+    const r = this.sci.planReview(w.start, plusDays(w.start, 6));
+    return r && (r.due || r.qualities.length) ? r : null;
+  });
 
   /** Plan importé (objectif ou cycle) de la semaine affichée : celui qui contient ses séances */
   private readonly weekTarget = computed<PlanTarget | null>(() => {

@@ -2,7 +2,9 @@ import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, references } from './science';
-import { QualityContext, SessionQualities, sessionQualities, speedOfPace, strengthDose } from './qualities';
+import { Doses, QualityContext, SessionQualities, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
+import { PlanReview, planReview } from './plan-review';
+import { sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
 import { GoalEvaluation, evaluateGoal, goalContext, goalResult, planFollow, raceCategory } from './goals';
 import { DatedDoses, QualityReport, qualityReport, raceDemand } from './quality-load';
@@ -12,7 +14,7 @@ import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, TrainingPlan } from './models';
 import { goalPlanned, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
 import { MatchRun, PlanMatch, SessionState, matchPlan } from '../../engine/plan/match';
-import { isoDay } from './stats';
+import { addDays, isoDay, parseDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
 import { CycleBilan } from './ai/exports';
 import { ConditionsReport, conditionsCost, personalCoefficients } from './conditions';
@@ -98,12 +100,12 @@ export class ScienceService {
     }));
   });
 
-  /** Rapprochement séances prévues ↔ sorties faites (src/engine/plan/match.ts) ; null sans plan */
   /** Séances de renfo faites (cochées dans le suivi du plan) et leur dose d'économie de course (`strengthDose`, selon le nom) */
   readonly strengthDone = computed(() => (this.planMatch()?.sessions ?? [])
     .filter((s) => s.kind === 'strength' && s.state === 'done')
     .map((s) => ({ date: s.date, dose: strengthDose(s.name) })));
 
+  /** Rapprochement séances prévues ↔ sorties faites (src/engine/plan/match.ts) ; null sans plan */
   readonly planMatch = computed<PlanMatch | null>(() => {
     const cal = this.planCalendar();
     if (!cal.length) return null;
@@ -247,16 +249,59 @@ export class ScienceService {
    * le premier objectif à venir ce jour-là, à son chrono visé, sinon à son chrono probable.
    */
   qualities(a: Activity): SessionQualities {
+    return sessionQualities(a, { ...this.qualityBase(), goal: this.specificAt(a.date) });
+  }
+
+  /** Course préparée à une date (qualité spécifique) : le premier objectif à venir ce jour-là, chrono visé sinon probable */
+  private specificAt(date: string): QualityContext['goal'] {
     const g = (this.store.data()?.goals ?? [])
-      .filter((x) => x.date >= a.date)
+      .filter((x) => x.date >= date.slice(0, 10))
       .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))[0];
-    let goal: QualityContext['goal'] = null;
-    if (g) {
-      const sec = g.targetSec ?? this.evaluation(g.id)()?.predicted ?? null;
-      const trail = g.kind === 'trail';
-      if (sec) goal = { name: g.name, paceSec: sec / (trail ? goalKmEffort(g) : g.distanceKm), trail };
-    }
-    return sessionQualities(a, { ...this.qualityBase(), goal });
+    if (!g) return null;
+    const sec = g.targetSec ?? this.evaluation(g.id)()?.predicted ?? null;
+    const trail = g.kind === 'trail';
+    return sec ? { name: g.name, paceSec: sec / (trail ? goalKmEffort(g) : g.distanceKm), trail } : null;
+  }
+
+  /** Doses prévues d'une séance du calendrier : d'après ses étapes, sinon les doses types de tes séances des 120 derniers jours */
+  private readonly plannedRates = computed(() => {
+    const acts = this.store.activities();
+    const since = isoDay(new Date(this.today.getTime() - 120 * 86_400_000));
+    const base = this.qualityBase();
+    const sessions = acts.filter((a) => a.date >= since).map((a) => ({ activity: a, doses: dosesOf(sessionQualities(a, { ...base, goal: null })) }));
+    return { rates: typicalRates(sessions, this.types()), easy: paceTable(acts, this.types(), this.today)?.easy ?? 360 };
+  });
+
+  /**
+   * Bilan du plan sur une période (core/plan-review.ts) : prévu face au fait, qualité par qualité, constats à garder et à
+   * corriger ; `effect` : efficacité des footings avant / après (cycle, course). Null sans plan suivi.
+   */
+  /**
+   * La préparation d'une course vue après coup : du début de son plan (le sien, celui de l'objectif principal ou d'un cycle ;
+   * sinon les 12 semaines du calendrier qui précèdent) à la veille de la course, avec l'effet mesuré. Null sans séance échue.
+   */
+  goalPlanReview(g: Goal): PlanReview | null {
+    const d = this.store.data();
+    const dates = planOf(g, d?.goals ?? [], d?.cycles ?? []).map((s) => s.date).filter((x) => x < g.date).sort();
+    const day = parseDay(g.date);
+    const to = isoDay(addDays(day, -1));
+    const from = dates[0] ?? isoDay(addDays(day, -84));
+    const r = this.planReview(from, to, true);
+    return r && r.due >= 3 ? r : null;
+  }
+
+  planReview(from: string, to: string, effect = false): PlanReview | null {
+    const match = this.planMatch();
+    if (!match) return null;
+    const base = this.qualityBase();
+    const { rates, easy } = this.plannedRates();
+    const calendar = new Map(this.planCalendar().map((p) => [sessionKey(p.date, p.name), p]));
+    return planReview({
+      from, to, today: isoDay(this.today), match, calendar, acts: this.store.activities(), types: this.types(),
+      doneDoses: (a) => dosesOf(this.qualities(a)),
+      plannedDoses: (p) => plannedQualities(p, { ...base, goal: this.specificAt(p.date) }, rates, easy),
+      strengthDose, lt1: base.lt1, easyPace: this.loadRates().easyPace, effect, trail: !!this.specificAt(from)?.trail,
+    });
   }
 
   /**
@@ -290,6 +335,8 @@ export class ScienceService {
   });
 
 }
+
+const dosesOf = (q: SessionQualities) => Object.fromEntries(q.doses.map((d) => [d.quality, d.dose])) as Doses;
 
 /** Renfo d'un plan, avec sa dose d'économie de course (`strengthDose`, selon le nom) */
 export const strengthOf = (sessions: PlanSession[]) =>

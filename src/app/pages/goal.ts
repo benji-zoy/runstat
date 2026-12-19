@@ -19,6 +19,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { MotionService } from '../ui/motion';
 import { TrainingPlanComponent } from '../sections/training-plan';
 import { goalTarget } from '../core/plan';
+import { PlanReviewComponent } from '../ui/plan-review';
 
 type Part = GoalPart | 'confiance' | 'bilan';
 
@@ -40,7 +41,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
  */
 @Component({
   selector: 'app-goal',
-  imports: [RouterLink, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent],
+  imports: [RouterLink, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent],
   template: `
     <a class="back" routerLink="/courses"><app-icon name="back" />Courses</a>
     <app-goal-form #goalForm />
@@ -109,6 +110,10 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
                 </a>
               }
               <app-race-debrief [ev]="e" [debrief]="d" [framed]="false" />
+              @if (prepReview(); as r) {
+                <h3 class="sub">La préparation vue après coup</h3>
+                <app-plan-review [review]="r" />
+              }
             } @else {
               <p>Pas de sortie trouvée pour {{ g.name }} le jour de la course (même jour ou lendemain, distance à ±15 %) : synchronise les données {{ sci.caps().label }}.</p>
             }
@@ -149,6 +154,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
     .t-note { font-size: 0.8rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .panel { display: grid; gap: 1rem; scroll-margin-top: 1rem; }
     .panel h2 { margin: 0; }
+    .panel .sub { margin: 0.6rem 0 0; font-size: 1rem; }
     .missing { display: grid; gap: 0.75rem; justify-items: start; }
     @media (max-width: 600px) {
       .countdown { font-size: 1.6rem; }
@@ -192,6 +198,8 @@ export class GoalPage {
     return !!e && (e.daysLeft < 0 || e.result !== null);
   });
   protected readonly debrief = computed<RaceDebrief | null>(() => this.sci.debrief(this.ev()?.goal.id ?? ''));
+  /** Bilan du plan qui a préparé la course (prévu, fait, constats, efficacité des footings avant / après) */
+  protected readonly prepReview = computed(() => (this.debrief() && this.ev() ? this.sci.goalPlanReview(this.ev()!.goal) : null));
 
   protected readonly tiles = computed<PartTile[]>(() => {
     const e = this.ev();
