@@ -91,7 +91,7 @@ export interface ActivityDetail {
   bestKm: string | null;
 }
 
-/** getActivityDetail → ligne de data-raw/details/*.jsonl */
+/** queryActivitySummary (ex-getActivityDetail, même texte) → ligne de data-raw/details/*.jsonl */
 export function parseDetail(id: string | number, text: string): ActivityDetail {
   const t = unwrap(text);
   const elev = field(t, 'Elevation Gain / Loss')?.match(/(-?[\d.]+)\s*m\s*\/\s*(-?[\d.]+)\s*m/);
@@ -113,7 +113,7 @@ export function parseDetail(id: string | number, text: string): ActivityDetail {
 /** Un détail exploitable contient au moins la charge ou la cadence */
 export const isUsableDetail = (d: ActivityDetail): boolean => d.trainingLoad != null || d.cadence != null || d.focus != null;
 
-/** Blocs datés (queryTrainingLoadAssessment) fusionnés par date : l'historique dépasse les 31 jours renvoyés */
+/** Blocs datés (queryEvoLab section trainingLoad) fusionnés par date : l'historique dépasse les 31 jours renvoyés */
 export function mergeLoad(existingText: string | null | undefined, fetchedText: string): string {
   const blocks = (text: string) =>
     unwrap(text)

@@ -259,6 +259,19 @@ test('santé COROS : jours fusionnés au format de health.json', () => {
   assert.deepEqual(h.weight, []);
 });
 
+test('santé COROS : FC de repos du jour (« Test RHR ») depuis queryDailyHealthData (format de décembre 2026)', () => {
+  const daily = read('coros-health', 'daily-2026-12.txt');
+  // La FC de repos « current » de l'en-tête, sans date, est ignorée ; « No data » ne donne rien
+  assert.deepEqual(parseDailyHealth(daily), {
+    '2026-02-03': { sleepMin: 425, sleepMain: 425, sleepScore: 81, awakeMin: 15, deepMin: 70, remPct: 18.8, rhr: 48 },
+    '2026-02-01': { rhr: 51 },
+  });
+  const h = healthFromCoros({ daily: [daily], hrv: [] });
+  assert.deepEqual(Object.keys(h.days), ['2026-02-01', '2026-02-03']);
+  // Une réponse gardée de l'ancien queryRestingHeartRate reste prioritaire
+  assert.equal(healthFromCoros({ daily: [daily], rhr: ['2026-02-03: 47 bpm'] }).days['2026-02-03'].rhr, 47);
+});
+
 // ---------- sources et identifiants ----------
 
 test('sources : valeurs par défaut, validation', () => {

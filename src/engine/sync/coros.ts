@@ -10,17 +10,17 @@ const PROTOCOL = '2025-06-18';
 /** Outils de lecture appelables. Les outils d'écriture (create…, update…, schedule…) n'y figurent pas. */
 export const READ_TOOLS = new Set([
   'querySportRecords',
-  'getActivityDetail',
+  // Résumé d'une sortie (dénivelé, cadence, charge, TE…) : remplace getActivityDetail depuis décembre 2026, même texte
+  'queryActivitySummary',
   'queryActivityLapData',
   'queryActivityFitFileDownloadUrls',
   'querySleepOverview',
   'querySleepHrv',
-  'queryRestingHeartRate',
-  'queryAvgHeartRate',
+  // Santé du jour : sommeil, FC (dont « Test RHR », qui remplace queryRestingHeartRate)
   'queryDailyHealthData',
-  'queryRecoveryStatus',
-  'queryTrainingLoadAssessment',
-  'queryFitnessAssessmentOverview',
+  // Forme (section overview) et charge (section trainingLoad) : remplace queryFitnessAssessmentOverview et
+  // queryTrainingLoadAssessment, même texte
+  'queryEvoLab',
   'queryTrainingSchedule',
   'queryTrainingPlanLibrary',
 ]);

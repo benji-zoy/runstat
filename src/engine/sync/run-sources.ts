@@ -215,6 +215,36 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     return { text: pc.unwrap(coros.toolText(result)), isError: Boolean(result?.isError) };
   }
 
+  /**
+   * Étape secondaire d'une synchro COROS (détails, forme, charge) : son échec (outil retiré ou renommé par COROS, réponse
+   * illisible) est noté et la synchro continue (calendrier, FIT). Seules une ré-autorisation ou une limite de débit arrêtent tout.
+   * Renvoie le message d'échec à ajouter au résumé, ou '' si l'étape a réussi.
+   */
+  async function optionalStep(label: string, step: () => Promise<void>): Promise<string> {
+    try {
+      await step();
+      return '';
+    } catch (e) {
+      if (e instanceof ReauthRequired || e instanceof RateLimited) throw e;
+      log(`  ${label} : ${(e as Error).message}`);
+      return `${label} indisponible (${(e as Error).message.slice(0, 120)})`;
+    }
+  }
+
+  /** Détail d'une sortie (queryActivitySummary) ajouté à details/part-<jour>.jsonl ; false si la réponse est inexploitable */
+  async function fetchDetail(r: pc.RecordBlock, day: string, staged = true): Promise<boolean> {
+    const d = await toolText('queryActivitySummary', { labelId: r.id, sportType: r.sportType });
+    if (staged) await stage('coros', 'queryActivitySummary', r.id, { args: { labelId: r.id, sportType: r.sportType }, text: d.text });
+    const detail = pc.parseDetail(r.id, d.text);
+    if (d.isError || !pc.isUsableDetail(detail)) {
+      log(`  détail inexploitable pour ${r.id} (${r.date}) : « ${d.text.slice(0, 120)} »`);
+      return false;
+    }
+    const part = `details/part-${compact(day)}.jsonl`;
+    await raw.write(part, ((await raw.readText(part)) ?? '') + JSON.stringify(detail) + '\n');
+    return true;
+  }
+
   async function syncCoros(s: SourceState): Promise<string> {
     await need(clients.coros, 'coros').initialize();
     const to = today();
@@ -270,30 +300,27 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const have = await knownDetails();
     const all = pc.recordBlocks(merged.text);
     const missing = all.filter((r) => !have.has(r.id)).slice(0, detailsPerRun);
+    // Une erreur de l'outil (retiré par COROS) arrête les détails, pas la synchro ; une réponse inexploitable passe à la suivante
     let details = 0;
-    for (const r of missing) {
-      const d = await toolText('getActivityDetail', { labelId: r.id, sportType: r.sportType });
-      await stage('coros', 'getActivityDetail', r.id, { args: { labelId: r.id }, text: d.text });
-      const detail = pc.parseDetail(r.id, d.text);
-      if (d.isError || !pc.isUsableDetail(detail)) {
-        log(`  détail inexploitable pour ${r.id} (${r.date}) : « ${d.text.slice(0, 120)} »`);
-        continue;
-      }
-      const part = `details/part-${compact(to)}.jsonl`;
-      await raw.write(part, ((await raw.readText(part)) ?? '') + JSON.stringify(detail) + '\n');
-      details++;
-    }
+    const detailsFailed = await optionalStep('détails', async () => {
+      for (const r of missing) if (await fetchDetail(r, to)) details++;
+    });
 
-    // 3. Forme et charge
-    const fit = await toolText('queryFitnessAssessmentOverview', {});
-    await stage('coros', 'queryFitnessAssessmentOverview', to, { text: fit.text });
-    if (/VO2max/i.test(fit.text)) await raw.write('fitness.txt', fit.text + '\n');
-    else log(`  forme : réponse inattendue « ${fit.text.slice(0, 120)} »`);
-
-    const load = await toolText('queryTrainingLoadAssessment', { days: 365 });
-    await stage('coros', 'queryTrainingLoadAssessment', to, { args: { days: 365 }, text: load.text });
-    if (/Load Ratio/i.test(load.text)) await raw.write('load.txt', pc.mergeLoad(await raw.readText('load.txt'), load.text));
-    else log(`  charge : réponse inattendue « ${load.text.slice(0, 120)} »`);
+    // 3. Forme et charge (EvoLab), chacune sans bloquer la suite
+    const fitnessFailed = await optionalStep('forme', async () => {
+      const fit = await toolText('queryEvoLab', { section: 'overview' });
+      await stage('coros', 'queryEvoLab-overview', to, { args: { section: 'overview' }, text: fit.text });
+      if (fit.isError || !/VO2max/i.test(fit.text)) throw new Error(`réponse inattendue « ${fit.text.slice(0, 120)} »`);
+      await raw.write('fitness.txt', fit.text + '\n');
+    });
+    // Seulement `days` (pas de dates) ; COROS renvoie ~31 jours, l'historique s'accumule dans load.txt
+    const loadFailed = await optionalStep('charge', async () => {
+      const args = { section: 'trainingLoad', days: 365 };
+      const load = await toolText('queryEvoLab', args);
+      await stage('coros', 'queryEvoLab-trainingLoad', to, { args, text: load.text });
+      if (load.isError || !/Load Ratio/i.test(load.text)) throw new Error(`réponse inattendue « ${load.text.slice(0, 120)} »`);
+      await raw.write('load.txt', pc.mergeLoad(await raw.readText('load.txt'), load.text));
+    });
 
     const plan = await syncCorosPlan();
 
@@ -307,6 +334,9 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       `${details} détails`,
       plan,
       fits,
+      detailsFailed,
+      fitnessFailed,
+      loadFailed,
     ]
       .filter(Boolean)
       .join(', ');
@@ -501,9 +531,9 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     // Premier passage : un an d'historique ; ensuite la dernière date connue moins le recouvrement
     const from = latest ? addDays(windowStart(s.lastSuccessDate, latest)!, -overlapDays) : addDays(to, -365);
     const days = daysBetween(from, to) + 1;
+    // Sommeil et FC de repos du jour (« Test RHR ») dans la même réponse (queryRestingHeartRate a disparu en décembre 2026)
     const daily = await toolText('queryDailyHealthData', { days });
-    const rhr = await toolText('queryRestingHeartRate', { days });
-    if (daily.isError || rhr.isError) throw new Error(`santé COROS : « ${(daily.isError ? daily : rhr).text.slice(0, 160)} »`);
+    if (daily.isError) throw new Error(`santé COROS : « ${daily.text.slice(0, 160)} »`);
     // VFC : 7 jours au plus par appel
     const hrv: string[] = [];
     for (let d = from; d <= to; d = addDays(d, 7)) {
@@ -511,8 +541,8 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       const r = await toolText('querySleepHrv', { startDate: compact(d), endDate: compact(end), days: 7 });
       if (!r.isError) hrv.push(r.text);
     }
-    await stage('coros', 'health', to, { args: { from, days }, daily: daily.text, rhr: rhr.text, hrv });
-    const health = healthFromCoros({ daily: [daily.text], hrv, rhr: [rhr.text] });
+    await stage('coros', 'health', to, { args: { from, days }, daily: daily.text, hrv });
+    const health = healthFromCoros({ daily: [daily.text], hrv });
     await writeJson('health-coros.json', mergeHealth(existing, health, new Date().toISOString()));
     const list = Object.values(health.days);
     const count = (k: string) => list.filter((d) => (d as Record<string, unknown>)[k] != null).length;
@@ -747,16 +777,11 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     if (!recent.length) return `aucune sortie depuis le ${from}`;
     let fits = 0;
     let details = 0;
+    let detailsFailed = '';
     let limited = '';
     for (const r of recent.slice(0, fitPerRun)) {
-      // Détails (dénivelé, cadence, charge…) : une nouvelle ligne, la dernière gagne à la lecture
-      const d = await toolText('getActivityDetail', { labelId: r.id, sportType: r.sportType });
-      const detail = pc.parseDetail(r.id, d.text);
-      if (!d.isError && pc.isUsableDetail(detail)) {
-        const part = `details/part-${compact(to)}.jsonl`;
-        await raw.write(part, ((await raw.readText(part)) ?? '') + JSON.stringify(detail) + '\n');
-        details++;
-      }
+      // Détails (dénivelé, cadence, charge…) : une nouvelle ligne, la dernière gagne à la lecture. Outil en échec : les FIT continuent
+      if (!detailsFailed) detailsFailed = await optionalStep('détails', async () => void ((await fetchDetail(r, to, false)) && details++));
       const got = await downloadFit(s, r);
       if (got === 'quota') {
         limited = ' (quota de 50 FIT par jour atteint)';
@@ -768,7 +793,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
         await sleep(1000);
       }
     }
-    return `${fits} FIT et ${details} détails retéléchargés sur ${recent.length} sorties depuis le ${from}${limited}`;
+    return `${fits} FIT et ${details} détails retéléchargés sur ${recent.length} sorties depuis le ${from}${limited}${detailsFailed ? `, ${detailsFailed}` : ''}`;
   }
 
   async function refetchStrava(from: string, to: string, dropDerived: (key: string) => Promise<void>): Promise<string> {

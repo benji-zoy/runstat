@@ -4,8 +4,8 @@
 //   strava/activities.json -> sorties Strava (archive et API, parsers/strava.ts), à la place de records.txt
 //   garmin/activities.json -> sorties Garmin (Personal API, parsers/garmin.ts), à la place de records.txt
 //   details/*.jsonl  -> une ligne JSON par activité (dénivelé, cadence, charge…)
-//   fitness.txt      -> sortie brute de queryFitnessAssessmentOverview
-//   load.txt         -> sortie brute de queryTrainingLoadAssessment
+//   fitness.txt      -> sortie brute de queryEvoLab section overview (ex-queryFitnessAssessmentOverview)
+//   load.txt         -> sortie brute de queryEvoLab section trainingLoad (ex-queryTrainingLoadAssessment)
 //   athlete.json     -> FC max / repos, sexe, poids (réglages)
 //   fit-derived/     -> analyses des fichiers FIT (pipeline/build-fit.ts), chronologies tous les 10 m recopiées dans la
 //                       zone snapshot (timelines/<clé>.json.gz, comparaison de tracés) par writeSnapshot

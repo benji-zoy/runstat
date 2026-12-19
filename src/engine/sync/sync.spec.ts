@@ -49,7 +49,13 @@ const FIT = (() => {
 })();
 
 /** Serveur COROS simulé : métadonnées OAuth, jeton (rotation du refresh token), MCP JSON-RPC, hôte des FIT */
-function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros.com/fit/${id}.fit`, records = (_args: Record<string, unknown>) => RECORDS } = {}) {
+function fakeCoros({
+  quota = false,
+  fitUrl = (id: string) => `https://s3eu.coros.com/fit/${id}.fit`,
+  records = (_args: Record<string, unknown>) => RECORDS,
+  /** Outils retirés du serveur : erreur JSON-RPC -32602, comme le MCP COROS le 17 déc. 2026 */
+  removed = [] as string[],
+} = {}) {
   const calls: string[] = [];
   let refreshes = 0;
   /** Tout jeton d'accès refusé (accès révoqué chez COROS) */
@@ -73,17 +79,25 @@ function fakeCoros({ quota = false, fitUrl = (id: string) => `https://s3eu.coros
       if (auth === 'Bearer revoked' || state.refuseAll) return new Response('', { status: 401 });
       const text = (t: string) => json({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(t) }] } });
       if (msg.method === 'initialize') return json({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18' } });
+      if (removed.includes(msg.params.name)) return json({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Unknown tool: invalid_tool_name' } });
+      const args = msg.params.arguments ?? {};
       switch (msg.params.name) {
         case 'querySportRecords':
           return text(records(msg.params.arguments));
-        case 'getActivityDetail':
-          return text('Training Load: 80\nAverage Cadence: 172 spm\nElevation Gain / Loss: 40 m / 38 m');
-        case 'queryFitnessAssessmentOverview':
-          return text('Fitness Assessment Overview\n\nVO2max: 54');
-        case 'queryTrainingLoadAssessment':
-          return text('Training Load Assessment\n\n2026-03-09\nShort-Term Load: 60\nLong-Term Load: 55\nLoad Ratio: 1.09');
+        case 'queryActivitySummary':
+          return text('🏃 Outdoor Run Activity Details\n====\n\nTraining Load: 80\nAverage Cadence: 172 spm\nElevation Gain / Loss: 40 m / 38 m');
+        case 'queryEvoLab':
+          if (args.section === 'trainingLoad' && !args.startDate)
+            return text('Training Load Assessment\n\n2026-03-09\nShort-Term Load: 60\nLong-Term Load: 55\nLoad Ratio: 1.09');
+          if ((args.section ?? 'overview') === 'overview' && !args.days)
+            return text('Fitness Assessment Overview\n\nVO2max: 54\nThreshold HR: 175 bpm');
+          return text('?');
         case 'queryTrainingSchedule':
           return text(SCHEDULE);
+        case 'queryDailyHealthData':
+          return text('Daily Health Data — Last 2 days | Resting HR (current): 50 bpm\n\n--- 20260310 ---\nHeart Rate: Avg 70 bpm | Min 45 bpm | Max 160 bpm\nTest RHR: 47 bpm\n\n--- 20260309 ---\nHeart Rate: No data\nTest RHR: No data\nSleep Summary: (Score: 80)\n  Total: 7h 0min | Awake: 10 min\n  Deep: 1h 0min | Light: 4h 30min | REM: 1h 30min');
+        case 'querySleepHrv':
+          return text('HRV Assessment\n\n2026-03-09:\n  HRV Avg: 61 ms — Normal');
         case 'queryActivityFitFileDownloadUrls':
           return text(quota ? 'You have reached the daily limit of 50 FIT downloads' : fitUrl(msg.params.arguments.labelId));
       }
@@ -247,6 +261,37 @@ describe('synchro des sources', () => {
     expect(server.calls.filter((c) => c === 'querySportRecords').length).toBeLessThan(20);
   });
 
+  it('COROS : outils retirés par COROS (détails, forme, charge), le calendrier et les FIT arrivent quand même', async () => {
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"none"}', 'load.txt': 'Training Load Assessment\n\n2026-03-01\nLoad Ratio: 0.9\n' });
+    const tokens = await tokenStore(raw);
+    const server = fakeCoros({ removed: ['queryActivitySummary', 'queryEvoLab'] });
+    const coros = corosClient({ tokens, fetch: server.fetch });
+    const { state } = await sourceSync(raw, { coros, tokens }, { ...quiet, stage: false }).syncAll();
+    expect(await raw.readText('records.txt')).toContain('LabelId: 200001');
+    expect((await raw.list('fit')).sort()).toEqual(['200001.fit', '200002.fit']);
+    expect(await raw.readText('planned.json')).toContain('Footing 45 min');
+    // Un seul essai de détail : l'outil manque, inutile de le redemander pour chaque sortie
+    expect(server.calls.filter((c) => c === 'queryActivitySummary')).toHaveLength(1);
+    expect(await raw.list('details')).toEqual([]);
+    expect(await raw.readText('fitness.txt')).toBeNull();
+    expect(await raw.readText('load.txt')).toContain('2026-03-01');
+    expect(state.coros?.lastError).toBeUndefined();
+    expect(state.coros?.lastSummary).toMatch(/0 détails, 2 séances prévues, 2 FIT, détails indisponible .*-32602.*, forme indisponible .*, charge indisponible/);
+  });
+
+  it('santé COROS : sommeil, VFC et FC de repos du jour (« Test RHR ») sans queryRestingHeartRate', async () => {
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"coros"}' });
+    const tokens = await tokenStore(raw);
+    const server = fakeCoros();
+    const coros = corosClient({ tokens, fetch: server.fetch });
+    const { state } = await sourceSync(raw, { coros, tokens }, { ...quiet, stage: false, only: 'corosHealth' }).syncAll();
+    expect(state.corosHealth?.lastError).toBeUndefined();
+    const health = JSON.parse((await raw.readText('health-coros.json'))!);
+    expect(health.days['2026-03-10']).toMatchObject({ rhr: 47 });
+    expect(health.days['2026-03-09']).toMatchObject({ sleepMain: 420, hrv: 61 });
+    expect(server.calls).not.toContain('queryRestingHeartRate');
+  });
+
   it('COROS : quota FIT atteint, la synchro réussit quand même', async () => {
     const raw = new MemoryStore();
     const tokens = await tokenStore(raw);
@@ -304,7 +349,7 @@ describe('synchro des sources', () => {
     };
     const server = fakeCoros();
     const coros = corosClient({ tokens, fetch: server.fetch });
-    await Promise.all([coros.callTool('queryFitnessAssessmentOverview'), coros.callTool('queryTrainingLoadAssessment', { days: 7 })]);
+    await Promise.all([coros.callTool('queryEvoLab', { section: 'overview' }), coros.callTool('queryEvoLab', { section: 'trainingLoad', days: 7 })]);
     expect(server.calls.filter((c) => c.startsWith('token:'))).toEqual(['token:refresh_token:ref-0']);
     expect(guarded).toBe(2);
     const saved = await base.read('coros-tokens.json');

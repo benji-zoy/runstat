@@ -70,7 +70,7 @@ export interface Fitness {
   predictions: Record<'5K' | '10K' | 'Semi' | 'Marathon', string | null>;
 }
 
-/** fitness.txt (queryFitnessAssessmentOverview) */
+/** fitness.txt (queryEvoLab, section overview) */
 export function parseFitness(text: string): Fitness {
   const get = (label: string) => text.match(new RegExp(`^${label}:\\s*([^\\n]+)`, 'm'))?.[1].trim() ?? null;
   return {
@@ -94,7 +94,7 @@ export interface LoadDay {
   ratio: number;
 }
 
-/** load.txt (queryTrainingLoadAssessment, historique fusionné) */
+/** load.txt (queryEvoLab, section trainingLoad, historique fusionné) */
 export function parseLoad(text: string): LoadDay[] {
   return text
     .split(/\n\s*\n/)
