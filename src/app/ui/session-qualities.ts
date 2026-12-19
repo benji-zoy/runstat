@@ -67,7 +67,7 @@ export class SessionQualitiesComponent {
     return {
       rows,
       estimated: q.estimated,
-      summary: `Surtout ${top.length > 1 ? `${top[0]}, puis ${top[1]}` : top[0]}${q.hill === 'repeats' ? ', en séance de côte' : q.hill === 'long' ? ', avec une longue montée' : ''}.`,
+      summary: `Surtout ${top.length > 1 ? `${top[0]}, puis ${top[1]}` : top[0]}${q.hill === 'repeats' ? ', en séance de côte' : q.hill === 'long' ? ', avec une longue montée' : q.hill === 'descent' ? ', en séance de descente' : ''}.`,
       reference: this.sci.thresholdLabel(),
     };
   });

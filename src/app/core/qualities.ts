@@ -1,4 +1,4 @@
-// Qualités travaillées par une sortie (spec : docs/spec-qualites.md, lot 1).
+// Qualités travaillées par une sortie (spec : docs/spec-qualites.md, lots 1 et 2).
 //
 // Une sortie ne nourrit pas une charge unique : elle travaille plusieurs qualités, plus ou moins. Chaque dose est en
 // « minutes équivalentes » (l'économie en répétitions-équivalent), avec le détail qui la justifie. Calcul pur depuis le
@@ -7,7 +7,9 @@
 //
 // Repères : allure au seuil (COROS), sinon vitesse critique ; LT1 et LT2 en FC. Fractionné : la vitesse des blocs prime
 // sur la FC (qui n'a pas le temps de monter sur des répétitions courtes), sauf en côte où la vitesse ne dit plus l'effort.
+// Séances de côte et de descente reconnues au D+ et au D− de chaque bloc (lot 2, FIT_VERSION 10).
 
+import { minetti } from '../../engine/fit/analyse';
 import { Activity } from './models';
 
 export type Quality = 'base' | 'threshold' | 'vo2' | 'durability' | 'specific' | 'climb' | 'descent' | 'economy';
@@ -45,8 +47,8 @@ export interface QualityContext {
 
 export interface SessionQualities {
   doses: QualityDose[];
-  /** Séance de côte reconnue (répétitions en montée, ou long bloc en côte) */
-  hill: 'repeats' | 'long' | null;
+  /** Séance de côte reconnue : répétitions en montée, long bloc en côte (route), répétitions en descente (trail) */
+  hill: 'repeats' | 'long' | 'descent' | null;
   /** Doses tirées de la FC moyenne et du nom (sortie sans FIT) */
   estimated: boolean;
 }
@@ -65,14 +67,28 @@ const FINISH_MAX = 0.3;
 /** Spécifique : noyau triangulaire, poids 1 à l'allure visée, 0 à ± 6 % */
 const SPECIFIC_BAND = 0.06;
 
-/** Bloc de travail : [début m, distance m, durée s, vitesse m/s, FC, début s] */
-type Block = { dist: number; dur: number; speed: number; hr: number | null };
+/** Séance de côte : pente moyenne des blocs en montée (route, trail), en descente (trail) ; long bloc en côte */
+const UP_GRADE = { road: 0.04, trail: 0.08 };
+const DOWN_GRADE = 0.08;
+const LONG_GRADE = 0.05;
+const LONG_SEC = 360;
+
+/** Bloc de travail : [début m, distance m, durée s, vitesse m/s, FC, début s, D+ m, D− m (FIT_VERSION 10)] */
+type Block = { dist: number; dur: number; speed: number; hr: number | null; up: number | null; down: number | null };
 const blocksOf = (a: Activity): Block[] =>
   (a.fit?.blocks ?? [])
-    .filter((b) => b[1] != null && b[2] != null && b[3] != null)
-    .map((b) => ({ dist: b[1]!, dur: b[2]!, speed: b[3]!, hr: b[4] ?? null }));
+    .filter((b) => b[1] != null && b[2] != null && b[3] != null && b[1] > 0)
+    .map((b) => ({ dist: b[1]!, dur: b[2]!, speed: b[3]!, hr: b[4] ?? null, up: b[6] ?? null, down: b[7] ?? null }));
+const upGrade = (b: Block) => (b.up != null ? b.up / b.dist : 0);
+const downGrade = (b: Block) => (b.down != null ? b.down / b.dist : 0);
+/** Vitesse du bloc ramenée au plat (Minetti, pente nette du bloc) ; telle quelle sans D+ par bloc */
+const flatSpeed = (b: Block) => {
+  if (b.up == null || b.down == null) return b.speed;
+  const g = Math.max(-0.1, Math.min(0.1, (b.up - b.down) / b.dist));
+  return (b.speed * minetti(g)) / minetti(0);
+};
 
-const HILL_NAME = /c[oô]tes?\b|mont[ée]es?\b|hill/i;
+const HILL_NAME = /c[oô]tes?\b|mont[ée]es?\b|hill|endurance de force/i;
 const DESCENT_NAME = /descente/i;
 const DRILL_NAME = /[ée]ducatifs?|gammes|pliom[ée]trie|foul[ée]e bondissante/i;
 
@@ -84,24 +100,58 @@ const cv = (xs: number[]) => {
 /** Secondes par tranche de pente (terrain) : < −15 %, −15/−8, −8/−3, ±3 %, 3/8, 8/15, > 15 % */
 const terrainSec = (a: Activity) => (a.fit?.terrain ?? []).map((t) => t[0] ?? 0);
 
+/** Séance de côte reconnue et ses blocs */
+interface Hill {
+  kind: SessionQualities['hill'];
+  blocks: Block[];
+}
+
 /**
- * Séance de côte : au moins 4 blocs de durée voisine (± 25 %) dont le temps de travail tient dans le temps passé en montée
- * (pente ≥ 3 %), ou un nom de côte ; ou un long bloc continu (≥ 6 min) sur une sortie surtout en montée. Le lot 2 affinera
- * avec le D+ de chaque bloc.
+ * Séance de côte, à sa structure plutôt qu'à son dénivelé total (une sortie vallonnée en a autant) : au moins 4 blocs de
+ * durée voisine (± 25 % ; ± 40 % et pente moitié moindre avec un nom de côte), 8 min au plus, qui montent (pente moyenne
+ * ≥ 4 % sur route, 8 % en trail), 6 blocs de travail sur 10 ou la moitié du temps de travail ; en trail, les mêmes en descente (≥ 8 %) ; sur route, un long bloc
+ * continu (≥ 6 min à ≥ 5 %). Sans D+ par bloc (analyse d'avant FIT_VERSION 10) : temps de travail face au temps passé en
+ * montée (pente ≥ 3 %), ou un nom de côte.
  */
-function hillKind(a: Activity, blocks: Block[]): 'repeats' | 'long' | null {
+function hillOf(a: Activity, blocks: Block[]): Hill {
+  const trail = a.kind === 'trail';
+  const work = blocks.filter((b) => b.dur >= 20);
+  // Durées voisines (± 25 %, ± 40 % avec un nom de côte : pyramide), 8 min au plus
+  const regular = (bs: Block[], named: boolean) => bs.length >= 4 && cv(bs.map((b) => b.dur)) <= (named ? 0.4 : 0.25) && bs.every((b) => b.dur <= VO2_MAX_SEC);
+  // L'essentiel du travail : 6 blocs sur 10, ou la moitié du temps (côtes suivies d'un fartlek, d'un long échauffement)
+  const mostly = (bs: Block[]) => bs.length >= 0.6 * work.length || 2 * bs.reduce((s, b) => s + b.dur, 0) >= work.reduce((s, b) => s + b.dur, 0);
+  const none: Hill = { kind: null, blocks: [] };
+  if (work.some((b) => b.up != null)) {
+    const named = HILL_NAME.test(a.name);
+    const upMin = (trail ? UP_GRADE.trail : UP_GRADE.road) * (named ? 0.5 : 1);
+    const ups = work.filter((b) => upGrade(b) >= upMin);
+    if (regular(ups, named) && mostly(ups)) return { kind: 'repeats', blocks: ups };
+    if (trail) {
+      const namedDown = DESCENT_NAME.test(a.name);
+      const downs = work.filter((b) => downGrade(b) >= DOWN_GRADE * (namedDown ? 0.5 : 1));
+      if (regular(downs, namedDown) && mostly(downs)) return { kind: 'descent', blocks: downs };
+      return none;
+    }
+    const long = work.find((b) => b.dur >= LONG_SEC && upGrade(b) >= LONG_GRADE);
+    return long ? { kind: 'long', blocks: [long] } : none;
+  }
   const t = terrainSec(a);
   const up = (t[4] ?? 0) + (t[5] ?? 0) + (t[6] ?? 0);
-  const work = blocks.reduce((s, b) => s + b.dur, 0);
-  const named = HILL_NAME.test(a.name);
-  if (blocks.length >= 4 && cv(blocks.map((b) => b.dur)) <= 0.25 && blocks.every((b) => b.dur <= VO2_MAX_SEC) && (named || (work > 0 && up >= 0.6 * work))) return 'repeats';
+  const sec = work.reduce((s, b) => s + b.dur, 0);
+  if (regular(work, false) && (HILL_NAME.test(a.name) || (sec > 0 && up >= 0.6 * sec))) return { kind: 'repeats', blocks: work };
   // Long bloc en côte : sur route seulement (en trail, la montée est partout, comptée par le terrain)
-  const long = a.kind === 'trail' ? null : blocks.find((b) => b.dur >= 360);
-  if (long && up >= 0.7 * long.dur) return 'long';
-  return null;
+  const long = trail ? null : work.find((b) => b.dur >= LONG_SEC);
+  return long && up >= 0.7 * long.dur ? { kind: 'long', blocks: [long] } : none;
 }
 
 const minutes = (sec: number) => sec / 60;
+/** « , 6 % de pente moyenne » d'après le D+ des blocs (FIT_VERSION 10) */
+const climbText = (bs: Block[]) => {
+  const withUp = bs.filter((b) => b.up != null);
+  if (!withUp.length) return '';
+  const g = withUp.reduce((s, b) => s + b.up!, 0) / withUp.reduce((s, b) => s + b.dist, 0);
+  return `, ${Math.round(g * 100)} % de pente moyenne`;
+};
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const paceOf = (speed: number) => {
   const s = Math.round(1000 / speed);
@@ -134,7 +184,10 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
 
   const z3 = f.zones3 ?? [0, 0, 0];
   const blocks = blocksOf(a);
-  const hill = hillKind(a, blocks);
+  const hillInfo = hillOf(a, blocks);
+  const hill = hillInfo.kind;
+  const inHill = new Set(hillInfo.blocks);
+  const hillSec = hillInfo.blocks.reduce((s, b) => s + b.dur, 0);
 
   // Base aérobie : toute minute d'endurance, celles au-delà du seuil anaérobie (LT2) pour moitié
   const endurance = z3[0] + z3[1];
@@ -143,64 +196,60 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
   const src = ctx.thresholdSource === 'coros' ? 'ton allure au seuil' : 'ta vitesse critique';
   const ref = ctx.thresholdSpeed ? ` (${src} : ${paceOf(ctx.thresholdSpeed)} /km)` : '';
 
-  // Blocs de travail
-  let intense = 0;
-  let strides = 0;
-  if (hill) {
-    // En côte, la vitesse ne dit pas l'effort : FC du bloc
-    const work = blocks.filter((b) => b.dur >= 20);
-    const sec = work.reduce((s, b) => s + b.dur, 0);
-    add('climb', minutes(sec), hill === 'repeats'
-      ? `${work.length} répétitions en côte, ${mn(minutes(sec))} de travail`
-      : `long bloc en montée de ${mn(minutes(sec))}`);
-    for (const b of work) {
-      if (b.dur < 45) strides++;
+  // Blocs de travail. Ceux de la séance de côte se jugent à la FC (la vitesse n'y dit plus l'effort), les autres à leur
+  // vitesse ramenée au plat face au seuil (sauf en trail, où le terrain et la FC disent l'effort)
+  let intense = 0, strides = 0, shortHills = 0;
+  let thr = 0, thrN = 0, vo2 = 0, vo2N = 0, tempo = 0, hillVo2 = 0, hillThr = 0;
+  for (const b of blocks) {
+    if (inHill.has(b)) {
+      if (b.dur < 45) shortHills++;
+      if (hill === 'descent') continue;
       if (b.hr != null && b.hr >= ctx.lt2 - 3) {
-        if (b.dur <= VO2_MAX_SEC) add('vo2', minutes(b.dur)); else add('threshold', minutes(b.dur));
-        intense += b.dur;
-      } else if (b.hr != null && b.hr >= ctx.lt1) { add('threshold', 0.5 * minutes(b.dur)); intense += b.dur; }
+        if (b.dur <= VO2_MAX_SEC) hillVo2 += b.dur; else hillThr += b.dur;
+      } else if (b.hr != null && b.hr >= ctx.lt1) hillThr += 0.5 * b.dur;
+      continue;
     }
-    if (intense) {
-      const e = out.get('vo2')!.dose, t = out.get('threshold')!.dose;
-      if (e) out.get('vo2')!.parts.push(`${mn(e)} de côte près ou au-delà de ta FC au seuil (${ctx.lt2} bpm)`);
-      if (t) out.get('threshold')!.parts.push(`côtes à l'effort du seuil (FC), les plus faciles pour moitié`);
-    }
-  } else {
-    let thr = 0, thrN = 0, vo2 = 0, vo2N = 0, tempo = 0;
-    const speeds: number[] = [];
-    for (const b of blocks) {
-      if (b.dur < 30 || b.dist < 150) { strides++; continue; }
-      if (!ctx.thresholdSpeed || trail) continue;
-      const r = b.speed / ctx.thresholdSpeed;
-      if (r >= THRESHOLD_HIGH && b.dur <= VO2_MAX_SEC) { vo2 += b.dur; vo2N++; speeds.push(b.speed); }
-      else if (r >= THRESHOLD_HIGH) { thr += b.dur; thrN++; speeds.push(b.speed); }
-      else if (r >= THRESHOLD_LOW) { thr += b.dur; thrN++; speeds.push(b.speed); }
-      else if (r >= TEMPO_LOW) tempo += b.dur;
-    }
-    if (thr) add('threshold', minutes(thr), `${thrN} bloc${thrN > 1 ? 's' : ''} au seuil, ${mn(minutes(thr))}${ref}`);
-    if (tempo) add('threshold', 0.5 * minutes(tempo), `${mn(minutes(tempo))} un peu sous le seuil, comptées pour moitié`);
-    if (vo2) add('vo2', VO2_FACTOR * minutes(vo2), `${vo2N} bloc${vo2N > 1 ? 's' : ''} au-delà du seuil, ${mn(minutes(vo2))} (× ${String(VO2_FACTOR).replace('.', ',')})${ref}`);
-    intense = thr + vo2 + tempo;
-    // Sortie continue, sans bloc : tours au km, à leur vitesse ajustée à la pente (sur route) ; sinon la FC
-    if (!intense) {
-      if (ctx.thresholdSpeed && a.km?.length && !trail) {
-        let kThr = 0, kTempo = 0;
-        for (const k of a.km) {
-          const gap = k[5], sec = k[1];
-          if (!gap || !sec || (k[0] ?? 0) < 500) continue;
-          const r = 1000 / gap / ctx.thresholdSpeed;
-          if (r >= THRESHOLD_LOW) kThr += sec; else if (r >= TEMPO_LOW) kTempo += sec;
-        }
-        if (kThr >= 300) add('threshold', minutes(kThr), `${mn(minutes(kThr))} en continu à l'allure du seuil ou plus vite${ref}`);
-        if (kTempo >= 600) add('threshold', 0.5 * minutes(kTempo), `${mn(minutes(kTempo))} en continu un peu sous le seuil, comptées pour moitié`);
-      } else if (z3[2] >= 300) {
-        add('threshold', minutes(z3[2]), `${mn(minutes(z3[2]))} au-delà de ta FC au seuil (${ctx.lt2} bpm)`);
+    if (b.dur < 30 || b.dist < 150) { strides++; continue; }
+    if (!ctx.thresholdSpeed || trail) continue;
+    const r = flatSpeed(b) / ctx.thresholdSpeed;
+    if (r >= THRESHOLD_HIGH && b.dur <= VO2_MAX_SEC) { vo2 += b.dur; vo2N++; }
+    else if (r >= THRESHOLD_LOW) { thr += b.dur; thrN++; }
+    else if (r >= TEMPO_LOW) tempo += b.dur;
+  }
+  if (hill === 'repeats' || hill === 'long') {
+    add('climb', minutes(hillSec), hill === 'repeats'
+      ? `${hillInfo.blocks.length} répétitions en côte, ${mn(minutes(hillSec))} de travail${climbText(hillInfo.blocks)}`
+      : `long bloc en montée de ${mn(minutes(hillSec))}${climbText(hillInfo.blocks)}`);
+  } else if (hill === 'descent') {
+    const d = hillInfo.blocks.reduce((s, b) => s + (b.down ?? 0), 0);
+    add('descent', minutes(hillSec), `${hillInfo.blocks.length} répétitions en descente, ${mn(minutes(hillSec))} de travail (${Math.round(d)} m de D−)`);
+  }
+  if (hillVo2) add('vo2', minutes(hillVo2), `${mn(minutes(hillVo2))} de côte près ou au-delà de ta FC au seuil (${ctx.lt2} bpm)`);
+  if (hillThr) add('threshold', minutes(hillThr), `côtes à l'effort du seuil (FC), les plus faciles pour moitié`);
+  if (thr) add('threshold', minutes(thr), `${thrN} bloc${thrN > 1 ? 's' : ''} au seuil, ${mn(minutes(thr))}${ref}`);
+  if (tempo) add('threshold', 0.5 * minutes(tempo), `${mn(minutes(tempo))} un peu sous le seuil, comptées pour moitié`);
+  if (vo2) add('vo2', VO2_FACTOR * minutes(vo2), `${vo2N} bloc${vo2N > 1 ? 's' : ''} au-delà du seuil, ${mn(minutes(vo2))} (× ${String(VO2_FACTOR).replace('.', ',')})${ref}`);
+  intense = thr + vo2 + tempo + hillVo2 + hillThr;
+  // Sortie continue, sans bloc : tours au km, à leur vitesse ajustée à la pente (sur route) ; sinon la FC
+  if (!intense && !hill) {
+    if (ctx.thresholdSpeed && a.km?.length && !trail) {
+      let kThr = 0, kTempo = 0;
+      for (const k of a.km) {
+        const gap = k[5], sec = k[1];
+        if (!gap || !sec || (k[0] ?? 0) < 500) continue;
+        const r = 1000 / gap / ctx.thresholdSpeed;
+        if (r >= THRESHOLD_LOW) kThr += sec; else if (r >= TEMPO_LOW) kTempo += sec;
       }
+      if (kThr >= 300) add('threshold', minutes(kThr), `${mn(minutes(kThr))} en continu à l'allure du seuil ou plus vite${ref}`);
+      if (kTempo >= 600) add('threshold', 0.5 * minutes(kTempo), `${mn(minutes(kTempo))} en continu un peu sous le seuil, comptées pour moitié`);
+    } else if (z3[2] >= 300) {
+      add('threshold', minutes(z3[2]), `${mn(minutes(z3[2]))} au-delà de ta FC au seuil (${ctx.lt2} bpm)`);
     }
   }
 
   // Économie et foulée : lignes droites, sprints, côtes courtes, éducatifs
-  if (strides) add('economy', (hill ? 0.75 : 0.5) * strides, hill ? `${strides} côtes courtes` : `${strides} lignes droites ou accélérations courtes`);
+  if (strides) add('economy', 0.5 * strides, `${strides} lignes droites ou accélérations courtes`);
+  if (shortHills && hill !== 'descent') add('economy', 0.75 * shortHills, `${shortHills} côtes courtes`);
   if (DRILL_NAME.test(a.name)) add('economy', 3, 'éducatifs d\'après le nom de la séance');
 
   // Durabilité : au-delà de 1 h 15, plus si la fin est plus rapide sans dérive
@@ -223,17 +272,20 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
     if (sec >= 60) add('specific', minutes(sec), `${mn(minutes(sec))} pondérées près de l'allure visée pour ${ctx.goal.name} (${paceOf(1000 / ctx.goal.paceSec)} /km${ctx.goal.trail ? ' en équivalent plat' : ''})`);
   }
 
-  // Montée hors séance de côte : pentes raides, au rabais ; descente (comptée, affichée en trail)
+  // Montée et descente hors des blocs de la séance de côte, d'après le temps par tranche de pente (terrain). En trail, la
+  // montée est le travail ; sur route, une côte de passage compte au rabais, et la descente ne compte pas (affichée en
+  // trail seulement). Le temps des blocs de côte est retiré du terrain, d'abord des pentes raides, pour ne pas le compter deux fois.
   const t = terrainSec(a);
-  if (!hill) {
-    // En trail, la montée est le travail ; sur route, une côte de passage compte au rabais
-    const steep = (t[5] ?? 0) + (t[6] ?? 0), mid = t[4] ?? 0;
+  const rest = (steep: number, mid: number, used: number) => [Math.max(0, steep - used), Math.max(0, mid - Math.max(0, used - steep))];
+  const upUsed = hill === 'repeats' || hill === 'long' ? hillSec : 0;
+  if (trail || !upUsed) {
+    const [steep, mid] = rest((t[5] ?? 0) + (t[6] ?? 0), t[4] ?? 0, upUsed);
     const dose = trail ? minutes(steep) + 0.4 * minutes(mid) : 0.5 * minutes(steep) + 0.15 * minutes(mid);
-    if (dose >= 1) add('climb', dose, `${mn(minutes(steep + mid))} en montée (${a.elevGain ?? 0} m de D+)${trail ? '' : ', hors séance de côte, au rabais'}`);
+    if (dose >= 1) add('climb', dose, `${mn(minutes(steep + mid))} en montée${upUsed ? ' hors répétitions' : ` (${a.elevGain ?? 0} m de D+)`}${trail ? '' : ', hors séance de côte, au rabais'}`);
   }
-  const downSteep = (t[0] ?? 0) + (t[1] ?? 0), downMid = t[2] ?? 0;
+  const [downSteep, downMid] = rest((t[0] ?? 0) + (t[1] ?? 0), t[2] ?? 0, hill === 'descent' ? hillSec : 0);
   const down = (DESCENT_NAME.test(a.name) ? 1 : 0.5) * minutes(downSteep) + 0.1 * minutes(downMid);
-  if (down >= 1) add('descent', down, `${mn(minutes(downSteep))} sur pente raide en descente (${a.elevLoss ?? 0} m de D−)`);
+  if (down >= 1) add('descent', down, `${mn(minutes(downSteep))} sur pente raide en descente${hill === 'descent' ? ' hors répétitions' : ` (${a.elevLoss ?? 0} m de D−)`}`);
 
   return finish(out, hill, false);
 }

@@ -8,7 +8,7 @@ import { trimpOf } from './trimp.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 9;
+export const FIT_VERSION = 10;
 
 export const EFFORT_DISTANCES = [400, 800, 1000, 1609, 3000, 5000, 10000, 15000, 21097, 30000, 42195];
 export const CURVE_DURATIONS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800];
@@ -161,7 +161,8 @@ export interface BlockLap {
 
 /**
  * Blocs de travail d'une sortie : [début m, distance m, durée s, vitesse m/s réelle, FC moyenne | null, début s (chrono
- * depuis le départ, FIT_VERSION 9)], 40 au plus.
+ * depuis le départ, FIT_VERSION 9), D+ m, D− m (altitude lissée, hystérésis de 1 m ; null sans altitude, FIT_VERSION 10)],
+ * 40 au plus. Le D+ et le D− disent si un bloc monte ou descend : séances de côte (core/qualities.ts).
  * 1. Au moins 3 tours de 60 m et 15 s ou plus dont la vitesse ajustée à la pente varie (CV > 0,12 : séance découpée par la
  *    montre) : k-means à deux centres sur ces vitesses, chaque tour au-dessus du milieu est un bloc (un seuil « médiane
  *    + 8 % » ne trouvait rien quand les récupérations sont arrêtées : la médiane tombe alors sur les répétitions).
@@ -175,6 +176,7 @@ export function detectBlocks(
   gapDist: number[],
   hr: (number | null)[],
   laps: BlockLap[],
+  vert: { up: number[]; down: number[] } | null = null,
 ): (number | null)[][] {
   const n = time.length;
   if (n < 2) return [];
@@ -198,8 +200,9 @@ export function detectBlocks(
     }
     return lo;
   };
-  const block = (start: number, d: number, t: number, h: number | null, startSec: number): (number | null)[] => [
-    Math.round(start), Math.round(d), Math.round(t), Math.round((d / t) * 100) / 100, h, Math.round(startSec - time[0]),
+  const block = (k0: number, k1: number, start: number, d: number, t: number, startSec: number): (number | null)[] => [
+    Math.round(start), Math.round(d), Math.round(t), Math.round((d / t) * 100) / 100, hrBetween(k0, k1), Math.round(startSec - time[0]),
+    vert ? Math.round(vert.up[k1] - vert.up[k0]) : null, vert ? Math.round(vert.down[k1] - vert.down[k0]) : null,
   ];
 
   // 1. Tours de la montre (même filtre que lapCv), vitesse ajustée à la pente de chaque tour
@@ -227,7 +230,7 @@ export function detectBlocks(
         return timed
           .filter((l) => l.speed > cut)
           .slice(0, MAX_BLOCKS)
-          .map((l) => block(dist[l.k0], l.distance, l.timer, hrBetween(l.k0, l.k1), l.t0));
+          .map((l) => block(l.k0, l.k1, dist[l.k0], l.distance, l.timer, l.t0));
       }
     }
   }
@@ -273,7 +276,7 @@ export function detectBlocks(
     const k0 = Math.max(0, a - 1);
     const d = dist[b] - dist[k0], t = time[b] - time[k0];
     if (t <= 0 || d <= 0 || (t < BLOCK_MIN_S && d < BLOCK_MIN_M)) continue;
-    out.push(block(dist[k0], d, t, hrBetween(k0, b), time[k0]));
+    out.push(block(k0, b, dist[k0], d, t, time[k0]));
     if (out.length >= MAX_BLOCKS) break;
   }
   return out;
@@ -340,9 +343,9 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
   let climb: Record<string, number | null> | null = null;
   let descent: Record<string, number | null> | null = null;
   let terrain: number[][] | null = null;
+  // Hystérésis de 1 m contre le bruit de l'altimètre (D+ médian = D+ Coros à 1 % près sur route, 5 % en trail)
+  const upCum = new Array<number>(n).fill(0), downCum = new Array<number>(n).fill(0);
   if (hasAlt) {
-    // Hystérésis de 1 m contre le bruit de l'altimètre (D+ médian = D+ Coros à 1 % près sur route, 5 % en trail)
-    const upCum = new Array<number>(n).fill(0), downCum = new Array<number>(n).fill(0);
     let anchorAlt = alt[0];
     for (let k = 1; k < n; k++) {
       upCum[k] = upCum[k - 1];
@@ -450,6 +453,7 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
   const blocks = detectBlocks(
     time, dist, gapDist, hr,
     (data.laps ?? []).map((l) => ({ distance: l.total_distance ?? 0, timer: l.total_timer_time ?? 0 })),
+    hasAlt ? { up: upCum, down: downCum } : null,
   );
 
   // Temps de chaque kilomètre complet (interpolé au passage de chaque borne)
