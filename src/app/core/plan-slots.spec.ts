@@ -1,6 +1,6 @@
 import { compareStructure, doneBlocks, plannedWork } from '../../engine/plan/structure';
-import { alignSteps } from './plan-slots';
-import { doneSteps, stepBlocks } from './plan-view';
+import { alignSteps, lapNotes, suggestLinks } from './plan-slots';
+import { doneSteps, isStrayLap, stepBlocks } from './plan-view';
 
 const EASY = 370;
 const run = (distanceKm: number, durationSec: number, blocks: number[][]) => ({ distanceKm, durationSec, fit: { blocks } });
@@ -72,5 +72,58 @@ describe('alignSteps', () => {
     expect(one.length).toBe(1);
     expect(one[0].parts.map((x) => [Math.round(x.size), x.over])).toEqual([[2700, false], [300, true]]);
     expect(alignSteps([{ sec: 3300, level: 3, rest: false, label: '55 min' }], doneSteps([saturday], EASY), []).length).toBe(1);
+  });
+
+  describe('tours de la montre', () => {
+    // Samedi 19 déc. : échauffement, échauffement relancé, tour de 5 s lancé par erreur, 8 × (côte / 2'), retour au calme
+    const laps = [[0, 1197, 3494], [1197, 70, 205], [1267, 5, 0]];
+    for (const [i, r] of reps.entries()) laps.push([r[5], r[2], 120], [r[5] + r[2], i === 7 ? 95 : 120, i === 2 ? 0 : 160]);
+    laps.push([reps[7][5] + reps[7][2] + 95, 477, 1230]);
+    const withLaps = { ...saturday, fit: { ...saturday.fit, watchLaps: laps } };
+
+    it('échauffement relancé regroupé, tour parasite ignoré, récupération à l’arrêt gardée', () => {
+      const slots = align(HILL, withLaps);
+      expect(slots.length).toBe(18);
+      expect(slots[0].pieces).toEqual([1197, 70]);
+      expect(slots[0].parts.map((p) => [Math.round(p.size), p.over])).toEqual([[1200, false], [67, true]]);
+      expect(size(slots[6])).toBe(120);
+      // Dernière récupération écourtée : le retour au calme ne la complète pas
+      expect(size(slots[16])).toBe(95);
+      expect(size(slots[17])).toBe(477);
+      expect(lapNotes(slots, laps.filter(isStrayLap))).toEqual(['Échauffement : 2 tours regroupés (19:57 + 1:10).', 'Un tour de 5 s ignoré.']);
+    });
+
+    it('sans tours : une récupération à l’arrêt n’est pas une case vide', () => {
+      const still = run(7, 2907, reps.map((r, i) => [3699 + 120 * i, ...r.slice(1)]));
+      expect(align(HILL, still).every((s) => s.parts.length)).toBe(true);
+    });
+  });
+
+  describe('associations proposées', () => {
+    const suggest = (steps: string, r: ReturnType<typeof run>) =>
+      suggestLinks(stepBlocks(steps, EASY, 197)!, doneSteps([r], EASY), compareStructure(plannedWork(steps)!, doneBlocks(r.fit.blocks)!).checks);
+    const at = (start: number, sec: number, speed = 3.8) => [start * 3, sec * speed, sec, speed, 170, start];
+
+    it('répétition coupée en deux par un tour de trop', () => {
+      const s = suggest("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2", run(11, 3300, [at(900, 480), at(1500, 300), at(1800, 180), at(2100, 480)]));
+      expect(s).toEqual([expect.objectContaining({ kind: 'complete', rep: 2, sec: 180 })]);
+    });
+
+    it('le bloc en trop a sa propre case, la récupération garde la sienne', () => {
+      const r = run(11, 3300, [at(900, 480), at(1500, 300), at(1800, 180), at(2100, 480)]);
+      const slots = align("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2", r);
+      expect(slots.map((s) => [s.planned?.sec ?? null, Math.round(s.sec)])).toEqual(
+        [[900, 900], [480, 480], [120, 120], [480, 300], [null, 180], [120, 120], [480, 480], [120, 120], [900, 600]]);
+    });
+
+    it('bloc fait dans un autre ordre : proposé pour la répétition manquante', () => {
+      const s = suggest("15' Z2 + 8' @ 4:20-4:25 + 3' Z1 + 3' @ 3:50-4:00 + 10' Z2", run(9, 2500, [at(900, 180, 4.2), at(1260, 480)]));
+      expect(s).toEqual([expect.objectContaining({ kind: 'missing', rep: 2, sec: 180 })]);
+    });
+
+    it('séance suivie, ou échauffement vif : rien à proposer', () => {
+      expect(suggest(HILL, saturday)).toEqual([]);
+      expect(suggest("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2", run(11, 3390, [at(0, 900, 3.19), at(900, 480), at(1500, 480), at(2100, 480), at(2700, 690, 2.91)]))).toEqual([]);
+    });
   });
 });

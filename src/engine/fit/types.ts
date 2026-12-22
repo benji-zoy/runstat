@@ -68,6 +68,8 @@ export interface FitDerived {
   lapCv: number | null;
   /** Blocs de travail (detectBlocks) : [début m, distance m, durée s, vitesse m/s, FC moyenne | null, début s, D+ m | null, D− m | null, pic de FC | null, FC sans la première minute | null], 40 au plus */
   blocks: (number | null)[][];
+  /** Tours de la montre [début s, durée s, distance m], si les blocs en viennent (`watchLaps`, FIT_VERSION 12) */
+  watchLaps?: number[][];
   sensorTemp: number | null;
   avgPower: number | null;
   splits: number[];

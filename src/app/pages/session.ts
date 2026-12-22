@@ -5,14 +5,14 @@ import { Location } from '@angular/common';
 import { sessionKey } from '../../engine/plan/links';
 import { weekOf } from '../../engine/plan/match';
 import { BlockCheck, compareStructure, doneBlocks, plannedWork } from '../../engine/plan/structure';
-import { alignSteps } from '../core/plan-slots';
+import { alignSteps, lapNotes, suggestLinks } from '../core/plan-slots';
 import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
 import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
-import { STATE_LABELS, doneSteps, planWeekNumber, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
+import { STATE_LABELS, doneSteps, isStrayLap, planWeekNumber, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
 import { freshnessState, pmc } from '../core/insights';
 import { dataAge } from '../core/freshness';
@@ -102,7 +102,13 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
       @if (slots(); as b) {
         <section class="card">
           <span class="label">{{ done() ? 'Prévu et réalisé' : 'Déroulé' }}</span>
-          <app-plan-blocks [slots]="b" [doneSec]="doneSec()" />
+          <app-plan-blocks [slots]="b.slots" [doneSec]="doneSec()" />
+          @for (n of b.notes; track n) { <p class="muted small note">{{ n }}</p> }
+          @for (g of b.suggestions; track g.key) {
+            <p class="small note hint"><app-icon name="link" />{{ g.kind === 'missing'
+              ? 'Le bloc de ' + clock(g.sec) + ' en plus ressemble à la répétition ' + g.rep + ', manquante.'
+              : 'Le bloc de ' + clock(g.sec) + ' en plus semble finir la répétition ' + g.rep + ', coupée en deux.' }}</p>
+          }
           @if (doneEstimated()) {
             <p class="muted small note">{{ runs().every((a) => a.fit) ? 'Les blocs de travail de la sortie seront lus à la prochaine analyse de son FIT (synchro suivante).' : 'Les blocs de travail de la sortie ne sont pas lus : il faut son FIT (« Affiner avec le tracé » sur la sortie).' }}</p>
           }
@@ -238,6 +244,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
     .go { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent-text); font-weight: 600; text-decoration: none; min-height: 44px; }
     .missing { justify-items: start; }
     .note { margin: 0; }
+    .hint { display: flex; align-items: center; gap: 0.4rem; color: var(--accent-text); }
     .light { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.9rem; }
     .lamp { width: 18px; height: 18px; margin-top: 0.15rem; border-radius: 50%; background: var(--accent-fill); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-fill) 22%, transparent); }
     .light[data-color='orange'] .lamp { background: var(--amber); box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 22%, transparent); }
@@ -398,7 +405,10 @@ export class SessionPage {
     // Hors séance de qualité (lignes droites d'un footing), les blocs sont placés mais pas jugés
     const checks = this.session()?.completion?.checks ??
       compareStructure(plannedWork(p?.steps) ?? [], doneBlocks(this.runs().flatMap((a) => a.fit?.blocks ?? [])) ?? []).checks.map((c) => ({ ...c, status: 'free' as const }));
-    return alignSteps(blocks, this.done(), checks);
+    const done = this.done();
+    const slots = alignSteps(blocks, done, checks);
+    const strays = this.runs().flatMap((a) => (a.fit?.watchLaps ?? []).filter(isStrayLap));
+    return { slots, notes: lapNotes(slots, strays), suggestions: suggestLinks(blocks, done, checks) };
   });
   protected readonly doneEstimated = computed(() => !!this.done()?.some((b) => b.estimated));
   protected readonly stepLines = computed(() => (this.planned()?.steps ?? '').split(/\s\+\s/).map((x) => x.trim()).filter(Boolean));

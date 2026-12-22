@@ -1,7 +1,7 @@
 // Analyse FIT et tracés dans l'environnement de test du navigateur (bundle esbuild : fit-file-parser avec le
 // polyfill `buffer`, gunzip par DecompressionStream). Les résultats doivent être ceux du pipeline Node.
 import { expected, fractionneFit, gpxExport, sortieFit, tcxExport } from '../testing/fixtures.ts';
-import { analyse, bestDistance, bestTime, detectBlocks, encodePolyline, firstPoint, MAX_BLOCKS, minetti, twoMeans } from './analyse.ts';
+import { analyse, bestDistance, bestTime, detectBlocks, encodePolyline, firstPoint, MAX_BLOCKS, minetti, twoMeans, watchLaps } from './analyse.ts';
 import { gunzip, isFitFile, parseFit } from './parse-fit.ts';
 import { parseGpx, parseStreams, parseTcx, parseTrack } from './track.ts';
 
@@ -48,7 +48,7 @@ describe('blocs de travail', () => {
     const data = await parseFit(fractionneFit);
     expect(data.laps?.length).toBe(14);
     const r = analyse(data, athlete)!;
-    expect(r.v).toBe(11);
+    expect(r.v).toBe(12);
     expect(r.lapCv).toBeGreaterThan(0.12);
     expect(r.blocks.length).toBe(6);
     for (const [start, d, t, v, hr] of r.blocks) {
@@ -76,6 +76,10 @@ describe('blocs de travail', () => {
     const blocks = detectBlocks(time, dist, dist, hr, laps);
     expect(blocks.length).toBe(6);
     for (const b of blocks) expect(b[1]).toBe(99);
+    // Tous les tours gardés quand les blocs en viennent, pas quand ils viennent de la vitesse
+    expect(watchLaps(laps, blocks)?.slice(0, 3)).toEqual([[0, 1800, 5400], [1800, 22, 99], [1822, 60, 150]]);
+    expect(watchLaps(laps, [[0, 300, 70, 4, 150, 12]])).toBeNull();
+    expect(watchLaps(laps, [])).toBeNull();
     // Sortie régulière découpée au km, plus un reste de 80 m plus rapide : aucun bloc
     const even = Array.from({ length: 1700 }, (_, k) => k);
     const evenDist = even.map((k) => k * 3);

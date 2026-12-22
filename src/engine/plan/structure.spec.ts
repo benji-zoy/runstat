@@ -57,6 +57,12 @@ describe('structure', () => {
     expect(r.checks.filter((c) => c.planned.m === 100).every((c) => c.status === 'ok')).toBe(true);
   });
 
+  it('répétition coupée en deux : le retour au calme, bien plus lent, ne prend pas sa place', () => {
+    const seuil = plannedWork("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2")!;
+    const done = doneBlocks([[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1138, 300, 3.79, 176, 1500], [6063, 683, 180, 3.79, 176, 1800], [6961, 1842, 480, 3.84, 177, 2100], [8998, 2005, 690, 2.91, 157, 2700]])!;
+    expect(compareStructure(seuil, done).checks.map((c) => c.done?.startM)).toEqual([2866, 4925, 6961]);
+  });
+
   it('cible en zone ou en FC : bloc court jugé sur son pic, pas sur sa moyenne', () => {
     // Côte du 19 déc. 2026 (FC max 197, Z5 dès 177) : moyennes de 143 à 158, pics de 177 à 183
     const hills = (peaks: (number | null)[]) => doneBlocks(peaks.map((p, i) => [3700 + 280 * i, 120, 28, 4.3, 150, 1273 + 148 * i, 7, 0, p, null]))!;

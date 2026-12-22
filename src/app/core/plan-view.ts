@@ -233,14 +233,21 @@ export { sessionKey };
 /** Clé d'un bloc fait, pour retrouver sa case (core/plan-slots.ts) */
 export const blockKey = (b: { startM: number; sec: number }) => `${Math.round(b.startM)}|${Math.round(b.sec)}`;
 
+/** Tour parasite (bouton pressé deux fois, mauvaise étape lancée puis quittée) : moins de 20 s et de 20 m */
+export const isStrayLap = ([, sec, m]: number[]) => sec < 20 && m < 20;
+
+/** Trou d'au moins 10 s entre deux blocs : une récupération, même à l'arrêt */
+const GAP_MIN_SEC = 10;
+
 /**
  * Déroulé d'une sortie faite, au même format que le prévu : blocs de travail (fit.blocks) à leur intensité réelle, entre
  * eux le reste de la sortie. Avec le chrono de départ de chaque bloc (FIT_VERSION 9), chaque intervalle garde sa vraie
  * durée (échauffement, récupérations lentes) ; sans lui, le reste est réparti à son allure moyenne. Une sortie sans
- * fit.blocks donne un seul bloc `estimated` à son allure moyenne. Null sans sortie.
+ * fit.blocks donne un seul bloc `estimated` à son allure moyenne. Null sans sortie. Avec les tours de la montre
+ * (`watchLaps`), un morceau par tour (échauffement relancé, récupération, retour au calme), sans les tours parasites.
  */
 export function doneSteps(
-  runs: { distanceKm: number; durationSec: number; fit?: { blocks?: (number | null)[][] } | null }[],
+  runs: { distanceKm: number; durationSec: number; fit?: { blocks?: (number | null)[][]; watchLaps?: number[][] } | null }[],
   easyPace: number,
 ): StepBlock[] | null {
   if (!runs.length) return null;
@@ -254,6 +261,20 @@ export function doneSteps(
       continue;
     }
     const blocks = doneBlocks(r.fit!.blocks)!.sort((a, b) => a.startM - b.startM);
+    const easy = (sec: number, m: number, rest: boolean): StepBlock =>
+      ({ sec, level: Math.min(2, zoneOfPace(sec / (Math.max(1, m) / 1000), easyPace)), rest, label: `${Math.round(m)} m en ${Math.round(sec)} s`, m });
+    const work = (b: (typeof blocks)[number]): StepBlock =>
+      ({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, m: b.m, key: blockKey(b) });
+    const laps = r.fit!.watchLaps;
+    if (laps && blocks.length) {
+      const [first, last] = [blocks[0].startSec!, blocks.at(-1)!.startSec!];
+      for (const l of laps) {
+        const b = blocks.find((x) => x.startSec === l[0] && x.sec === l[1]);
+        if (b) out.push(work(b));
+        else if (l[1] > 0 && !isStrayLap(l)) out.push(easy(l[1], l[2], l[0] > first && l[0] < last));
+      }
+      continue;
+    }
     const timed = blocks.length > 0 && blocks.every((b) => b.startSec !== null);
     const workM = blocks.reduce((t, b) => t + b.m, 0);
     const workSec = blocks.reduce((t, b) => t + b.sec, 0);
@@ -262,14 +283,11 @@ export function doneSteps(
     const gap = (toM: number, toSec: number | null) => {
       const m = toM - atM;
       const sec = toSec !== null ? toSec - atSec : m / restSpeed;
-      if (m > 20 && sec > 0) {
-        const level = Math.min(2, zoneOfPace(sec / (m / 1000), easyPace));
-        out.push({ sec, level, rest: out.length > 0 && toM < D - 20, label: `${Math.round(m)} m en ${Math.round(sec)} s`, m });
-      }
+      if (toSec !== null ? sec >= GAP_MIN_SEC : m > 20 && sec > 0) out.push(easy(sec, Math.max(0, m), out.length > 0 && toM < D - 20));
     };
     for (const b of blocks) {
       gap(b.startM, timed ? b.startSec : null);
-      out.push({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, m: b.m, key: blockKey(b) });
+      out.push(work(b));
       atM = b.startM + b.m;
       atSec = timed ? b.startSec! + b.sec : atSec;
     }

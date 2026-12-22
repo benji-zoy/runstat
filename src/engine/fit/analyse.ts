@@ -8,7 +8,7 @@ import { trimpOf } from './trimp.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 11;
+export const FIT_VERSION = 12;
 /** FC d'un bloc court : pic lissé sur 5 s, cherché jusqu'à 20 s après la fin ; montée de la FC écartée (1 min) */
 const HR_PEAK_WINDOW_S = 5;
 const HR_PEAK_AFTER_S = 20;
@@ -301,6 +301,24 @@ export function detectBlocks(
   return out;
 }
 
+/** Au-delà, ce n'est plus une séance découpée à la main ou par la montre */
+const MAX_WATCH_LAPS = 120;
+
+/**
+ * Tous les tours de la montre [début s, durée s, distance m], quand les blocs de travail en viennent (séance structurée) : ils
+ * séparent un échauffement relancé, un tour lancé par erreur, une récupération et le retour au calme. Null sinon.
+ */
+export function watchLaps(laps: BlockLap[], blocks: (number | null)[][]): number[][] | null {
+  if (!blocks.length || laps.length > MAX_WATCH_LAPS) return null;
+  let t0 = 0;
+  const out = laps.map((l) => {
+    const start = t0;
+    t0 += l.timer;
+    return [Math.round(start), Math.round(l.timer), Math.round(l.distance)];
+  });
+  return blocks.every((b) => out.some((l) => l[0] === b[5] && l[1] === b[2])) ? out : null;
+}
+
 /** Enregistrement retenu : distance et chronomètre présents */
 type TimedRecord = NonNullable<FitData['records']>[number] & { distance: number; timer_time: number };
 
@@ -469,11 +487,9 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
   }
 
   // Blocs de travail (séance fractionnée), d'après les tours de la montre ou la vitesse ajustée à la pente
-  const blocks = detectBlocks(
-    time, dist, gapDist, hr,
-    (data.laps ?? []).map((l) => ({ distance: l.total_distance ?? 0, timer: l.total_timer_time ?? 0 })),
-    hasAlt ? { up: upCum, down: downCum } : null,
-  );
+  const blockLaps = (data.laps ?? []).map((l) => ({ distance: l.total_distance ?? 0, timer: l.total_timer_time ?? 0 }));
+  const blocks = detectBlocks(time, dist, gapDist, hr, blockLaps, hasAlt ? { up: upCum, down: downCum } : null);
+  const watch = watchLaps(blockLaps, blocks);
 
   // Temps de chaque kilomètre complet (interpolé au passage de chaque borne)
   const splits: number[] = [];
@@ -613,6 +629,7 @@ export function analyse(data: FitData, athlete: FitAthlete): FitDerived | null {
     lapCount: laps.length,
     lapCv,
     blocks,
+    ...(watch ? { watchLaps: watch } : {}),
     sensorTemp: temps.length ? Math.round(temps.reduce((a, b) => a + b, 0) / temps.length) : null,
     avgPower: session.avg_power ?? null,
     splits,

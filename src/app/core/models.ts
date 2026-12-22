@@ -124,6 +124,8 @@ export interface FitAnalysis {
    * ajustée à la pente lissée sur 30 s (k-means à 2 centres, ≥ 45 s ou 150 m au-dessus du seuil). Vide : sortie régulière.
    */
   blocks?: (number | null)[][];
+  /** Tours de la montre [début s, durée s, distance m], si les blocs en viennent */
+  watchLaps?: number[][];
   avgPower: number | null;
   /** Température moyenne du capteur de la montre (°C) */
   sensorTemp?: number | null;

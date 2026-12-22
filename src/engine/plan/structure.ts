@@ -169,7 +169,9 @@ const WARMUP_SLOWER = 1.1;
 
 /** Gain d'un appariement : toujours positif (apparier vaut mieux que sauter), plus fort quand durée ou distance se ressemblent */
 const PAIR_BASE = 0.1;
-const pairGain = (p: PlannedWork, d: DoneBlock) => PAIR_BASE + (p.sec ? likeness(d.sec, p.sec) : p.m ? likeness(d.m, p.m) : 1);
+/** 20 % plus lent que l'allure visée : un échauffement ou un retour au calme, même de la bonne durée */
+const TOO_SLOW = 1.2;
+const pairGain = (p: PlannedWork, d: DoneBlock) => PAIR_BASE + (p.pace && d.pace > p.pace[1] * TOO_SLOW ? 0 : p.sec ? likeness(d.sec, p.sec) : p.m ? likeness(d.m, p.m) : 1);
 
 /**
  * Appariement dans l'ordre, avec des blocs sautés de part et d'autre (alignement pondéré) : un bloc fait en trop
