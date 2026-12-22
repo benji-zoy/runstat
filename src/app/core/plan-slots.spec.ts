@@ -1,6 +1,6 @@
 import { compareStructure, doneBlocks, plannedWork } from '../../engine/plan/structure';
-import { alignSteps, lapNotes, suggestLinks } from './plan-slots';
-import { doneSteps, isStrayLap, stepBlocks } from './plan-view';
+import { alignSteps, lapNotes, regroup, suggestLinks } from './plan-slots';
+import { blockKey, doneSteps, isStrayLap, stepBlocks } from './plan-view';
 
 const EASY = 370;
 const run = (distanceKm: number, durationSec: number, blocks: number[][]) => ({ distanceKm, durationSec, fit: { blocks } });
@@ -124,6 +124,29 @@ describe('alignSteps', () => {
     it('séance suivie, ou échauffement vif : rien à proposer', () => {
       expect(suggest(HILL, saturday)).toEqual([]);
       expect(suggest("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2", run(11, 3390, [at(0, 900, 3.19), at(900, 480), at(1500, 480), at(2100, 480), at(2700, 690, 2.91)]))).toEqual([]);
+    });
+  });
+
+  describe('blocs corrigés à la main', () => {
+    const at = (start: number, sec: number, speed = 3.8) => [start * 3, sec * speed, sec, speed, 170, start];
+    const fixed = (steps: string, r: ReturnType<typeof run>, roles: [number, number][]) => {
+      const done = doneBlocks(r.fit.blocks, roles)!;
+      const checks = compareStructure(plannedWork(steps)!, done).checks;
+      const steps2 = regroup(doneSteps([r], EASY)!, checks, new Set(done.filter((d) => d.rep === 0).map(blockKey)));
+      return alignSteps(stepBlocks(steps, EASY, 197)!, steps2, checks).map((s) => [s.planned?.sec ?? null, Math.round(s.sec)]);
+    };
+
+    it('répétition coupée en deux : une seule case pleine, plus de bloc en trop', () => {
+      const r = run(11, 3300, [at(900, 480), at(1500, 300), at(1800, 180), at(2100, 480)]);
+      expect(fixed("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2", r, [[900, 1], [1500, 2], [1800, 2], [2100, 3]])).toEqual(
+        [[900, 900], [480, 480], [120, 120], [480, 480], [120, 120], [480, 480], [120, 120], [900, 600]]);
+    });
+
+    it('bloc ignoré retiré ; bloc fait avant son tour posé dans sa case', () => {
+      const r = run(9, 2500, [at(900, 180, 4.2), at(1260, 480), at(1900, 30)]);
+      const slots = fixed("15' Z2 + 8' @ 4:20-4:25 + 3' Z1 + 3' @ 3:50-4:00 + 10' Z2", r, [[900, 2], [1260, 1], [1900, 0]]);
+      expect(slots.every(([p]) => p !== null)).toBe(true);
+      expect([slots[1], slots[3]]).toEqual([[480, 480], [180, 180]]);
     });
   });
 });

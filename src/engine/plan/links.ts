@@ -1,6 +1,9 @@
 // Liens saisis à la main entre séances prévues et sorties faites (data-raw/plan-links.json) : types et clé des séances,
 // partagés par la validation de la saisie (entries.ts) et le rapprochement (match.ts).
 
+/** Rôle des blocs d'une sortie : [chrono de départ (s), répétition prévue à partir de 1, ou 0 : ignoré] ; bloc absent : aucune répétition */
+export type BlockRoles = [number, number][];
+
 /** Un lien manuel. Une séance ou une sortie n'apparaît que dans un seul lien. */
 export interface PlanLink {
   /** Clé de la séance prévue (`sessionKey`) */
@@ -9,6 +12,8 @@ export interface PlanLink {
   activity?: string;
   /** Sorties imposées à la séance (1 à 3) ; vide avec `missed` */
   activities?: string[];
+  /** Blocs corrigés à la main, par sortie de `activities` : remplacent l'appariement automatique des répétitions */
+  blocks?: Record<string, BlockRoles>;
   /** Séance déclarée manquée */
   missed?: boolean;
   /** Séance sautée volontairement (feu rouge, gêne…) */
@@ -28,6 +33,8 @@ export interface PlanLinksFile {
 }
 
 export const PLAN_LINKS_MAX = 2000;
+/** Blocs corrigés par sortie, et répétitions prévues, au plus */
+export const BLOCK_ROLES_MAX = 60;
 
 /** Nom d'une séance comparable d'une source à l'autre : minuscules, espaces réduits (comme mergeCalendars) */
 export const normalizeName = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase();

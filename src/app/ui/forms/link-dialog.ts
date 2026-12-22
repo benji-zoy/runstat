@@ -231,7 +231,7 @@ export class LinkDialogComponent {
     }
     if (c.id === this.initial() && !c.auto) {
       // Confirmer la détection en fait un choix : la question ne reviendra plus
-      if (this.match()?.sessions.some((s) => 'session' in t && s.key === t.session && s.origin === 'manual')) return this.dlg().close();
+      if (this.match()?.sessions.some((s) => ('session' in t ? s.key === t.session : s.runs.includes(t.run)) && s.origin === 'manual')) return this.dlg().close();
     }
     const file = this.data.data()?.planLinks;
     const next = c.auto

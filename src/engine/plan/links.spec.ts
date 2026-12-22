@@ -48,4 +48,17 @@ describe('validatePlanLinks', () => {
     expect(() => validatePlanLinks({ v: 1, links: many })).toThrow(/2000 liens/);
     expect(validatePlanLinks({ v: 1, links: many.slice(0, PLAN_LINKS_MAX) }).links).toHaveLength(PLAN_LINKS_MAX);
   });
+
+  it('blocs corrigés : par sortie du lien, [départ, répétition]', () => {
+    const ok = { ...link, blocks: { '482913': [[900, 1], [1500, 2], [1800, 2], [2700, 0]] } };
+    expect(validatePlanLinks({ v: 1, links: [ok] }).links[0]).toEqual(ok);
+    const bad = (blocks: unknown) => expect(() => validatePlanLinks({ v: 1, links: [{ ...link, blocks }] })).toThrow(/blocks/);
+    bad([]);
+    bad({ '999': [[900, 1]] });
+    bad({ '482913': [[900, 1, 2]] });
+    bad({ '482913': [[900, -1]] });
+    bad({ '482913': [[900.5, 1]] });
+    bad({ '482913': [[900, 1], [900, 2]] });
+    bad({ '482913': Array.from({ length: 61 }, (_, i) => [i, 1]) });
+  });
 });

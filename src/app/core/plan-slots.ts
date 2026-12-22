@@ -184,3 +184,27 @@ export function lapNotes(slots: Slot[], strays: number[][]): string[] {
   if (strays.length) notes.push(strays.length === 1 ? `Un tour de ${Math.max(1, strays[0][1])} s ignoré.` : `${strays.length} tours de quelques secondes ignorés.`);
   return notes;
 }
+
+/**
+ * Déroulé fait après une correction à la main : blocs ignorés retirés, blocs associés à une répétition réunis en un seul, posé
+ * dans l'ordre du prévu (une répétition faite plus tôt ou plus tard que prévu prend quand même sa case).
+ */
+export function regroup(done: StepBlock[], checks: BlockCheck[], ignored: ReadonlySet<string>): StepBlock[] {
+  const out = done.filter((d) => !d.key || !ignored.has(d.key));
+  let from = 0;
+  for (const { done: b } of checks) {
+    if (!b) continue;
+    const keys = (b.pieces ?? [b]).map(blockKey);
+    const parts = out.filter((d) => d.key && keys.includes(d.key));
+    if (!parts.length) continue;
+    const inOrder = out.findIndex((d, k) => k >= from && parts.includes(d));
+    const whole: StepBlock = { ...parts[0], sec: b.sec, m: b.m, level: Math.max(...parts.map((d) => d.level)), key: blockKey(b) };
+    // Repère : ce qui précède la place du bloc réuni, une fois ses morceaux retirés
+    let at = inOrder >= 0 ? inOrder : from < out.length && out[from].rest ? from + 1 : from;
+    at -= out.slice(0, at).filter((d) => parts.includes(d)).length;
+    for (const d of parts) out.splice(out.indexOf(d), 1);
+    out.splice(at, 0, whole);
+    from = at + 1;
+  }
+  return out;
+}

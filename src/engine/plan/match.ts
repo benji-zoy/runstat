@@ -4,7 +4,7 @@
 // Fonctions pures : les entrées sont préparées par l'appelant (classification des sorties, calendrier fusionné).
 
 import type { PlanKind } from './plan.ts';
-import { type PlanLink, normalizeName, sessionKey } from './links.ts';
+import { type BlockRoles, type PlanLink, normalizeName, sessionKey } from './links.ts';
 import { type BlockCheck, type PlannedWork, compareStructure, doneBlocks, plannedWork } from './structure.ts';
 
 // ---------------------------------------------------------------------------
@@ -376,7 +376,8 @@ function solve(options: Option[][], forbid?: [number, number]): Solution {
 // Complétion
 // ---------------------------------------------------------------------------
 
-export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number): Completion {
+/** `roles` : blocs corrigés à la main, par sortie (`PlanLink.blocks`) */
+export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number, roles?: Record<string, BlockRoles>): Completion {
   const kind = kindOf(s);
   const durationSec = runs.reduce((t, r) => t + r.durationSec, 0);
   const distanceKm = runs.reduce((t, r) => t + r.distanceKm, 0);
@@ -387,7 +388,7 @@ export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number): C
   const total = zones ? zones.reduce((a, b) => a + b, 0) : 0;
   const hard = zones && total > 0 ? (zones[3] + zones[4]) / total : null;
   const work = workOf(s);
-  const done = doneBlocks(joinedBlocks(runs));
+  const done = joinedBlocks(runs) && runs.flatMap((r) => doneBlocks(r.blocks, roles && (roles[r.id] ?? []))!);
   const st = work && done && kind === 'quality' ? compareStructure(work, done, hrMax) : null;
   // Footing avec du travail prévu (lignes droites, accélérations) : chaque bloc et la minute de récupération qui le suit font
   // monter la FC, ce temps-là est permis en plus en zones 4 et 5
@@ -538,7 +539,7 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
       return { ...base, state: done ? 'done' : dayNum(s.date) >= tDay ? 'upcoming' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };
     }
     if (slot) {
-      const c = completion(s, slot.runs, hrMax);
+      const c = completion(s, slot.runs, hrMax, l?.blocks);
       return {
         ...base,
         state: c.global === null || c.global >= DONE_THRESHOLD ? 'done' : 'adapted',

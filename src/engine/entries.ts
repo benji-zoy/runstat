@@ -3,7 +3,7 @@
 // Seuls les champs connus sont gardés, jamais de nom d'un autre coureur.
 import { ACTIVITY_ID, ACTIVITY_SOURCES, HEALTH_SOURCES } from './sources.ts';
 import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts';
-import { PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
+import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
   errors: string[];
@@ -370,7 +370,7 @@ export function validatePlanLinks(body: unknown): PlanLinksFile {
   const links = list.map((l, i) => {
     const p = `lien ${i + 1} · `;
     const r = reader(l, p, errors);
-    r.unknown(['session', 'activity', 'activities', 'missed', 'skipped', 'reason', 'unplanned', 'done', 'at']);
+    r.unknown(['session', 'activity', 'activities', 'blocks', 'missed', 'skipped', 'reason', 'unplanned', 'done', 'at']);
     const session = r.str('session', { pattern: SESSION_KEY, msg: 'clé « AAAA-MM-JJ|nom » attendue' });
     const activity = r.str('activity', { pattern: ACTIVITY_ID, msg: 'identifiant de sortie invalide' });
     let activities: string[] | undefined;
@@ -378,6 +378,17 @@ export function validatePlanLinks(body: unknown): PlanLinksFile {
     if (raw != null) {
       if (!Array.isArray(raw) || raw.length > 3 || raw.some((a) => typeof a !== 'string' || !ACTIVITY_ID.test(a))) errors.push(`${p}activities : 0 à 3 identifiants de sortie attendus`);
       else activities = raw;
+    }
+    let blocks: Record<string, number[][]> | undefined;
+    const roles = r.raw('blocks');
+    if (roles != null) {
+      const int = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
+      const ok = typeof roles === 'object' && !Array.isArray(roles) && Object.entries(roles).every(([id, list]) =>
+        activities?.includes(id) && Array.isArray(list) && list.length <= BLOCK_ROLES_MAX
+        && list.every((b) => Array.isArray(b) && b.length === 2 && int(b[0], 604_800) && int(b[1], BLOCK_ROLES_MAX))
+        && new Set(list.map((b) => b[0])).size === list.length);
+      if (ok) blocks = roles as Record<string, number[][]>;
+      else errors.push(`${p}blocks : pour chaque sortie du lien, [départ s, répétition] attendus`);
     }
     const missed = r.bool('missed');
     const skipped = r.bool('skipped');
@@ -397,7 +408,7 @@ export function validatePlanLinks(body: unknown): PlanLinksFile {
       if (acts.has(a)) errors.push(`${p}sortie ${a} déjà dans un autre lien`);
       acts.add(a);
     }
-    return clean({ session, activity, activities, missed, skipped, reason, unplanned, done, at });
+    return clean({ session, activity, activities, blocks, missed, skipped, reason, unplanned, done, at });
   });
   if (errors.length) throw new InvalidEntry(errors);
   return { v: 1, links } as PlanLinksFile;

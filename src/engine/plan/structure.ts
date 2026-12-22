@@ -1,6 +1,7 @@
 // Structure d'une séance : blocs de travail prévus (étapes du plan) face aux blocs faits (fit.blocks de l'analyse FIT).
 // Spec : docs/spec-rapprochement-plan.md § 5.3 (score de structure) et § 8 (complétion bloc par bloc).
 
+import type { BlockRoles } from './links.ts';
 import { Step, StepPart, parseSteps } from './plan.ts';
 
 /** Bloc de travail prévu : durée ou distance, cible d'allure (s/km) ou de FC facultative */
@@ -28,6 +29,10 @@ export interface DoneBlock {
   /** Pic de FC, et FC moyenne sans la première minute ; null pour une analyse d'avant FIT_VERSION 11 */
   hrPeak: number | null;
   hrSettled: number | null;
+  /** Corrigé à la main : répétition prévue (à partir de 1), 0 ignoré, null aucune ; absent : appariement automatique */
+  rep?: number | null;
+  /** Blocs additionnés à la main dans celui-ci */
+  pieces?: DoneBlock[];
 }
 
 /** FC qui a servi à juger un bloc : pic, moyenne sans la première minute, moyenne */
@@ -114,12 +119,13 @@ export function plannedWork(steps: string | null | undefined): PlannedWork[] | n
   return out;
 }
 
-/** Blocs faits lus dans fit.blocks ; null si la sortie n'a pas d'analyse récente (structure inconnue) */
-export function doneBlocks(raw: (number | null)[][] | null | undefined): DoneBlock[] | null {
+/** Blocs faits lus dans fit.blocks, avec leur rôle corrigé à la main (`roles`) ; null si la sortie n'a pas d'analyse récente (structure inconnue) */
+export function doneBlocks(raw: (number | null)[][] | null | undefined, roles?: BlockRoles): DoneBlock[] | null {
   if (!Array.isArray(raw)) return null;
   return raw
     .filter((b) => typeof b[1] === 'number' && typeof b[2] === 'number' && typeof b[3] === 'number' && b[3]! > 0)
-    .map((b) => ({ startM: b[0] ?? 0, startSec: typeof b[5] === 'number' ? b[5] : null, m: b[1]!, sec: b[2]!, pace: 1000 / b[3]!, hr: b[4] ?? null, hrPeak: b[8] ?? null, hrSettled: b[9] ?? null }));
+    .map((b) => ({ startM: b[0] ?? 0, startSec: typeof b[5] === 'number' ? b[5] : null, m: b[1]!, sec: b[2]!, pace: 1000 / b[3]!, hr: b[4] ?? null, hrPeak: b[8] ?? null, hrSettled: b[9] ?? null,
+      ...(roles ? { rep: roles.find((r) => r[0] === b[5])?.[1] ?? null } : {}) }));
 }
 
 /** Ressemblance de deux volumes : 1 à l'identique, 0 à moitié ou au double (même formule que le volume, § 5.2) */
@@ -197,12 +203,38 @@ function align(planned: PlannedWork[], done: DoneBlock[]): number[] {
   return pairs;
 }
 
-/** Compare les blocs prévus et les blocs faits, appariés dans l'ordre (voir `align`). Sans `hrMax`, une cible en zone n'est pas jugée */
-export function compareStructure(planned: PlannedWork[], done: DoneBlock[], hrMax?: number): StructureResult {
+/** Plusieurs blocs faits pour une même répétition : durées et distances additionnées, FC pondérée par la durée, pic le plus haut */
+function merge(list: DoneBlock[]): DoneBlock {
+  if (list.length === 1) return list[0];
+  const sum = (f: (d: DoneBlock) => number) => list.reduce((t, d) => t + f(d), 0);
+  const mean = (f: (d: DoneBlock) => number | null) => {
+    const known = list.filter((d) => f(d) !== null);
+    return known.length ? Math.round(known.reduce((t, d) => t + f(d)! * d.sec, 0) / known.reduce((t, d) => t + d.sec, 0)) : null;
+  };
+  const peaks = list.map((d) => d.hrPeak).filter((h): h is number => h !== null);
+  const m = sum((d) => d.m), sec = sum((d) => d.sec);
+  // FC stable : un bloc court n'en a pas, sa moyenne la remplace
+  return { ...list[0], m, sec, pace: sec / (m / 1000), hr: mean((d) => d.hr), hrPeak: peaks.length ? Math.max(...peaks) : null, hrSettled: mean((d) => d.hrSettled ?? d.hr), pieces: list };
+}
+
+/**
+ * Compare les blocs prévus et les blocs faits, appariés dans l'ordre (voir `align`), ou selon les rôles corrigés à la main (`rep`).
+ * Sans `hrMax`, une cible en zone n'est pas jugée.
+ */
+export function compareStructure(planned: PlannedWork[], doneIn: DoneBlock[], hrMax?: number): StructureResult {
+  const fixed = doneIn.some((d) => d.rep !== undefined);
+  let done = doneIn.filter((d) => d.rep !== 0);
   if (!planned.length) {
     return { b: done.length ? EASY_WITH_BLOCKS : 1, intensity: null, structure: 100, checks: [], extra: done.length };
   }
-  const pairs = align(planned, done);
+  let pairs: number[];
+  if (fixed) {
+    const reps = planned.map((_, i) => done.filter((d) => d.rep === i + 1));
+    const loose = done.filter((d) => !d.rep || d.rep > planned.length);
+    let n = 0;
+    pairs = reps.map((r) => (r.length ? n++ : -1));
+    done = [...reps.filter((r) => r.length).map(merge), ...loose];
+  } else pairs = align(planned, done);
   const paired = pairs.filter((j) => j >= 0).length;
   // Bloc fait non apparié nettement plus lent que les répétitions (échauffement, retour au calme lus comme un bloc) :
   // ni compté en trop, ni pénalisé

@@ -297,3 +297,26 @@ describe('outils', () => {
     expect(weekOf('2026-12-14')).toBe('2026-12-14');
   });
 });
+
+describe('blocs corrigés à la main', () => {
+  const s = { date: '2026-12-15', name: "Seuil 3 × 8'", kind: 'quality' as const, durationSec: 3600, distanceKm: null, steps: "15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2" };
+  const b = (start: number, sec: number, hr: number) => [start * 3, sec * 3.8, sec, 3.8, hr, start, 0, 0, hr + 5, null];
+  const run = { id: '1', date: '2026-12-15', durationSec: 3420, distanceKm: 11, type: 'interval' as const, blocks: [b(900, 480, 170), b(1500, 300, 172), b(1800, 180, 176), b(2100, 480, 177), b(2700, 20, 150)] };
+  const of = (blocks?: Record<string, [number, number][]>) =>
+    matchPlan([s], [run], [{ session: sessionKey(s.date, s.name), activities: ['1'], at: '2026-12-15T20:00:00Z', ...(blocks ? { blocks } : {}) }], '2026-12-22').sessions[0].completion!;
+
+  it('durées additionnées, bloc ignoré, volume inchangé', () => {
+    const auto = of(), c = of({ '1': [[900, 1], [1500, 2], [1800, 2], [2100, 3], [2700, 0]] });
+    expect(auto.extra).toBe(2);
+    expect(c.extra).toBe(0);
+    expect(c.checks!.map((x) => [x.done?.sec, x.status])).toEqual([[480, 'ok'], [480, 'ok'], [480, 'ok']]);
+    expect(c.checks![1].done).toMatchObject({ startSec: 1500, hr: 174, hrPeak: 181 });
+    expect(c.volume).toBe(auto.volume);
+  });
+
+  it('répétition laissée vide : manquante ; répétition disparue du plan : bloc en trop', () => {
+    const c = of({ '1': [[900, 2], [2100, 9], [1500, 0], [1800, 0], [2700, 0]] });
+    expect(c.checks!.map((x) => x.status)).toEqual(['missing', 'ok', 'missing']);
+    expect(c.extra).toBe(1);
+  });
+});
