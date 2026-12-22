@@ -1,6 +1,6 @@
 import { PlanLink, PlanLinksFile, sessionKey } from '../../engine/plan/links';
 import { PlanMatch, SessionMatch, SessionState, weekOf } from '../../engine/plan/match';
-import { doneBlocks } from '../../engine/plan/structure';
+import { ZONE_HR, doneBlocks } from '../../engine/plan/structure';
 import { PlanKind, Step, StepPart, parseSteps } from '../../engine/plan/plan';
 import { Activity, PlannedSession } from './models';
 import { duration } from './format';
@@ -153,10 +153,7 @@ const zoneOfPace = (paceSec: number, easyPace: number) => {
   const r = easyPace / paceSec;
   return r >= 1.42 ? 5 : r >= 1.25 ? 4 : r >= 1.15 ? 3 : r >= 0.9 ? 2 : 1;
 };
-const zoneOfHr = (hr: number, hrMax: number) => {
-  const p = hr / hrMax;
-  return p >= 0.9 ? 5 : p >= 0.84 ? 4 : p >= 0.78 ? 3 : p >= 0.7 ? 2 : 1;
-};
+const zoneOfHr = (hr: number, hrMax: number) => 1 + ZONE_HR.filter((z) => hr / hrMax >= z).length;
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 
 /** Blocs à dessiner d'après les étapes (« 15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1 »), null si illisibles */

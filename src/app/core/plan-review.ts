@@ -220,7 +220,7 @@ export function planReview(i: ReviewInput): PlanReview {
   const fast = checks.filter((c) => c.status === 'fast').length;
   const ok = checks.filter((c) => c.status === 'ok').length;
   if (checks.length >= 4 && fast >= 3 && fast / checks.length >= FAST_SHARE) {
-    fix.push({ rank: 6, id: 'reps-fast', text: 'Fractions plus rapides que prévu : la séance suivante en pâtit', proof: `${fast} blocs sur ${checks.length} au-delà de la cible` });
+    fix.push({ rank: 6, id: 'reps-fast', text: 'Fractions plus intenses que prévu : la séance suivante en pâtit', proof: `${fast} blocs sur ${checks.length} au-delà de la cible` });
   } else if (checks.length >= 4 && ok / checks.length >= 0.8) {
     keep.push({ rank: 3, id: 'reps-fast', text: 'Fractions dans la cible', proof: `${ok} blocs sur ${checks.length}` });
   }

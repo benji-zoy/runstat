@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import { sessionKey } from '../../engine/plan/links';
 import { weekOf } from '../../engine/plan/match';
-import { compareStructure, doneBlocks, plannedWork } from '../../engine/plan/structure';
+import { BlockCheck, compareStructure, doneBlocks, plannedWork } from '../../engine/plan/structure';
 import { alignSteps } from '../core/plan-slots';
 import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
@@ -123,16 +123,19 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
                     @if (c.done; as d) {
                       <td class="m">{{ num(d.m) }} m · {{ clock(d.sec) }}</td>
                       <td class="m">{{ pace(d.pace) }}</td>
-                      <td class="m">{{ d.hr ?? '–' }}</td>
+                      <td class="m" [title]="c.hr ? hrHint[c.hr.by] : ''">{{ c.hr && c.hr.by !== 'mean' ? hrWord[c.hr.by] + ' ' + c.hr.bpm : (d.hr ?? '–') }}</td>
                     } @else {
                       <td colspan="3" class="muted">non fait</td>
                     }
-                    <td><span class="st">{{ statusLabel[c.status] }}</span></td>
+                    <td><span class="st">{{ c.hr && c.status === 'fast' ? 'FC haute' : c.hr && c.status === 'slow' ? 'FC basse' : statusLabel[c.status] }}</span></td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
+          @if (shortHr(checks)) {
+            <p class="muted small note">Le cœur met une à deux minutes à monter : un bloc de 2 min au plus est jugé sur son pic de FC (jusqu'à 20 s après), un bloc de 2 à 4 min sans sa première minute (« stable »).</p>
+          }
         </section>
       }
 
@@ -291,6 +294,9 @@ export class SessionPage {
   protected readonly done = computed(() => doneSteps(this.runs(), this.sci.loadRates().easyPace));
   protected readonly doneSec = computed(() => this.runs().reduce((t, a) => t + a.durationSec, 0) || null);
   protected readonly statusLabel = { ok: 'dans la cible', fast: 'trop vite', slow: 'trop lent', missing: 'manquant', free: 'fait' } as const;
+  protected readonly hrWord = { peak: 'pic', settled: 'stable', mean: '' } as const;
+  protected readonly hrHint = { peak: 'Pic de FC du bloc', settled: 'FC moyenne sans la première minute', mean: 'FC moyenne' } as const;
+  protected shortHr = (checks: BlockCheck[]) => checks.some((c) => c.hr && c.hr.by !== 'mean');
 
   /** Plan importé (objectif ou cycle) qui contient la séance : elle se modifie dans RunStat */
   protected readonly target = computed<PlanTarget | null>(() => {

@@ -114,7 +114,7 @@ export class ScienceService {
   readonly planMatch = computed<PlanMatch | null>(() => {
     const cal = this.planCalendar();
     if (!cal.length) return null;
-    return matchPlan(cal, this.matchRuns(), this.store.data()?.planLinks?.links ?? [], isoDay(this.today));
+    return matchPlan(cal, this.matchRuns(), this.store.data()?.planLinks?.links ?? [], isoDay(this.today), this.athlete().hrMax);
   });
   /** État de chaque séance, par clé */
   readonly planStates = computed(() => new Map<string, SessionState>((this.planMatch()?.sessions ?? []).map((m) => [m.key, m.state])));

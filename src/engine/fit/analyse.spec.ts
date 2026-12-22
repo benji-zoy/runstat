@@ -48,7 +48,7 @@ describe('blocs de travail', () => {
     const data = await parseFit(fractionneFit);
     expect(data.laps?.length).toBe(14);
     const r = analyse(data, athlete)!;
-    expect(r.v).toBe(10);
+    expect(r.v).toBe(11);
     expect(r.lapCv).toBeGreaterThan(0.12);
     expect(r.blocks.length).toBe(6);
     for (const [start, d, t, v, hr] of r.blocks) {
@@ -96,6 +96,27 @@ describe('blocs de travail', () => {
     }
   });
 
+  it('pic de FC d’un bloc court (jusqu’à 20 s après), FC sans la première minute d’un bloc long', () => {
+    // 1 Hz : 10 min faciles, 4 × (30 s vite / 120 s lent), 4 × (180 s vite / 120 s lent) ; la FC monte avec 10 s de retard
+    const speeds: number[] = [...Array(600).fill(2.5)], hr: (number | null)[] = [...Array(600).fill(140)];
+    const laps = [{ distance: 1500, timer: 600 }];
+    for (const s of [30, 30, 30, 30, 180, 180, 180, 180]) {
+      speeds.push(...Array(s).fill(4.5), ...Array(120).fill(1.5));
+      hr.push(...Array(10).fill(140), ...Array.from({ length: s }, (_, k) => Math.min(180, 141 + k)), ...Array(110).fill(140));
+      laps.push({ distance: 4.5 * s, timer: s }, { distance: 180, timer: 120 });
+    }
+    hr[620] = 230; // point aberrant du capteur
+    const time = speeds.map((_, k) => k), dist: number[] = [];
+    speeds.reduce((d, v, k) => ((dist[k] = d), d + v), 0);
+    const blocks = detectBlocks(time, dist, dist, hr, laps);
+    expect(blocks.length).toBe(8);
+    expect(blocks[1][4]).toBeLessThan(150);
+    expect(blocks[1].slice(8)).toEqual([168, null]);
+    expect(blocks[0][8]).toBeLessThan(175);
+    expect(blocks[7][4]).toBeLessThan(175);
+    expect(blocks[7].slice(8)).toEqual([180, 180]);
+  });
+
   it('D+ et D− de chaque bloc : répétitions en côte, retours en descente', () => {
     // 1 Hz : 10 min à 2 m/s sur le plat, puis 6 × (60 s en montée à 6 % à 3 m/s / 120 s de retour à 1,5 m/s), altitude lissée par detectBlocks
     const speeds: number[] = [...Array(600).fill(2)];
@@ -115,7 +136,7 @@ describe('blocs de travail', () => {
       expect(b[7]).toBe(0);
     }
     // Sans altitude : null
-    expect(detectBlocks(time, dist, gap, speeds.map(() => 160), laps)[0].slice(6)).toEqual([null, null]);
+    expect(detectBlocks(time, dist, gap, speeds.map(() => 160), laps)[0].slice(6, 8)).toEqual([null, null]);
   });
 
   it('sortie régulière : aucun bloc, avec ou sans tours', async () => {

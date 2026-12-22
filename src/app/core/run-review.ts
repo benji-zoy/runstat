@@ -87,7 +87,7 @@ export function runReview(i: RunReviewInput): RunReview {
   const fast = checks.filter((x) => x.status === 'fast').length;
   const ok = checks.filter((x) => x.status === 'ok').length;
   if (checks.length >= 3 && fast >= 2 && fast / checks.length >= FAST_SHARE) {
-    fix.push({ rank: 3, id: 'reps-fast', text: 'Fractions plus rapides que la cible', proof: `${fast} blocs sur ${checks.length} : plus vite ne travaille pas mieux la qualité visée, et fatigue pour la suivante` });
+    fix.push({ rank: 3, id: 'reps-fast', text: 'Fractions plus intenses que la cible', proof: `${fast} blocs sur ${checks.length} : plus fort ne travaille pas mieux la qualité visée, et fatigue pour la suivante` });
   } else if (checks.length >= 3 && ok / checks.length >= 0.8) {
     keep.push({ rank: 2, id: 'reps-fast', text: 'Fractions dans la cible', proof: `${ok} blocs sur ${checks.length}` });
   }

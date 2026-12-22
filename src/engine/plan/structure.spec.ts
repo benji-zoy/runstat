@@ -57,6 +57,31 @@ describe('structure', () => {
     expect(r.checks.filter((c) => c.planned.m === 100).every((c) => c.status === 'ok')).toBe(true);
   });
 
+  it('cible en zone ou en FC : bloc court jugé sur son pic, pas sur sa moyenne', () => {
+    // Côte du 19 déc. 2026 (FC max 197, Z5 dès 177) : moyennes de 143 à 158, pics de 177 à 183
+    const hills = (peaks: (number | null)[]) => doneBlocks(peaks.map((p, i) => [3700 + 280 * i, 120, 28, 4.3, 150, 1273 + 148 * i, 7, 0, p, null]))!;
+    const peaks = [179, 183, 181, 182, 181, 182, 177, 178];
+    for (const steps of ["20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2", "20' Z2 + 8×(120 m @ FC 177-197 / 2' Z1) + 15' Z2"]) {
+      const r = compareStructure(plannedWork(steps)!, hills(peaks), 197);
+      expect(r.intensity).toBe(100);
+      expect(r.checks[0]).toMatchObject({ status: 'ok', hr: { bpm: 179, by: 'peak' } });
+    }
+    const z5 = plannedWork("8×(120 m Z5 / 2' Z1)")!;
+    // Un peu sous la zone : moitié ; loin dessous : rien ; analyse d'avant le pic, ou FC max inconnue : pas jugé
+    expect(compareStructure(z5, hills(Array(8).fill(168)), 197)).toMatchObject({ intensity: 50, checks: expect.arrayContaining([expect.objectContaining({ status: 'slow' })]) });
+    expect(compareStructure(z5, hills(Array(8).fill(150)), 197).intensity).toBe(0);
+    expect(compareStructure(z5, hills(Array(8).fill(null)), 197).intensity).toBeNull();
+    expect(compareStructure(z5, hills(peaks)).intensity).toBeNull();
+  });
+
+  it('bloc de 2 à 4 min : sans la première minute ; plus long : moyenne ; ligne droite : pas jugée', () => {
+    const one = (steps: string, sec: number) => compareStructure(plannedWork(steps)!, doneBlocks([[0, sec * 4, sec, 4, 160, 0, 0, 0, 185, 172]])!, 197).checks[0];
+    expect(one("4×(3' Z4 / 2' Z1)", 180)).toMatchObject({ status: 'ok', hr: { bpm: 172, by: 'settled' } });
+    expect(one("3×(8' Z4 / 2' Z1)", 480)).toMatchObject({ status: 'slow', hr: { bpm: 160, by: 'mean' } });
+    expect(one("4×(3' Z3 / 2' Z1)", 180).status).toBe('fast');
+    expect(one('6×(80 m Z5 / 1\' Z1)', 18).status).toBe('free');
+  });
+
   it('footing face à une sortie régulière ou fractionnée', () => {
     expect(compareStructure([], []).b).toBe(1);
     expect(compareStructure([], doneBlocks(reps(252))!).b).toBe(0.2);

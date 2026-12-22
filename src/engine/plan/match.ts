@@ -376,7 +376,7 @@ function solve(options: Option[][], forbid?: [number, number]): Solution {
 // Complétion
 // ---------------------------------------------------------------------------
 
-export function completion(s: MatchSession, runs: MatchRun[]): Completion {
+export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number): Completion {
   const kind = kindOf(s);
   const durationSec = runs.reduce((t, r) => t + r.durationSec, 0);
   const distanceKm = runs.reduce((t, r) => t + r.distanceKm, 0);
@@ -388,7 +388,7 @@ export function completion(s: MatchSession, runs: MatchRun[]): Completion {
   const hard = zones && total > 0 ? (zones[3] + zones[4]) / total : null;
   const work = workOf(s);
   const done = doneBlocks(joinedBlocks(runs));
-  const st = work && done && kind === 'quality' ? compareStructure(work, done) : null;
+  const st = work && done && kind === 'quality' ? compareStructure(work, done, hrMax) : null;
   // Footing avec du travail prévu (lignes droites, accélérations) : chaque bloc et la minute de récupération qui le suit font
   // monter la FC, ce temps-là est permis en plus en zones 4 et 5
   const plannedHardSec = (work ?? []).reduce((t, b) => t + (b.sec ?? (b.m ? (b.m / 1000) * (b.pace?.[1] ?? 240) : 0)) + STRIDE_HR_SEC, 0);
@@ -425,10 +425,10 @@ export function completion(s: MatchSession, runs: MatchRun[]): Completion {
 // ---------------------------------------------------------------------------
 
 /**
- * Rapproche les séances prévues et les sorties. `today` : AAAA-MM-JJ. Les sorties postérieures à aujourd'hui sont ignorées.
+ * Rapproche les séances prévues et les sorties. `today` : AAAA-MM-JJ ; `hrMax` : juge les blocs prévus en zone. Les sorties postérieures à aujourd'hui sont ignorées.
  * Les liens manuels passent d'abord ; les semaines sont traitées dans l'ordre, une sortie ne sert qu'une fois.
  */
-export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string): PlanMatch {
+export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string, hrMax?: number): PlanMatch {
   const tDay = dayNum(today);
   const sessions = [...sessionsIn].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   const runs = runsIn.filter((r) => r.date <= today).sort((a, b) => a.date.localeCompare(b.date) || (a.startSec ?? 0) - (b.startSec ?? 0));
@@ -538,7 +538,7 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
       return { ...base, state: done ? 'done' : dayNum(s.date) >= tDay ? 'upcoming' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };
     }
     if (slot) {
-      const c = completion(s, slot.runs);
+      const c = completion(s, slot.runs, hrMax);
       return {
         ...base,
         state: c.global === null || c.global >= DONE_THRESHOLD ? 'done' : 'adapted',

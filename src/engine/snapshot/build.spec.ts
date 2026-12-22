@@ -86,7 +86,7 @@ describe('chronologies (comparaison de tracés)', () => {
     const storage = await load(memoryStorage(), corosRaw());
     const { result } = await rebuild(storage);
     expect(Object.keys(result.timelines)).toEqual(['100003']);
-    expect(result.timelines['100003']).toMatch(/^10-841-\d+$/);
+    expect(result.timelines['100003']).toMatch(/^11-841-\d+$/);
     const gz = await storage.snapshot.read('timelines/100003.json.gz');
     const points = JSON.parse(new TextDecoder().decode(await gunzip(gz!)));
     expect(points.length).toBe(841);

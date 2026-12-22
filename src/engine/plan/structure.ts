@@ -9,11 +9,13 @@ export interface PlannedWork {
   m: number | null;
   pace?: [number, number];
   hr?: [number, number];
+  /** Zone visée (3 à 5), traduite en FC par `ZONE_HR` */
+  zone?: number;
   /** Libellé lisible (« 1000 m @ 4:10-4:15 ») */
   label: string;
 }
 
-/** Bloc fait, tel que l'écrit l'analyse FIT : [début m, distance m, durée s, vitesse m/s, FC moyenne | null, début s] */
+/** Bloc fait, tel que l'écrit l'analyse FIT (`FitDerived.blocks`) */
 export interface DoneBlock {
   startM: number;
   /** Chrono au début du bloc (s depuis le départ) ; null pour une analyse d'avant FIT_VERSION 9 */
@@ -23,6 +25,15 @@ export interface DoneBlock {
   /** Allure (s/km) */
   pace: number;
   hr: number | null;
+  /** Pic de FC, et FC moyenne sans la première minute ; null pour une analyse d'avant FIT_VERSION 11 */
+  hrPeak: number | null;
+  hrSettled: number | null;
+}
+
+/** FC qui a servi à juger un bloc : pic, moyenne sans la première minute, moyenne */
+export interface JudgedHr {
+  bpm: number;
+  by: 'peak' | 'settled' | 'mean';
 }
 
 export type BlockStatus = 'ok' | 'fast' | 'slow' | 'missing' | 'free';
@@ -33,6 +44,8 @@ export interface BlockCheck {
   done: DoneBlock | null;
   /** ok : dans la cible ; fast / slow : hors cible ; missing : pas fait ; free : sans cible mesurable */
   status: BlockStatus;
+  /** Bloc jugé à la FC : la valeur retenue */
+  hr?: JudgedHr;
 }
 
 export interface StructureResult {
@@ -53,6 +66,15 @@ export const PACE_TOLERANCE = 5;
 export const TOO_FAST = 10;
 /** Tolérance de FC : ± 3 % */
 export const HR_TOLERANCE = 0.03;
+/** Un peu sous la FC visée (jusqu'à 8 %) : le bloc compte pour moitié, le capteur et l'inertie du cœur ne disent pas mieux */
+const HR_NEAR = 0.08;
+/** Début de chaque zone, en part de la FC max : Z2, Z3, Z4, Z5 */
+export const ZONE_HR = [0.7, 0.78, 0.84, 0.9];
+/** Le cœur met une à deux minutes à monter : pic jusqu'à 2 min d'effort, moyenne sans la première minute jusqu'à 4 min */
+const HR_PEAK_MAX_SEC = 120;
+const HR_SETTLED_MAX_SEC = 240;
+/** Sous 20 s (lignes droites), la FC ne dit rien de l'effort */
+const HR_MIN_SEC = 20;
 /** Score de structure d'une séance sans bloc face à une sortie qui en a (§ 5.3) */
 export const EASY_WITH_BLOCKS = 0.2;
 
@@ -67,6 +89,7 @@ function workOf(s: Step): PlannedWork {
     m: s.target.type === 'distance' ? s.target.m : null,
     ...(it?.type === 'pace' ? { pace: [Math.min(it.from, it.to), Math.max(it.from, it.to)] as [number, number] } : {}),
     ...(it?.type === 'hr' ? { hr: [Math.min(it.from, it.to), Math.max(it.from, it.to)] as [number, number] } : {}),
+    ...(it?.type === 'zone' && it.zone >= 3 ? { zone: Math.min(5, it.zone) } : {}),
     label: what + how,
   };
 }
@@ -96,7 +119,7 @@ export function doneBlocks(raw: (number | null)[][] | null | undefined): DoneBlo
   if (!Array.isArray(raw)) return null;
   return raw
     .filter((b) => typeof b[1] === 'number' && typeof b[2] === 'number' && typeof b[3] === 'number' && b[3]! > 0)
-    .map((b) => ({ startM: b[0] ?? 0, startSec: typeof b[5] === 'number' ? b[5] : null, m: b[1]!, sec: b[2]!, pace: 1000 / b[3]!, hr: b[4] ?? null }));
+    .map((b) => ({ startM: b[0] ?? 0, startSec: typeof b[5] === 'number' ? b[5] : null, m: b[1]!, sec: b[2]!, pace: 1000 / b[3]!, hr: b[4] ?? null, hrPeak: b[8] ?? null, hrSettled: b[9] ?? null }));
 }
 
 /** Ressemblance de deux volumes : 1 à l'identique, 0 à moitié ou au double (même formule que le volume, § 5.2) */
@@ -108,27 +131,36 @@ const likeness = (done: number, planned: number) => (done > 0 && planned > 0 ? M
  */
 export const paceTolerance = (m: number) => Math.max(PACE_TOLERANCE, m > 0 ? 1500 / m : PACE_TOLERANCE);
 
-function statusOf(p: PlannedWork, d: DoneBlock): BlockStatus {
-  if (p.pace) {
-    const tol = paceTolerance(d.m);
-    if (d.pace < p.pace[0] - tol) return 'fast';
-    if (d.pace > p.pace[1] + tol) return 'slow';
-    return 'ok';
-  }
-  if (p.hr && d.hr !== null) {
-    if (d.hr > p.hr[1] * (1 + HR_TOLERANCE)) return 'fast';
-    if (d.hr < p.hr[0] * (1 - HR_TOLERANCE)) return 'slow';
-    return 'ok';
-  }
-  return 'free';
+/** FC à comparer à la cible, selon la durée du bloc ; null si elle n'est pas mesurable */
+function judgedHr(d: DoneBlock): JudgedHr | null {
+  const [bpm, by] = d.sec <= HR_PEAK_MAX_SEC ? [d.hrPeak, 'peak' as const] : d.sec <= HR_SETTLED_MAX_SEC ? [d.hrSettled, 'settled' as const] : [d.hr, 'mean' as const];
+  return bpm === null || d.sec < HR_MIN_SEC ? null : { bpm, by };
 }
 
-/** Note d'un bloc au regard de sa cible : 1 dans la cible, ½ beaucoup trop vite, ¾ un peu trop vite, 0 trop lent ou manquant */
-function hitOf(c: BlockCheck): number | null {
+/** FC visée par un bloc : la sienne, sinon celle de sa zone (Z5 : pas de plafond) */
+function hrTarget(p: PlannedWork, hrMax: number | undefined): [number, number] | null {
+  if (p.hr) return p.hr;
+  if (!p.zone || !hrMax) return null;
+  return [Math.round(ZONE_HR[p.zone - 2] * hrMax), p.zone < 5 ? Math.round(ZONE_HR[p.zone - 1] * hrMax) : Infinity];
+}
+
+function judge(p: PlannedWork, d: DoneBlock, hrMax: number | undefined): Pick<BlockCheck, 'status' | 'hr'> {
+  if (p.pace) {
+    const tol = paceTolerance(d.m);
+    return { status: d.pace < p.pace[0] - tol ? 'fast' : d.pace > p.pace[1] + tol ? 'slow' : 'ok' };
+  }
+  const target = hrTarget(p, hrMax);
+  const hr = target && judgedHr(d);
+  if (!hr) return { status: 'free' };
+  return { status: hr.bpm > target[1] * (1 + HR_TOLERANCE) ? 'fast' : hr.bpm < target[0] * (1 - HR_TOLERANCE) ? 'slow' : 'ok', hr };
+}
+
+/** Note d'un bloc au regard de sa cible : 1 dans la cible, ½ beaucoup trop vite ou FC un peu basse, ¾ un peu trop vite, 0 trop lent ou manquant */
+function hitOf(c: BlockCheck, hrMax: number | undefined): number | null {
   if (c.status === 'missing') return 0;
   if (c.status === 'free') return null;
   if (c.status === 'ok') return 1;
-  if (c.status === 'slow') return 0;
+  if (c.status === 'slow') return c.hr && c.hr.bpm >= hrTarget(c.planned, hrMax)![0] * (1 - HR_NEAR) ? 0.5 : 0;
   return c.planned.pace && c.done!.pace < c.planned.pace[0] - TOO_FAST ? 0.5 : 0.75;
 }
 
@@ -163,8 +195,8 @@ function align(planned: PlannedWork[], done: DoneBlock[]): number[] {
   return pairs;
 }
 
-/** Compare les blocs prévus et les blocs faits, appariés dans l'ordre (alignement : voir `align`) */
-export function compareStructure(planned: PlannedWork[], done: DoneBlock[]): StructureResult {
+/** Compare les blocs prévus et les blocs faits, appariés dans l'ordre (voir `align`). Sans `hrMax`, une cible en zone n'est pas jugée */
+export function compareStructure(planned: PlannedWork[], done: DoneBlock[], hrMax?: number): StructureResult {
   if (!planned.length) {
     return { b: done.length ? EASY_WITH_BLOCKS : 1, intensity: null, structure: 100, checks: [], extra: done.length };
   }
@@ -185,9 +217,9 @@ export function compareStructure(planned: PlannedWork[], done: DoneBlock[]): Str
   bd = paired ? bd / paired : 0;
   const checks: BlockCheck[] = planned.map((p, i) => {
     const d = pairs[i] >= 0 ? done[pairs[i]] : null;
-    return { planned: p, done: d, status: d ? statusOf(p, d) : 'missing' };
+    return { planned: p, done: d, ...(d ? judge(p, d, hrMax) : { status: 'missing' as const }) };
   });
-  const hits = checks.map(hitOf).filter((h): h is number => h !== null);
+  const hits = checks.map((c) => hitOf(c, hrMax)).filter((h): h is number => h !== null);
   const measurable = checks.some((c) => c.status !== 'missing' && c.status !== 'free');
   return {
     // Le bon nombre de blocs ne vaut que s'ils ressemblent à ceux prévus : 5 blocs de 1,8 km face à 8 × 120 m ne font pas une côte

@@ -8,7 +8,11 @@ import { trimpOf } from './trimp.ts';
 import { buildTimeline } from './timeline.ts';
 
 /** Version du calcul : l'incrémenter force le recalcul du cache */
-export const FIT_VERSION = 10;
+export const FIT_VERSION = 11;
+/** FC d'un bloc court : pic lissé sur 5 s, cherché jusqu'à 20 s après la fin ; montée de la FC écartée (1 min) */
+const HR_PEAK_WINDOW_S = 5;
+const HR_PEAK_AFTER_S = 20;
+const HR_RISE_S = 60;
 
 export const EFFORT_DISTANCES = [400, 800, 1000, 1609, 3000, 5000, 10000, 15000, 21097, 30000, 42195];
 export const CURVE_DURATIONS = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200, 10800];
@@ -161,8 +165,9 @@ export interface BlockLap {
 
 /**
  * Blocs de travail d'une sortie : [début m, distance m, durée s, vitesse m/s réelle, FC moyenne | null, début s (chrono
- * depuis le départ, FIT_VERSION 9), D+ m, D− m (altitude lissée, hystérésis de 1 m ; null sans altitude, FIT_VERSION 10)],
- * 40 au plus. Le D+ et le D− disent si un bloc monte ou descend : séances de côte (core/qualities.ts).
+ * depuis le départ, FIT_VERSION 9), D+ m, D− m (altitude lissée, hystérésis de 1 m ; null sans altitude, FIT_VERSION 10),
+ * pic de FC (jusqu'à 20 s après le bloc), FC moyenne sans la première minute (null jusqu'à 2 min) (FIT_VERSION 11)], 40 au plus.
+ * Le D+ et le D− disent si un bloc monte ou descend : séances de côte (core/qualities.ts).
  * 1. Au moins 3 tours de 60 m et 15 s ou plus dont la vitesse ajustée à la pente varie (CV > 0,12 : séance découpée par la
  *    montre) : k-means à deux centres sur ces vitesses, chaque tour au-dessus du milieu est un bloc (un seuil « médiane
  *    + 8 % » ne trouvait rien quand les récupérations sont arrêtées : la médiane tombe alors sur les répétitions).
@@ -190,6 +195,19 @@ export function detectBlocks(
     }
     return c ? Math.round(s / c) : null;
   };
+  /**
+   * Pic de FC d'un effort (moyenne glissante de 5 s, contre un point aberrant), jusqu'à 20 s après sa fin : sur un bloc court,
+   * le cœur culmine au début de la récupération.
+   */
+  const hrPeak = (k0: number, k1: number) => {
+    let best = 0, s = 0, c = 0, lo = k0 + 1;
+    for (let q = k0 + 1; q < n && time[q] - time[k1] <= HR_PEAK_AFTER_S; q++) {
+      if (hr[q]) (s += hr[q]!), c++;
+      for (; time[q] - time[lo] >= HR_PEAK_WINDOW_S; lo++) if (hr[lo]) (s -= hr[lo]!), c--;
+      if (c) best = Math.max(best, s / c);
+    }
+    return best ? Math.round(best) : null;
+  };
   /** Premier indice dont le chrono atteint t */
   const indexAt = (t: number) => {
     let lo = 0, hi = n - 1;
@@ -203,6 +221,7 @@ export function detectBlocks(
   const block = (k0: number, k1: number, start: number, d: number, t: number, startSec: number): (number | null)[] => [
     Math.round(start), Math.round(d), Math.round(t), Math.round((d / t) * 100) / 100, hrBetween(k0, k1), Math.round(startSec - time[0]),
     vert ? Math.round(vert.up[k1] - vert.up[k0]) : null, vert ? Math.round(vert.down[k1] - vert.down[k0]) : null,
+    hrPeak(k0, k1), t > 2 * HR_RISE_S ? hrBetween(Math.min(k1, indexAt(time[k0] + HR_RISE_S)), k1) : null,
   ];
 
   // 1. Tours de la montre (même filtre que lapCv), vitesse ajustée à la pente de chaque tour
