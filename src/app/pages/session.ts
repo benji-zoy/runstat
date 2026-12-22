@@ -4,18 +4,20 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import { sessionKey } from '../../engine/plan/links';
 import { weekOf } from '../../engine/plan/match';
+import { compareStructure, doneBlocks, plannedWork } from '../../engine/plan/structure';
+import { alignSteps } from '../core/plan-slots';
 import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
 import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
-import { STATE_LABELS, blockKey, doneSteps, planWeekNumber, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
+import { STATE_LABELS, doneSteps, planWeekNumber, planWeekStarts, plannedBlocks, scoreColor, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
 import { freshnessState, pmc } from '../core/insights';
 import { dataAge } from '../core/freshness';
 import { SessionFormComponent } from '../ui/forms/session-form';
-import { duration, num, pace } from '../core/format';
+import { clock, duration, num, pace } from '../core/format';
 import { addDays, isoDay, parseDay } from '../core/stats';
 import { Activity } from '../core/models';
 import { IconComponent } from '../ui/icon';
@@ -97,10 +99,10 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
         </section>
       }
 
-      @if (blocks(); as b) {
+      @if (slots(); as b) {
         <section class="card">
           <span class="label">{{ done() ? 'Prévu et réalisé' : 'Déroulé' }}</span>
-          <app-plan-blocks [blocks]="b" [done]="done()" />
+          <app-plan-blocks [slots]="b" [doneSec]="doneSec()" />
           @if (doneEstimated()) {
             <p class="muted small note">{{ runs().every((a) => a.fit) ? 'Les blocs de travail de la sortie seront lus à la prochaine analyse de son FIT (synchro suivante).' : 'Les blocs de travail de la sortie ne sont pas lus : il faut son FIT (« Affiner avec le tracé » sur la sortie).' }}</p>
           }
@@ -119,7 +121,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
                     <td class="m">{{ $index + 1 }}</td>
                     <td>{{ c.planned.label }}</td>
                     @if (c.done; as d) {
-                      <td class="m">{{ num(d.m) }} m · {{ duration(d.sec) }}</td>
+                      <td class="m">{{ num(d.m) }} m · {{ clock(d.sec) }}</td>
                       <td class="m">{{ pace(d.pace) }}</td>
                       <td class="m">{{ d.hr ?? '–' }}</td>
                     } @else {
@@ -263,6 +265,7 @@ export class SessionPage {
   protected readonly links = viewChild.required<LinkDialogComponent>('links');
 
   protected readonly num = num;
+  protected readonly clock = clock;
   protected readonly duration = duration;
   protected readonly pace = pace;
   protected readonly today = computed(() => isoDay(this.period.today));
@@ -284,12 +287,9 @@ export class SessionPage {
     const ids = this.session()?.runs ?? [];
     return ids.map((id) => this.data.activities().find((a) => a.id === id)).filter((a): a is Activity => !!a);
   });
-  /** Déroulé réalisé (fit.blocks des sorties rapprochées), blocs hors cible marqués */
-  protected readonly done = computed(() => {
-    const checks = this.session()?.completion?.checks ?? [];
-    const off = new Set(checks.filter((c) => c.done && (c.status === 'fast' || c.status === 'slow')).map((c) => blockKey(c.done!)));
-    return this.runs().length ? doneSteps(this.runs(), this.sci.loadRates().easyPace, off) : null;
-  });
+  /** Déroulé réalisé (fit.blocks des sorties rapprochées) */
+  protected readonly done = computed(() => doneSteps(this.runs(), this.sci.loadRates().easyPace));
+  protected readonly doneSec = computed(() => this.runs().reduce((t, a) => t + a.durationSec, 0) || null);
   protected readonly statusLabel = { ok: 'dans la cible', fast: 'trop vite', slow: 'trop lent', missing: 'manquant', free: 'fait' } as const;
 
   /** Plan importé (objectif ou cycle) qui contient la séance : elle se modifie dans RunStat */
@@ -384,7 +384,16 @@ export class SessionPage {
   });
   protected capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-  protected readonly blocks = computed(() => plannedBlocks(this.planned(), this.sci.loadRates().easyPace, this.sci.athlete().hrMax));
+  /** Chaque bloc fait dans la case de son étape prévue */
+  protected readonly slots = computed(() => {
+    const p = this.planned();
+    const blocks = plannedBlocks(p, this.sci.loadRates().easyPace, this.sci.athlete().hrMax);
+    if (!blocks) return null;
+    // Hors séance de qualité (lignes droites d'un footing), les blocs sont placés mais pas jugés
+    const checks = this.session()?.completion?.checks ??
+      compareStructure(plannedWork(p?.steps) ?? [], doneBlocks(this.runs().flatMap((a) => a.fit?.blocks ?? [])) ?? []).checks.map((c) => ({ ...c, status: 'free' as const }));
+    return alignSteps(blocks, this.done(), checks);
+  });
   protected readonly doneEstimated = computed(() => !!this.done()?.some((b) => b.estimated));
   protected readonly stepLines = computed(() => (this.planned()?.steps ?? '').split(/\s\+\s/).map((x) => x.trim()).filter(Boolean));
   protected readonly weekNumber = computed(() => {

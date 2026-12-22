@@ -138,8 +138,12 @@ export interface StepBlock {
   /** Récupération entre deux répétitions */
   rest: boolean;
   label: string;
-  /** Bloc fait hors de la cible prévue */
-  off?: boolean;
+  /** Distance (m) : visée par l'étape, ou faite */
+  m?: number;
+  /** Bloc de travail prévu, dans l'ordre et selon la règle de `plannedWork` (structure.ts) */
+  work?: boolean;
+  /** Bloc de travail fait : sa clé (`blockKey`) */
+  key?: string;
   /** Sortie sans blocs lus (pas de FIT, ou analyse à refaire) : toute la sortie en un bloc, à son allure moyenne */
   estimated?: boolean;
 }
@@ -167,7 +171,12 @@ export function stepBlocks(steps: string | undefined, easyPace: number, hrMax: n
     const sec = s.target.type === 'time' ? s.target.sec : (s.target.m / 1000) * pace;
     const what = s.target.type === 'time' ? `${Math.round(s.target.sec / 60)} min` : s.target.m >= 1000 ? `${s.target.m / 1000} km` : `${s.target.m} m`;
     const how = !it ? '' : it.type === 'zone' ? ` Z${it.zone}` : it.type === 'pace' ? ` @ ${mmss(it.from)}-${mmss(it.to)}` : ` @ FC ${it.from}-${it.to}`;
-    out.push({ sec, level, rest: inRepeat && index > 0 && level <= 2, label: what + how });
+    const work = inRepeat ? index === 0 : it?.type === 'pace' || (it?.type === 'zone' && it.zone >= 3);
+    out.push({
+      sec, level, rest: inRepeat && index > 0 && level <= 2, label: what + how,
+      ...(s.target.type === 'distance' ? { m: s.target.m } : {}),
+      ...(work ? { work } : {}),
+    });
   };
   for (const p of parts) {
     if ('step' in p) push(p.step, false, 0);
@@ -191,7 +200,7 @@ export function plannedBlocks(
   const level = p.kind === 'race' ? 4 : p.kind === 'quality' ? 3 : 2;
   const sec = p.durationSec ?? (p.distanceKm ? p.distanceKm * (level >= 3 ? easyPace * 0.85 : easyPace) : 0);
   if (!sec) return null;
-  return [{ sec, level, rest: false, label: p.durationSec ? `${Math.round(p.durationSec / 60)} min` : `${p.distanceKm} km` }];
+  return [{ sec, level, rest: false, label: p.durationSec ? `${Math.round(p.durationSec / 60)} min` : `${p.distanceKm} km`, ...(p.durationSec ? {} : { m: p.distanceKm! * 1000 }) }];
 }
 
 // ---------------------------------------------------------------------------
@@ -224,19 +233,18 @@ export const manualLink = (file: PlanLinksFile | null | undefined, key: string) 
 
 export { sessionKey };
 
-/** Clé d'un bloc fait, pour marquer ceux qui sont hors cible (`doneSteps`, option `off`) */
+/** Clé d'un bloc fait, pour retrouver sa case (core/plan-slots.ts) */
 export const blockKey = (b: { startM: number; sec: number }) => `${Math.round(b.startM)}|${Math.round(b.sec)}`;
 
 /**
  * Déroulé d'une sortie faite, au même format que le prévu : blocs de travail (fit.blocks) à leur intensité réelle, entre
  * eux le reste de la sortie. Avec le chrono de départ de chaque bloc (FIT_VERSION 9), chaque intervalle garde sa vraie
  * durée (échauffement, récupérations lentes) ; sans lui, le reste est réparti à son allure moyenne. Une sortie sans
- * fit.blocks donne un seul bloc `estimated` à son allure moyenne. `off` : clés (`blockKey`) des blocs hors cible. Null sans sortie.
+ * fit.blocks donne un seul bloc `estimated` à son allure moyenne. Null sans sortie.
  */
 export function doneSteps(
   runs: { distanceKm: number; durationSec: number; fit?: { blocks?: (number | null)[][] } | null }[],
   easyPace: number,
-  off: Set<string> = new Set(),
 ): StepBlock[] | null {
   if (!runs.length) return null;
   const out: StepBlock[] = [];
@@ -244,7 +252,7 @@ export function doneSteps(
     const D = r.distanceKm * 1000;
     if (!Array.isArray(r.fit?.blocks)) {
       if (r.durationSec > 0 && D > 0) {
-        out.push({ sec: r.durationSec, level: zoneOfPace(r.durationSec / r.distanceKm, easyPace), rest: false, label: `${Math.round(D)} m`, estimated: true });
+        out.push({ sec: r.durationSec, level: zoneOfPace(r.durationSec / r.distanceKm, easyPace), rest: false, label: `${Math.round(D)} m`, m: D, estimated: true });
       }
       continue;
     }
@@ -259,12 +267,12 @@ export function doneSteps(
       const sec = toSec !== null ? toSec - atSec : m / restSpeed;
       if (m > 20 && sec > 0) {
         const level = Math.min(2, zoneOfPace(sec / (m / 1000), easyPace));
-        out.push({ sec, level, rest: out.length > 0 && toM < D - 20, label: `${Math.round(m)} m en ${Math.round(sec)} s` });
+        out.push({ sec, level, rest: out.length > 0 && toM < D - 20, label: `${Math.round(m)} m en ${Math.round(sec)} s`, m });
       }
     };
     for (const b of blocks) {
       gap(b.startM, timed ? b.startSec : null);
-      out.push({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, ...(off.has(blockKey(b)) ? { off: true } : {}) });
+      out.push({ sec: b.sec, level: zoneOfPace(b.pace, easyPace), rest: false, label: `${Math.round(b.m)} m en ${Math.round(b.sec)} s`, m: b.m, key: blockKey(b) });
       atM = b.startM + b.m;
       atSec = timed ? b.startSec! + b.sec : atSec;
     }

@@ -1,143 +1,137 @@
 import { Component, computed, input } from '@angular/core';
-import { StepBlock } from '../core/plan-view';
+import { clock, num } from '../core/format';
+import { Slot } from '../core/plan-slots';
 
-/** Couleur d'un niveau d'intensité (1 facile → 5 très intense) */
-const LEVEL_COLOR = ['var(--series-1)', 'var(--series-3)', 'var(--accent-fill)', 'var(--amber)', 'var(--bad)'];
-const LEVEL_LABEL = ['Z1 facile', 'Z2 endurance', 'Z3 tempo', 'Z4 seuil', 'Z5 VMA'];
-const REST_COLOR = 'color-mix(in srgb, var(--neutral) 60%, transparent)';
+/** Couleur d'un niveau d'intensité (1 facile → 5 très intense), adoucie par le style ; Z1 et Z2 ne diffèrent que par la hauteur */
+const LEVEL_COLOR = ['var(--series-1)', 'var(--series-1)', 'var(--series-3)', 'var(--amber)', 'var(--series-4)'];
+const LEVEL_LABEL = ['Z1-Z2 facile', 'Z1-Z2 facile', 'Z3 tempo', 'Z4 seuil', 'Z5 VMA'];
+/** Écart écrit sous la case à partir de 30 s, ou de 100 m et 5 % pour une étape en distance */
+const DELTA_SEC = 30;
+const DELTA_M = 100;
+/** Part de la largeur en deçà de laquelle une case ne porte pas de texte */
+const LABEL_SHARE = 0.12;
 
-let uid = 0;
+type Look = { level: number; rest: boolean };
+/** Hauteur (%) : Z1 14 → Z5 94, récupération 12 */
+const heightOf = (b: Look) => (b.rest ? 12 : 14 + (b.level - 1) * 20);
+const colorOf = (b: Look) => (b.rest ? 'var(--neutral)' : LEVEL_COLOR[b.level - 1]);
 
 /**
- * Graphique d'une séance structurée : un bloc par étape, largeur = durée, hauteur et couleur = intensité ; les
- * récupérations entre deux répétitions en gris, plus basses. Avec `done`, une jauge sur le même axe de temps : le prévu
- * en transparence (la jauge vide), le réalisé qui la remplit en plein ; ce qui dépasse le prévu (plus intense, plus long)
- * est hachuré et un trait garde la hauteur de la barre prévue. Bloc hors de la cible : souligné sous l'axe.
+ * Graphique d'une séance structurée : une case par étape prévue (largeur = durée, la plus longue du prévu et du fait ; hauteur
+ * et couleur = intensité). Avec `compare`, le prévu en clair, le fait posé dedans, et en plus soutenu ce qui dépasse le prévu
+ * (plus long ou plus intense). Les cases s'élargissent : la largeur totale n'est pas une échelle de temps exacte.
  */
 @Component({
   selector: 'app-plan-blocks',
   template: `
-    <svg [attr.viewBox]="'0 0 300 ' + (H + 6)" preserveAspectRatio="none" role="img" [attr.aria-label]="aria()">
-      @if (done()) {
-        <defs>
-          <clipPath [attr.id]="id + '-in'">
-            @for (b of layout(); track $index) { <rect [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w + 1" [attr.height]="b.h" /> }
-          </clipPath>
-          <mask [attr.id]="id + '-out'" maskUnits="userSpaceOnUse" x="0" y="0" width="300" [attr.height]="H">
-            <rect width="300" [attr.height]="H" fill="white" />
-            @for (b of layout(); track $index) { <rect [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w + 1" [attr.height]="b.h" fill="black" /> }
-          </mask>
-          <pattern [attr.id]="id + '-hatch'" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="2" height="5" class="hatch" />
-          </pattern>
-        </defs>
-        <!-- La jauge vide : le prévu en transparence -->
-        @for (b of layout(); track $index) {
-          <rect class="ghost" [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w" [attr.height]="b.h" rx="2" [style.fill]="b.color" />
+    <div class="plot" role="img" [attr.aria-label]="aria()">
+      <div class="row bars">
+        @for (s of view(); track $index) {
+          <div class="slot" [style.flex-grow]="s.grow" [title]="s.title">
+            @if (s.planned; as p) { <i [class]="compare() ? 'ghost' : 'fill'" [style.--c]="p.color" [style.height.%]="p.h" [style.width.%]="p.w"></i> }
+            @for (d of s.parts; track $index) {
+              <i [class]="d.over ? 'over' : 'fill'" [class.next]="d.x > 0" [style.--c]="d.color" [style.height.%]="d.h" [style.left.%]="d.x" [style.width.%]="d.w">
+                @if (d.high) { <b [style.height.%]="d.high"></b> }
+              </i>
+            }
+            @if (s.off) { <em></em> }
+          </div>
         }
-        <!-- Le réalisé qui la remplit -->
-        <g [attr.clip-path]="'url(#' + id + '-in)'">
-          @for (b of doneLayout(); track $index) {
-            <rect [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w" [attr.height]="b.h" [style.fill]="b.color" />
+      </div>
+      @if (compare()) {
+        <div class="row texts">
+          @for (s of view(); track $index) {
+            <span [style.flex-grow]="s.grow">@if (s.text) { {{ s.text }}@if (s.delta) { <small>{{ s.delta }}</small> } }</span>
           }
-        </g>
-        <!-- Ce qui dépasse le prévu -->
-        <g [attr.mask]="'url(#' + id + '-out)'">
-          @for (b of doneLayout(); track $index) {
-            <rect [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w" [attr.height]="b.h" [style.fill]="b.color" />
-            <rect [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w" [attr.height]="b.h" [attr.fill]="'url(#' + id + '-hatch)'" />
-          }
-        </g>
-        <!-- Le haut de la barre prévue -->
-        @for (b of layout(); track $index) {
-          <line class="top" [attr.x1]="b.x" [attr.x2]="b.x + b.w" [attr.y1]="H - b.h" [attr.y2]="H - b.h" vector-effect="non-scaling-stroke" />
-        }
-        @for (b of doneLayout(); track $index) {
-          @if (b.off) { <rect class="off" [attr.x]="b.x" [attr.y]="H + 2.5" [attr.width]="b.w" height="3.5" rx="1" /> }
-        }
-      } @else {
-        @for (b of layout(); track $index) {
-          <rect [attr.x]="b.x" [attr.y]="H - b.h" [attr.width]="b.w" [attr.height]="b.h" rx="2" [style.fill]="b.color" />
-        }
+        </div>
       }
-    </svg>
-    <div class="axis"><span>0</span><span>{{ totalLabel() }}</span></div>
+    </div>
+    <div class="total">{{ total() }}</div>
     <div class="legend">
-      @if (done()) {
+      @if (compare()) {
         <span><i class="ghost-key"></i>prévu</span>
-        <span><i class="fill-key"></i>réalisé{{ estimated() ? ' (allure moyenne)' : '' }}</span>
-        @if (hasOver()) { <span><i class="over-key"></i>au-delà du prévu</span> }
+        <span><i class="fill-key"></i>fait</span>
+        @if (hasOver()) { <span><i class="over-key"></i>en plus du prévu</span> }
         @if (hasOff()) { <span><i class="off-key"></i>hors cible</span> }
       }
-      @for (l of levels(); track l) {
-        <span><i [style.background]="color(l)"></i>{{ label(l) }}</span>
-      }
-      @if (hasRest()) { <span><i class="rest"></i>récup</span> }
+      @for (l of levels(); track l.label) { <span><i class="fill-key" [style.--c]="l.color"></i>{{ l.label }}</span> }
+      @if (hasRest()) { <span><i class="fill-key" style="--c: var(--neutral)"></i>récup</span> }
     </div>
   `,
   styles: `
-    :host { display: grid; gap: 0.3rem; }
-    svg { width: 100%; height: 96px; display: block; overflow: visible; }
-    .ghost { opacity: 0.22; }
-    .top { stroke: var(--text-primary); stroke-width: 1.5; opacity: 0.8; }
-    .hatch { fill: var(--bg); opacity: 0.6; }
-    .off { fill: var(--bad); }
-    .axis { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); }
+    :host { display: grid; gap: 0.4rem; }
+    .row { display: flex; gap: 2px; }
+    .bars { height: 104px; padding-bottom: 8px; }
+    .slot { position: relative; flex: 0 1 0; min-width: 4px; }
+    .slot > i { position: absolute; bottom: 0; left: 0; box-sizing: border-box; border-radius: var(--radius-s); overflow: hidden; }
+    .fill, .fill-key { background: color-mix(in srgb, var(--c, var(--text-muted)) 80%, var(--surface-1)); }
+    .ghost, .ghost-key { background: color-mix(in srgb, var(--c, var(--text-muted)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c, var(--text-muted)) 50%, transparent); }
+    .over, .over-key, .slot b { background: color-mix(in srgb, var(--c, var(--text-muted)) 65%, var(--text-primary)); }
+    /* Filet entre deux morceaux d'une même case */
+    .slot > i.next { border-left: 2px solid var(--surface-1); }
+    .slot b { position: absolute; inset: 0 0 auto; }
+    .slot em { position: absolute; bottom: -8px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--amber); }
+    .texts span { flex: 0 1 0; min-width: 4px; overflow: visible; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-secondary); }
+    .texts small { display: block; font-size: inherit; color: var(--text-primary); }
+    .total { font-size: var(--fs-xs); color: var(--text-secondary); }
     .legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: var(--fs-xs); color: var(--text-secondary); }
     .legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
-    .legend i { width: 10px; height: 10px; border-radius: 2px; }
-    .legend i.rest { background: var(--neutral); opacity: 0.6; }
-    .legend i.ghost-key { background: color-mix(in srgb, var(--text-secondary) 25%, transparent); border-top: 1.5px solid var(--text-primary); border-radius: 0; }
-    .legend i.fill-key { background: var(--text-secondary); }
-    .legend i.over-key { background: repeating-linear-gradient(45deg, var(--text-secondary) 0 2px, var(--bg) 2px 4px); }
-    .legend i.off-key { height: 3px; background: var(--bad); }
+    .legend i { width: 11px; height: 11px; border-radius: 4px; box-sizing: border-box; }
+    .legend i.off-key { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
   `,
 })
 export class PlanBlocksComponent {
-  readonly blocks = input.required<StepBlock[]>();
-  /** Déroulé réalisé (même format), qui remplit la jauge du prévu */
-  readonly done = input<StepBlock[] | null>(null);
+  readonly slots = input.required<Slot[]>();
+  /** Durée des sorties faites (s), même quand leurs blocs ne sont pas lus */
+  readonly doneSec = input<number | null>(null);
 
-  protected readonly id = `pb-${++uid}`;
-  /** Hauteur du repère : blocs de 14 (Z1) à 94 (Z5) */
-  protected readonly H = 100;
-  private readonly sum = (list: StepBlock[]) => list.reduce((t, b) => t + b.sec, 0);
-  private readonly total = computed(() => Math.max(this.sum(this.blocks()), this.sum(this.done() ?? [])));
+  /** Le fait est connu bloc par bloc : prévu en clair, fait par-dessus */
+  protected readonly compare = computed(() => this.slots().some((s) => s.parts.length));
 
-  private place(list: StepBlock[]) {
-    const total = this.total() || 1;
-    const gap = list.length > 1 ? 1 : 0;
-    let x = 0;
-    return list.map((b) => {
-      const w = Math.max(1, (b.sec / total) * 300 - gap);
-      const out = { x, w, h: b.rest ? 12 : 14 + (b.level - 1) * 20, color: b.rest ? REST_COLOR : LEVEL_COLOR[b.level - 1], off: !!b.off, estimated: !!b.estimated };
-      x += w + gap;
-      return out;
+  protected readonly view = computed(() => {
+    const widths = this.slots().map((s) => Math.max(1, s.planned?.sec ?? 0, s.parts.reduce((t, p) => t + p.size, 0)));
+    const total = widths.reduce((a, b) => a + b, 0);
+    return this.slots().map((s, i) => {
+      const w = widths[i];
+      const p = s.planned;
+      const ph = p ? heightOf(p) : 0;
+      let x = 0;
+      const parts = s.parts.map((d) => {
+        const h = heightOf(d);
+        const out = { x, w: (100 * d.size) / w, h, color: colorOf(d), over: d.over, high: p && !d.over && h > ph ? (100 * (h - ph)) / h : 0 };
+        x += out.w;
+        return out;
+      });
+      const dm = p?.m ? s.m - p.m : 0;
+      const ds = p ? s.sec - p.sec : 0;
+      const delta = !p || !s.parts.length ? '' : p.m
+        ? Math.abs(dm) >= DELTA_M && Math.abs(dm) >= 0.05 * p.m ? `${dm > 0 ? '+' : '−'}${num(Math.abs(dm))} m` : ''
+        : Math.abs(ds) >= DELTA_SEC ? `${ds > 0 ? '+' : '−'}${clock(Math.abs(ds))}` : '';
+      const text = s.parts.length ? clock(s.sec) : 'non fait';
+      return {
+        grow: w,
+        planned: p ? { h: ph, w: (100 * p.sec) / w, color: colorOf(p) } : null,
+        parts,
+        off: s.off,
+        text: w / total >= LABEL_SHARE ? text : '',
+        delta,
+        title: `${p ? p.label : 'En plus du prévu'}${this.compare() ? ` : ${text}${delta ? ` (${delta})` : ''}` : ''}`,
+      };
     });
-  }
-  protected readonly layout = computed(() => this.place(this.blocks()));
-  protected readonly doneLayout = computed(() => (this.done() ? this.place(this.done()!) : []));
-  private readonly all = computed(() => [...this.blocks(), ...(this.done() ?? [])]);
-  protected readonly levels = computed(() => [...new Set(this.all().filter((b) => !b.rest).map((b) => b.level))].sort());
-  protected readonly hasRest = computed(() => this.all().some((b) => b.rest));
-  protected readonly hasOff = computed(() => (this.done() ?? []).some((b) => b.off));
-  /** Un bloc fait dépasse-t-il le prévu (plus haut que le bloc prévu à ce moment, ou au-delà de sa fin) ? */
-  protected readonly hasOver = computed(() => {
-    const planned = this.layout();
-    const at = (x: number) => planned.find((p) => x >= p.x && x <= p.x + p.w + 1)?.h ?? 0;
-    return this.doneLayout().some((d) => [d.x + 0.5, d.x + d.w / 2, d.x + d.w - 0.5].some((x) => d.h > at(x) + 0.5));
   });
-  protected readonly estimated = computed(() => (this.done() ?? []).some((b) => b.estimated));
-  protected readonly totalLabel = computed(() => `${Math.round(this.total() / 60)} min`);
-  protected readonly aria = computed(
-    () =>
-      `Étapes de la séance : ${this.blocks().map((b) => b.label).join(', ')}` +
-      (this.done()
-        ? this.estimated()
-          ? `. Réalisé : ${Math.round(this.done()!.reduce((t, b) => t + b.sec, 0) / 60)} min, sans le détail des blocs`
-          : `. Réalisé : ${this.done()!.filter((b) => !b.rest && b.level >= 3).length} blocs de travail`
-        : ''),
-  );
-  protected color = (l: number) => LEVEL_COLOR[l - 1];
-  protected label = (l: number) => LEVEL_LABEL[l - 1];
+
+  private readonly looks = computed<Look[]>(() => this.slots().flatMap((s): Look[] => [...(s.planned ? [s.planned] : []), ...s.parts]));
+  protected readonly levels = computed(() => {
+    const seen = [...new Set(this.looks().filter((b) => !b.rest).map((b) => Math.max(2, b.level)))].sort();
+    return seen.map((l) => ({ label: LEVEL_LABEL[l - 1], color: LEVEL_COLOR[l - 1] }));
+  });
+  protected readonly hasRest = computed(() => this.looks().some((b) => b.rest));
+  protected readonly hasOff = computed(() => this.slots().some((s) => s.off));
+  protected readonly hasOver = computed(() => this.view().some((s) => s.parts.some((d) => d.over || d.high > 0)));
+  protected readonly total = computed(() => {
+    const planned = this.slots().reduce((t, s) => t + (s.planned?.sec ?? 0), 0);
+    const done = this.doneSec();
+    return `Prévu ≈ ${Math.round(planned / 60)} min${done ? ` · fait ${Math.round(done / 60)} min` : ''}`;
+  });
+  protected readonly aria = computed(() => `Étapes de la séance : ${this.view().map((s) => s.title).join(', ')}. ${this.total()}`);
 }
