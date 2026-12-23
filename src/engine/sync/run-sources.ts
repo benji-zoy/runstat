@@ -2,19 +2,20 @@
 // appli publique dans le navigateur (IndexedDB, jetons chiffrés dans la sauvegarde). Mêmes fichiers des deux côtés :
 //   activités COROS : records.txt (fusion par fenêtre), details/part-*.jsonl, fitness.txt, load.txt, fit/<id>.fit ;
 //   calendrier COROS (séances prévues, avec les activités ou la santé COROS) : planned.json ;
-//   activités Strava : strava/activities.json, tracks/strava-<id>.json.gz (streams) ;
-//   activités Garmin : garmin/activities.json, fit/garmin-<id>.fit ;
+//   activités Strava : strava/activities.json, tracks/strava-<id>.json.gz (streams et tours) ;
+//   activités Garmin : garmin/activities.json, fit/garmin-<id>.fit ; FC réglées sur la montre : garmin/heart-rate.json ;
 //   santé : health-api.json (Google Health), health-coros.json (COROS), health-garmin.json (Garmin) ;
 //   état : sync-state.json (dernier succès, dernière erreur, ré-autorisation), réponses brutes raw/<source>/<type>/ (option).
 // La reconstruction (build-fit, snapshot, météo) reste à l'appelant.
 import * as pc from '../parsers/coros.ts';
 import { DAILY_TYPES, healthFromGoogle, mergeHealth, type HealthData } from '../parsers/google.ts';
 import { healthFromCoros } from '../parsers/coros-health.ts';
-import { activityFromGarmin, healthFromGarmin, type GarminActivity } from '../parsers/garmin.ts';
+import { activityFromGarmin, healthFromGarmin, watchHrFromGarmin, type GarminActivity } from '../parsers/garmin.ts';
 import { activityFromApi, mergeStravaActivities, type StravaActivity } from '../parsers/strava.ts';
 import { gzip } from '../archive/zip.ts';
+import { gunzip } from '../fit/fit-magic.ts';
 import { fileKey, normalizeSources, STRAVA_FILE, type Sources } from '../sources.ts';
-import { encodeText, readJson, type FileStore } from '../storage/types.ts';
+import { decodeText, encodeText, readJson, type FileStore } from '../storage/types.ts';
 import { fetchRetry, RateLimited, ReauthRequired, type TokenStore } from './http.ts';
 import { sessionKey } from '../plan/links.ts';
 import type { CorosClient } from './coros.ts';
@@ -30,6 +31,7 @@ const EVOLAB_SPAN = 366;
 const EVOLAB_CHUNKS = 12;
 export type SourceKey = 'coros' | 'strava' | 'google' | 'corosHealth' | 'garmin' | 'garminHealth';
 export const GARMIN_FILE = 'garmin/activities.json';
+export const GARMIN_HR_FILE = 'garmin/heart-rate.json';
 
 export interface SourceState {
   lastAttempt?: string;
@@ -446,13 +448,31 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     return keys;
   }
 
-  /** Streams d'une sortie → tracks/strava-<id>.json.gz : 'ok' | 'empty' */
+  /** Streams et tours d'une sortie → tracks/strava-<id>.json.gz : 'ok' | 'empty' */
   async function downloadStreams(a: StravaActivity): Promise<'ok' | 'empty'> {
-    const st = await need(clients.strava, 'strava').streams(a.id.slice('strava:'.length));
+    const strava = need(clients.strava, 'strava');
+    const id = a.id.slice('strava:'.length);
+    const st = await strava.streams(id);
     if (!st?.time?.data?.length || !st?.distance?.data?.length) return 'empty';
-    await raw.write(`tracks/${fileKey(a.id)}.json.gz`, await gzip(encodeText(JSON.stringify({ start: a.start, ...st }))));
+    // Tours en échec (limite de débit comprise) : les streams sont gardés, les tours redemandés par addLaps
+    const laps = await strava.laps(id).catch(() => undefined);
+    await raw.write(`tracks/${fileKey(a.id)}.json.gz`, await gzip(encodeText(JSON.stringify({ start: a.start, ...st, laps }))));
     a.file = 'streams';
+    a.laps = laps !== undefined;
     return 'ok';
+  }
+
+  /** Tours ajoutés à un tracé déjà téléchargé sans eux, à analyser de nouveau */
+  async function addLaps(a: StravaActivity): Promise<void> {
+    const path = `tracks/${fileKey(a.id)}.json.gz`;
+    const laps = await need(clients.strava, 'strava').laps(a.id.slice('strava:'.length));
+    // Un seul tour = la sortie entière : rien à apprendre
+    if (laps.length > 1) {
+      const st = JSON.parse(decodeText(await gunzip((await raw.read(path))!)));
+      await raw.write(path, await gzip(encodeText(JSON.stringify({ ...st, laps }))));
+      await raw.remove(`fit-derived/${fileKey(a.id)}.json`);
+    }
+    a.laps = true;
   }
 
   async function syncStrava(s: SourceState): Promise<string> {
@@ -495,6 +515,26 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       }
       await sleep(500);
     }
+    // Tours des tracés téléchargés sans eux, les plus récents d'abord, avec ce qui reste du run
+    const tracks = new Set(await raw.list('tracks'));
+    const noLaps = merged.list.filter((a) => !a.laps && (failed[`laps:${a.id}`] ?? 0) < 3 && tracks.has(`${fileKey(a.id)}.json.gz`)).reverse();
+    let lapped = 0;
+    for (const a of limited ? [] : noLaps.slice(0, Math.max(0, streamsPerRun - todo.length))) {
+      try {
+        await addLaps(a);
+        lapped++;
+        delete failed[`laps:${a.id}`];
+      } catch (e) {
+        if (e instanceof RateLimited) {
+          limited = ' (limite de débit atteinte)';
+          break;
+        }
+        if (e instanceof ReauthRequired) throw e;
+        failed[`laps:${a.id}`] = (failed[`laps:${a.id}`] ?? 0) + 1;
+        log(`  tours indisponibles pour ${a.id} (${a.date}) : ${(e as Error).message}`);
+      }
+      await sleep(500);
+    }
     await writeJson(STRAVA_FILE, merged.list);
     const rest = todo.length - ok;
     return [
@@ -502,6 +542,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       merged.added.length && `${merged.added.length} nouvelles`,
       merged.removed.length && `${merged.removed.length} retirées (supprimées dans Strava)`,
       `${ok} tracés${rest > 0 ? ` (reste ${rest})` : ''}${limited}`,
+      lapped && `tours ajoutés à ${lapped} tracés${noLaps.length > lapped ? ` (reste ${noLaps.length - lapped})` : ''}`,
     ]
       .filter(Boolean)
       .join(', ');
@@ -610,6 +651,19 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     return 'ok';
   }
 
+  let watchHrRead = false;
+  /** FC max, de repos et au seuil réglées dans Garmin Connect ; un échec, même un refus d'accès, n'arrête pas la synchro */
+  async function syncWatchHr(): Promise<void> {
+    if (watchHrRead) return;
+    watchHrRead = true;
+    try {
+      const hr = watchHrFromGarmin(await need(clients.garmin, 'garmin').heartRateZones());
+      if (hr) await writeJson(GARMIN_HR_FILE, hr);
+    } catch (e) {
+      log(`  zones de FC Garmin indisponibles : ${(e as Error).message}`);
+    }
+  }
+
   async function syncGarmin(s: SourceState): Promise<string> {
     const garmin = need(clients.garmin, 'garmin');
     const existing = (await readJson<GarminActivity[]>(raw, GARMIN_FILE)) ?? [];
@@ -651,6 +705,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       await sleep(500);
     }
     await writeJson(GARMIN_FILE, merged.list);
+    await syncWatchHr();
     const rest = todo.length - ok - none;
     return [
       `${fetched.length} sorties du ${from} au ${to}`,
@@ -690,6 +745,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     await stage('garmin', 'health', to, { args: { from, to }, ...points });
     const health = healthFromGarmin(points);
     await writeJson('health-garmin.json', mergeHealth(existing, health, new Date().toISOString()));
+    await syncWatchHr();
     const list = Object.values(health.days);
     const count = (k: string) => list.filter((d) => d[k] != null).length;
     return `${list.length} jours du ${from}, ${count('sleepMin')} nuits, ${count('hrv')} VFC, ${count('rhr')} FC de repos, ${health.weight.length} pesées`;

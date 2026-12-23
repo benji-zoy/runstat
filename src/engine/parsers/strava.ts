@@ -31,6 +31,8 @@ export interface StravaActivity {
   race?: boolean;
   /** Tracé disponible : "fit" | "gpx" | "tcx" | "streams" */
   file?: string;
+  /** Tours de la montre demandés à l'API et gardés avec les streams */
+  laps?: boolean;
   /** Chemin du tracé dans l'archive, le temps de l'import */
   filename?: string | null;
 }

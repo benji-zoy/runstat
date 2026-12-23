@@ -3,6 +3,7 @@
 // client_secret } dans le magasin du compte, jamais relu par le site ; jetons dans strava-tokens.json.
 // Politique API Strava : cache de 7 jours au plus (§ 6.2), assumé pour l'historique personnel.
 import { InvalidEntry } from '../entries.ts';
+import type { StravaLap } from '../fit/track.ts';
 import { fetchRetry, globalFetch, guardedRefresh, RateLimited, ReauthRequired, TOKEN_REQUEST, type Fetch, type TokenStore } from './http.ts';
 
 /** Nouvelle adresse obligatoire au 1er juin 2027 : https://www.api-v3.strava.com */
@@ -11,7 +12,7 @@ export const STRAVA_OAUTH = 'https://www.strava.com/oauth';
 export const STRAVA_SCOPE = 'read,activity:read_all';
 
 /** Seuls chemins appelés, tous en GET */
-export const READ_PATHS = [/^\/athlete\/activities$/, /^\/activities\/\d+$/, /^\/activities\/\d+\/streams$/];
+export const READ_PATHS = [/^\/athlete\/activities$/, /^\/activities\/\d+$/, /^\/activities\/\d+\/(streams|laps)$/];
 
 /** Streams d'une activité, pour build-fit (src/engine/fit/track.ts) */
 export const STREAM_KEYS = 'time,distance,latlng,altitude,heartrate,cadence,watts,temp,moving';
@@ -161,5 +162,12 @@ export function stravaClient({ tokens, fetch = globalFetch, api = STRAVA_API_URL
 
   const streams = (id: string) => get(`/activities/${id}/streams`, { keys: STREAM_KEYS, key_by_type: true });
 
-  return { exchangeCode, get, activitiesSince, streams, authorizeUrl: stravaAuthorizeUrl };
+  /** Tours de la montre : absents des streams, bornés par leurs indices dans ceux-ci (start_index, end_index) */
+  const laps = async (id: string): Promise<StravaLap[]> => {
+    const list = await get(`/activities/${id}/laps`);
+    if (!Array.isArray(list)) throw new Error(`tours Strava illisibles pour ${id}`);
+    return list.map((l) => ({ start_index: l.start_index, end_index: l.end_index }));
+  };
+
+  return { exchangeCode, get, activitiesSince, streams, laps, authorizeUrl: stravaAuthorizeUrl };
 }

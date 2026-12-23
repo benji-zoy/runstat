@@ -3,6 +3,9 @@
 // Strava (activités, streams, limite de débit), Google Health par un point de jeton injecté (relais), Garmin (clé
 // personnelle, FIT dans un zip, santé, clé refusée puis remplacée, limite de débit).
 import { MemoryStore } from '../storage/memory.ts';
+import { gzip } from '../archive/zip.ts';
+import { gunzip } from '../fit/fit-magic.ts';
+import { decodeText, encodeText } from '../storage/types.ts';
 import { zipStream } from '../archive/zip-writer.ts';
 import { corosClient } from './coros.ts';
 import { parseEvoLab, rawText } from '../snapshot/coros-text.ts';
@@ -141,7 +144,7 @@ async function zipped(name: string, data: Uint8Array): Promise<Uint8Array<ArrayB
 }
 
 /** Serveur Garmin simulé : jeton contre la clé, liste des sorties, fichiers d'origine (zip), santé */
-function fakeGarmin({ limitFitAfter = Infinity, expireFirstBearer = false } = {}) {
+function fakeGarmin({ limitFitAfter = Infinity, expireFirstBearer = false, refuseZones = false } = {}) {
   const calls: string[] = [];
   let issued = 0;
   let fits = 0;
@@ -180,6 +183,10 @@ function fakeGarmin({ limitFitAfter = Infinity, expireFirstBearer = false } = {}
         return json({ data: has(a, b) ? [{ calendarDate: '2026-03-09', heartRate: { restingValue: 47 } }] : [] });
       case url.pathname.startsWith('/weight-service/weight/range/'):
         return json({ dailyWeightSummaries: has(a, b) ? [{ summaryDate: '2026-03-09', latestWeight: { weight: 70.4 } }] : [] });
+      case url.pathname === '/biometric-service/heartRateZones/v2':
+        expect(q.get('generateDefaults')).toBe('false');
+        if (refuseZones) return new Response('', { status: 403 });
+        return json([{ sport: 'DEFAULT', maxHeartRateUsed: 185 }, { sport: 'RUNNING', maxHeartRateUsed: 191, restingHeartRateUsed: 47, lactateThresholdHeartRateUsed: 172 }]);
     }
     throw new Error(`requête inattendue ${url}`);
   };
@@ -468,6 +475,46 @@ describe('synchro des sources', () => {
     expect(state.strava?.lastSummary).toMatch(/2 sorties .* 1 tracés \(reste 1\) \(limite de débit atteinte\)/);
   });
 
+  it('Strava : tours de la montre gardés avec les streams, ajoutés aux tracés déjà là, réessayés après un échec', async () => {
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"strava","health":"none"}' });
+    const tokens = fileTokenStore(raw);
+    await tokens.write('strava-client.json', { client_id: '123', client_secret: 's'.repeat(40) });
+    await tokens.write('strava-tokens.json', { access_token: 'a', refresh_token: 'r', expires_at: Date.now() + 3_600_000, scope: 'read,activity:read_all' });
+    const run = (id: number, day: string) => ({ id, type: 'Run', sport_type: 'Run', start_date: `${day}T07:00:00Z`, start_date_local: `${day}T08:00:00Z`, distance: 10000, moving_time: 3000, name: 'Sortie' });
+    const old = { start: 1, time: { data: [0, 1, 2] }, distance: { data: [0, 3, 6] } };
+    await raw.write('tracks/strava-12.json.gz', await gzip(encodeText(JSON.stringify(old))));
+    await raw.write('fit-derived/strava-12.json', encodeText('{"v":1}'));
+    const laps = [{ id: 7, name: 'Lap 1', start_index: 0, end_index: 1 }, { id: 8, name: 'Lap 2', start_index: 1, end_index: 2 }];
+    const kept = laps.map(({ start_index, end_index }) => ({ start_index, end_index }));
+    const calls: string[] = [];
+    let down = true;
+    const fetch: Fetch = async (input) => {
+      const { pathname } = new URL(String(input));
+      calls.push(pathname.replace('/api/v3', ''));
+      if (pathname.endsWith('/athlete/activities')) return json([run(11, '2026-03-09'), run(12, '2026-03-08')]);
+      if (pathname.endsWith('/streams')) return json({ time: old.time, distance: old.distance });
+      if (pathname.endsWith('/11/laps') && down) return json({}, 404);
+      if (pathname.endsWith('/laps')) return json(laps);
+      throw new Error(`inattendu ${pathname}`);
+    };
+    const track = async (id: number) => JSON.parse(decodeText(await gunzip((await raw.read(`tracks/strava-${id}.json.gz`))!)));
+    const sync = () => sourceSync(raw, { strava: stravaClient({ tokens, fetch }), tokens }, quiet).syncAll();
+    // Tours de la sortie 11 refusés : ses streams sont gardés ; la 12, déjà téléchargée, reçoit les siens et sera réanalysée
+    const { state } = await sync();
+    expect((await track(11)).time.data).toEqual([0, 1, 2]);
+    expect((await track(11)).laps).toBeUndefined();
+    expect(await track(12)).toEqual({ ...old, laps: kept });
+    expect(await raw.read('fit-derived/strava-12.json')).toBeNull();
+    expect(state.strava?.lastSummary).toMatch(/tours ajoutés à 1 tracés \(reste 1\)/);
+    down = false;
+    await sync();
+    expect((await track(11)).laps).toEqual(kept);
+    // Tout est là : plus aucune requête de tours
+    calls.length = 0;
+    await sync();
+    expect(calls).toEqual(['/athlete/activities']);
+  });
+
   it('Google Health : jeton renouvelé par le point injecté (relais), sans secret côté appareil', async () => {
     const raw = new MemoryStore({ 'sources.json': '{"activities":"strava","health":"google"}' });
     const tokens = fileTokenStore(raw);
@@ -519,6 +566,15 @@ describe('synchro des sources', () => {
     expect(await raw.read('fit-derived/200002.json')).not.toBeNull();
     expect(await raw.readText('details/part-20260310.jsonl')).toContain('"200001"');
   });
+  it('Garmin : zones de FC refusées, la synchro va au bout sans demander une nouvelle clé', async () => {
+    const { raw, tokens } = await garminStore();
+    const garmin = garminClient({ tokens, fetch: fakeGarmin({ refuseZones: true }).fetch });
+    const { state } = await sourceSync(raw, { garmin, tokens }, quiet).syncAll();
+    expect(state.garmin?.lastSummary).toMatch(/3 sorties/);
+    expect(state.garminHealth?.lastSummary).toMatch(/1 FC de repos/);
+    expect(state.garmin?.reauthSince ?? state.garminHealth?.reauthSince).toBeUndefined();
+    expect(await raw.readText('garmin/heart-rate.json')).toBeNull();
+  });
   it('Garmin : sorties, FIT extraits des zips, santé ; un seul jeton pour toute la synchro', async () => {
     const { raw, tokens } = await garminStore();
     const server = fakeGarmin();
@@ -532,6 +588,8 @@ describe('synchro des sources', () => {
     const health = JSON.parse((await raw.readText('health-garmin.json'))!);
     expect(health.days['2026-03-09']).toMatchObject({ sleepMain: 450, deepMin: 90, hrv: 62, rhr: 47 });
     expect(health.weight).toEqual([{ date: '2026-03-09', kg: 70.4 }]);
+    expect(JSON.parse((await raw.readText('garmin/heart-rate.json'))!)).toEqual({ max: 191, rest: 47, threshold: 172 });
+    expect(server.calls.filter((c) => c.includes('heartRateZones'))).toHaveLength(1);
     expect(state.garmin?.lastSummary).toMatch(/^3 sorties du 2000-01-01 au 2026-03-10, 3 nouvelles, 2 FIT$/);
     expect(state.garminHealth?.lastSummary).toMatch(/1 nuits, 1 VFC, 1 FC de repos, 1 pesées/);
     expect(server.calls.filter((c) => c === 'token')).toHaveLength(1);

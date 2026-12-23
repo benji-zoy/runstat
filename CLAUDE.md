@@ -100,7 +100,9 @@ VO₂max et prédictions de la montre, ratio de charge, quota FIT) ; sans santé
   `stravaClient`, `stravaConnected`, `stravaAthlete` (prénom et n° d'athlète, jamais les jetons) et `stravaOrigin` (première adresse HTTPS
   de la liste : Réglages y envoie le bouton et l'affiche comme domaine de rappel dans le guide pas à pas). En secours : `npm run auth -- strava`
   sur le poste, puis copier `strava-tokens.json` sur le NAS. Un seul athlète par instance pour l'instant. Synchro : activités depuis la dernière date − 3 jours,
-  streams de 40 sorties par run → `tracks/strava-<id>.json.gz`, arrêt à 90 % du quota des 15 min. `STRAVA_API_URL` pour la nouvelle
+  streams et tours de la montre (`/activities/<id>/laps`, bornés par `start_index` / `end_index`, ramenés au chrono par `lapsFromIndices` de
+  `track.ts`) de 40 sorties par run → `tracks/strava-<id>.json.gz` ; tours en échec : streams gardés, tours redemandés ensuite ; tracés déjà
+  là sans tours (`laps` absent d'`activities.json`) complétés avec ce qui reste du run, puis réanalysés ; arrêt à 90 % du quota des 15 min. `STRAVA_API_URL` pour la nouvelle
   adresse obligatoire au 1er juin 2027. Politique Strava : cache de 7 jours au plus (§ 6.2), assumé pour l'historique personnel ;
   accès révoqué → supprimer `data-raw/strava` et les fichiers `strava-*` sous 30 jours.
 - **Santé COROS** (`src/engine/parsers/coros-health.ts`, source `corosHealth` de l'état, jetons COROS) : `queryDailyHealthData` (sommeil, score,
@@ -116,7 +118,9 @@ VO₂max et prédictions de la montre, ratio de charge, quota FIT) ; sans santé
   `garmin:<id>`, fichiers `garmin-<id>`, sorties dans `data-raw/garmin/activities.json` (même forme que Strava, mêmes replis dans
   `build-data`), FIT tirés du zip d'origine (`/download-service/files/activity/<id>`) dans `fit/garmin-<id>.fit` (`fitPerRun`, arrêt
   propre sur 429), tout l'historique au premier passage. Santé (`garminHealth` dans l'état) : sommeil (31 jours par appel), VFC, FC de
-  repos (résumés quotidiens), poids → `data-raw/health-garmin.json` (un an au premier passage). L'effet d'entraînement et la VO₂max de
+  repos (résumés quotidiens), poids → `data-raw/health-garmin.json` (un an au premier passage). FC max, de repos et au seuil réglées dans
+  Garmin Connect (`heartRateZones/v2`, `generateDefaults=false`, une fois par synchro, jamais bloquant : `syncWatchHr`) →
+  `data-raw/garmin/heart-rate.json` → `watchHr` du snapshot. L'effet d'entraînement et la VO₂max de
   la liste ne sont pas repris. **Garmin refuse le CORS** (toutes origines) : dans l'appli publique, tout passe par le relais du NAS
   (voir Accès public), donc seulement avec un compte.
 
@@ -490,6 +494,9 @@ l'autre peut être découpé par étapes de séance). Répartir entre sous-agent
 Réglages de l'athlète (FC max, FC repos, seuils `lt1Hr`/`lt2Hr`, sexe, poids…) : `data-raw/athlete.json`, modifiable par le bouton
 Réglages de l'en-tête. `raceWeights: { "<id>": 0.5 }` force le poids d'une course dans l'exposant de fatigue (0 = ignorée), réglable
 sur la course dans Comprendre › classements. Modifié à la main : `node scripts/build-fit.mjs --force` en local puis `npm run nas -- push athlete.json`.
+FC max, FC de repos et seuil 2 **proposés, jamais appliqués d'office** (`core/measured-hr.ts`, « D'après tes données » dans Réglages, un bouton
+« Utiliser … » par valeur, puis Enregistrer) : FC max atteinte sur 3 sorties en deux ans (un pic isolé ne compte pas ; jamais plus bas que le réglage,
+sauf réglage Garmin), moyenne des 30 dernières FC de repos (60 jours, écart ≥ 3), seuil de Garmin ou d'EvoLab (COROS). Strava : FC max des sorties seulement.
 
 ## Santé & sommeil (Google Health)
 

@@ -2,7 +2,9 @@ import { clearLocalKeys } from '../../core/local-keys';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { DataService } from '../../core/data.service';
 import { EntriesService } from '../../core/entries.service';
+import { measuredHr, type HrSuggestion } from '../../core/measured-hr';
 import { ScienceService } from '../../core/science.service';
 import { SyncService } from '../../core/sync.service';
 import { MeService } from '../../core/me.service';
@@ -53,6 +55,21 @@ const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'nume
           <input type="number" formControlName="lt2Hr" min="80" max="230" inputmode="numeric" [placeholder]="auto(0.89)" />
           <span class="hint">Facultatif : 89 % de la FC max</span>
         </label>
+        @if (generic()) {
+          <p class="hint field wide">FC max et FC de repos affichées ici sont des valeurs génériques : remplace-les par les tiennes, tes zones en dépendent.</p>
+        }
+        @if (suggestions(); as list) {
+          @if (list.length) {
+            <div class="field wide">D'après tes données
+              @for (s of list; track s.field) {
+                <div class="upload">
+                  <span class="hint">{{ s.label }} : <b>{{ s.value }} bpm</b>, {{ s.why }}</span>
+                  <button type="button" class="btn small" [attr.aria-label]="'Utiliser ' + s.value + ' bpm pour ' + s.label" (click)="form.controls[s.field].setValue(s.value)">Utiliser {{ s.value }}</button>
+                </div>
+              }
+            </div>
+          }
+        }
         <div class="field">Sexe
           <div class="seg">
             <button type="button" [class.active]="form.controls.sex.value === 'M'" (click)="form.controls.sex.setValue('M')">Homme</button>
@@ -301,6 +318,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'nume
 export class AthleteFormComponent {
   protected readonly entries = inject(EntriesService);
   private readonly sci = inject(ScienceService);
+  private readonly store = inject(DataService);
   protected readonly sync = inject(SyncService);
   protected readonly me = inject(MeService);
   protected readonly account = inject(AccountService);
@@ -439,6 +457,15 @@ export class AthleteFormComponent {
       health: src.health,
     });
     this.dialog().open();
+  }
+
+  /** Aucun réglage enregistré : le formulaire montre les valeurs par défaut */
+  protected readonly generic = computed(() => this.store.data() != null && !this.store.data()!.athlete);
+
+  /** Valeurs mesurées qui s'écartent du formulaire (pas des signaux) : relues à chaque rendu */
+  protected suggestions(): HrSuggestion[] {
+    const data = this.store.data();
+    return data ? measuredHr(data, this.form.getRawValue(), new Date()) : [];
   }
 
   protected auto(share: number): string {
