@@ -51,14 +51,17 @@ describe('snapshot COROS + Google Health', () => {
     const links = { v: 1, links: [{ activity: '100003', unplanned: true, at: '2026-11-11T08:00:00Z' }] };
     const base = await rebuild(await load(memoryStorage(), corosRaw()));
     expect(base.coros).not.toHaveProperty('planLinks');
+    expect(base.coros).not.toHaveProperty('runnerCards');
     expect(base.coros.planned).toBeUndefined();
     const storage = await load(memoryStorage(), corosRaw());
     await storage.raw.write('planned.json', JSON.stringify(planned));
     await storage.raw.write('planned-history.json', JSON.stringify(history));
     await storage.raw.write('plan-links.json', JSON.stringify(links));
+    await storage.raw.write('runner-cards.json', JSON.stringify({ v: 1, cards: [{ year: 2025 }] }));
     const { coros } = await rebuild(storage);
     expect(coros.planned).toEqual({ ...planned, history: history.sessions });
     expect(coros.planLinks).toEqual(links);
+    expect(coros.runnerCards).toEqual([{ year: 2025 }]);
   });
 
   it('cache des analyses : un second passage ne relit pas le FIT, sauf avec force', async () => {

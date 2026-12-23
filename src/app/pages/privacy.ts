@@ -27,7 +27,7 @@ import { LOCAL_MODE } from '../core/runtime';
         <li>Tout reste <b>sur ton appareil</b> (stockage du navigateur) : sorties, tracés, santé, objectifs, réglages ; les calculs s'y font.</li>
         <li>Avec un compte, le NAS reçoit une <b>sauvegarde chiffrée de bout en bout</b> (AES-GCM, clé tirée de ta phrase de passe, qui ne
           quitte jamais l'appareil). Le propriétaire ne peut pas la lire ; il voit seulement ton nom de compte, le nom de tes appareils, la
-          taille, le nombre et la date des envois. Tes jetons de connexion aux services sont dans cette sauvegarde, chiffrés, ainsi que le suivi de ton plan : séances COROS passées (<code>planned-history.json</code>), plans importés, cycles et associations séances ↔ sorties que tu as faites ou corrigées (<code>plan-links.json</code>, y compris les motifs des séances sautées).</li>
+          taille, le nombre et la date des envois. Tes jetons de connexion aux services sont dans cette sauvegarde, chiffrés, ainsi que le suivi de ton plan : séances COROS passées (<code>planned-history.json</code>), plans importés, cycles et associations séances ↔ sorties que tu as faites ou corrigées (<code>plan-links.json</code>, y compris les motifs des séances sautées), et les cartes de coureur que tu as générées (<code>runner-cards.json</code> : des chiffres, ni lieu ni nom de sortie).</li>
         <li>Google Health passe par un relais du NAS (l'appli Google du propriétaire) : tes jetons Google y <b>transitent en clair</b> à
           chaque renouvellement, sans y être conservés.</li>
         <li>Garmin refuse les appels depuis un navigateur : chaque synchro Garmin passe par un relais du NAS. Ta clé Garmin, le jeton
@@ -43,7 +43,7 @@ import { LOCAL_MODE } from '../core/runtime';
       <ul>
         <li>Tes données sont <b>en clair</b> dans ton dossier sur le NAS : le propriétaire, administrateur de la machine, peut les lire.</li>
         <li>Tes jetons de connexion (COROS, Strava, Google) et ta clé Garmin y sont gardés, jamais affichés.</li>
-        <li>Le suivi de ton plan y est aussi : séances COROS passées gardées un an (<code>planned-history.json</code>), plans importés, cycles, et les associations séances ↔ sorties que tu as faites ou corrigées, avec le motif des séances sautées (<code>plan-links.json</code>).</li>
+        <li>Le suivi de ton plan y est aussi : séances COROS passées gardées un an (<code>planned-history.json</code>), plans importés, cycles, et les associations séances ↔ sorties que tu as faites ou corrigées, avec le motif des séances sautées (<code>plan-links.json</code>), et les cartes de coureur que tu as générées (<code>runner-cards.json</code>).</li>
         <li>Par le réseau local de la maison (HTTP, sans identification), l'export de tes données, la connexion des sources et l'import d'archive
           sont refusés : ils ne se font que par l'adresse Tailscale.</li>
       </ul>

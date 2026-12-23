@@ -6,6 +6,7 @@ import { DataService } from './data.service';
 import { SyncService } from './sync.service';
 import { DeviceSyncService } from './device-sync.service';
 import { Activity, ActivitySource, Athlete, CorosData, Goal, HealthSource, RaceResult, TrainingPlan, Cycle } from './models';
+import type { RunnerCard, RunnerCardsFile } from '../../engine/runner-card';
 import { remapPlanLinks, type PlanLinksFile } from '../../engine/plan/links';
 import { addSession, editSession, type PlanSession, type SessionPatch } from '../../engine/plan/plan';
 
@@ -137,6 +138,13 @@ export class EntriesService {
   async savePlanLinks(file: PlanLinksFile): Promise<void> {
     const saved = (await this.send('PUT', 'plan-links', file, { rebuild: false })).saved as PlanLinksFile;
     this.patch((d) => ({ ...d, planLinks: saved }));
+  }
+
+  /** Carte de coureur générée : remplace celle de la même année ; la reconstruction qui suit la recopie dans le snapshot */
+  async saveRunnerCard(card: RunnerCard): Promise<void> {
+    const cards = [...(this.store.data()?.runnerCards ?? []).filter((c) => c.year !== card.year), card].sort((a, b) => a.year - b.year);
+    const saved = (await this.send('PUT', 'runner-cards', { v: 1, cards })).saved as RunnerCardsFile;
+    this.patch((d) => ({ ...d, runnerCards: saved.cards }));
   }
 
   /** Plan d'entraînement importé d'un objectif (remplace le précédent : la fusion est faite avant, par mergePlan) */

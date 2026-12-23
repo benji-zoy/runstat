@@ -132,7 +132,7 @@ function escapeXml(s: string): string {
 }
 
 /** Peut-on partager un fichier image par la feuille de partage du téléphone ? */
-export function canShareImage(file: File): boolean {
+function canShareImage(file: File): boolean {
   try {
     return typeof navigator.share === 'function' && (navigator.canShare?.({ files: [file] }) ?? false);
   } catch {
@@ -140,11 +140,32 @@ export function canShareImage(file: File): boolean {
   }
 }
 
-export function downloadFile(file: File): void {
+function downloadFile(file: File): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
   a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Partage une image par la feuille du téléphone, sinon la télécharge. Renvoie le message à afficher (null : rien à dire,
+ * image partagée ou partage annulé) ; `hint` complète celui du téléchargement.
+ */
+export async function shareImage(file: File, hint = ''): Promise<string | null> {
+  if (!canShareImage(file)) {
+    downloadFile(file);
+    return `${file.name} téléchargée${hint}.`;
+  }
+  try {
+    await navigator.share({ files: [file] });
+    return null;
+  } catch (e) {
+    const name = (e as Error)?.name;
+    if (name === 'AbortError') return null;
+    if (name === 'NotAllowedError') return 'Image prête : touche encore « Partager ».';
+    downloadFile(file);
+    return 'Partage refusé par le téléphone : l\'image est téléchargée.';
+  }
 }

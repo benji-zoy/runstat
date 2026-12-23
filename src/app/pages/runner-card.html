@@ -1,0 +1,100 @@
+<div class="years">
+  @for (y of years(); track y) {
+    <button type="button" class="chip" [class.active]="year() === y" [attr.aria-pressed]="year() === y" (click)="pick(y)">{{ y }}</button>
+  }
+</div>
+
+@if (card(); as c) {
+  @if (view(); as v) {
+    <div class="tone">
+      <div class="seg" role="group" aria-label="Ton de la carte">
+        <button type="button" [class.active]="fun()" [attr.aria-pressed]="fun()" (click)="setTone(true)">Drôle</button>
+        <button type="button" [class.active]="!fun()" [attr.aria-pressed]="!fun()" (click)="setTone(false)">Sérieux</button>
+      </div>
+    </div>
+    <div class="slot" [attr.data-type]="c.type">
+      @if (shown()) {
+        <article #front class="face front" [class.fresh]="fresh()" [attr.data-stars]="c.stars" tabindex="-1" [attr.aria-label]="'Carte de coureur ' + c.year">
+          <div class="paper">
+            <header>
+              <div class="who">
+                <span class="level"><i [style.background]="v.level.color"></i>Niveau {{ v.level.name }}</span>
+                <b class="name">{{ name() || 'Moi' }}</b>
+              </div>
+              <span class="hp"><small>PV</small> {{ c.hp }}</span>
+              <span class="kind"><app-icon [name]="v.type.icon" /></span>
+            </header>
+            <div class="art">
+              <app-card-art [card]="c" [fun]="fun()" />
+              @if (v.stamp) { <span class="stamp">{{ v.stamp }}</span> }
+            </div>
+            <p class="species">{{ v.species }} <span>· type {{ v.type.label }}</span></p>
+            <ul class="attacks">
+              @for (a of v.attacks; track a.id) {
+                <li>
+                  <span class="what"><b>{{ a.name }}</b><small>{{ a.detail }}</small></span>
+                  <span class="value">{{ a.value }}</span>
+                </li>
+              }
+            </ul>
+            <dl>
+              <div><dt>Résistance</dt>
+                @if (v.strength; as s) { <dd><app-icon [name]="s.icon" />{{ s.label }}</dd><dd class="sub">{{ s.sub }}</dd> } @else { <dd>Mystère</dd><dd class="sub">pas assez de sorties</dd> }
+              </div>
+              <div><dt>Faiblesse</dt>
+                @if (v.weakness; as w) { <dd><app-icon [name]="w.icon" />{{ w.label }}</dd><dd class="sub">{{ w.sub }}</dd> } @else { <dd>Mystère</dd><dd class="sub">pas assez de sorties</dd> }
+              </div>
+              <div><dt>Repos</dt><dd>{{ num(c.rest, 1) }} j</dd><dd class="sub">par semaine</dd></div>
+            </dl>
+            <p class="text">{{ v.text }}</p>
+            <footer>
+              <span>RUN<b>STAT</b> · {{ c.year }}{{ c.partial ? ' · en cours' : '' }}</span>
+              <span class="rarity">{{ v.rarity }}{{ c.ffa ? ' · ' + c.ffa : '' }}
+                @for (s of v.stars; track s) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-6.9L2 9.3l7-.8z" /></svg> }
+              </span>
+            </footer>
+          </div>
+          @if (fresh()) { <span class="shine" data-noexport aria-hidden="true"></span> }
+        </article>
+      } @else {
+        <div class="face back" [class.charging]="charging()" (animationend)="$event.target === $event.currentTarget && reveal()">
+          <svg viewBox="0 0 250 350" aria-hidden="true"><rect x="18" y="18" width="214" height="314" rx="107" /><rect x="40" y="40" width="170" height="270" rx="85" /><rect x="62" y="62" width="126" height="226" rx="63" /></svg>
+          <span class="logo">RUN<b>STAT</b></span>
+          <span class="edition">{{ c.year }}</span>
+          <button type="button" class="btn primary" (click)="generate()" [disabled]="charging()">{{ charging() ? 'Génération…' : 'Générer ma carte' }}</button>
+        </div>
+      }
+    </div>
+
+    <div class="actions">
+      @if (shown()) {
+        <div class="buttons">
+          <button type="button" class="btn primary" (click)="share()" [disabled]="busy()"><app-icon name="share" /> {{ busy() ? 'Préparation…' : 'Partager' }}</button>
+          <button type="button" class="btn" (click)="generate()"><app-icon name="repeat" /> Regénérer</button>
+        </div>
+      }
+      <p class="muted" role="status">{{ message() }}</p>
+    </div>
+
+    <details class="method">
+      <summary>Méthode</summary>
+      <p>
+        La carte ne lit que les sorties de l'année, comparées aux années d'avant. Une année finie est gardée telle quelle dans tes données ; « Regénérer » la refait.
+      </p>
+      <p>
+        <b>Type</b> (premier rempli) : ultra dès une sortie de plus de 45 km ou de 60 km-effort, trail à partir de 30 % des km, fond dès 30 km sur route,
+        tapis à partir de 30 % des sorties, vitesse à partir d'un quart de séances rapides, voyageur dès 15 lieux de départ, régulier avec une sortie 9 semaines sur 10, sinon route.
+      </p>
+      <p>
+        <b>Résistance et faiblesse</b> : chaleur (efficacité perdue par degré au-delà de 12 °C), montée et descente (efficacité dans le raide face au plat), fin de course
+        (efficacité perdue entre le premier et le dernier tiers, dès 1 h 15), garder le rythme (écart d'un kilomètre à l'autre). Chaque mesure est comparée à un repère ;
+        la meilleure donne la résistance, la moins bonne la faiblesse. Les repères viennent encore de peu de coureurs : à prendre comme un jeu. La technicité n'est pas jugée, tes données ne disent rien du sol.
+      </p>
+      <p>
+        <b>Dessin</b> : saison où tu as le plus couru, aube ou nuit dès un départ sur six, chaleur, gel ou vent dès une sortie sur douze, accessoire d'après tes badges,
+        tenue d'après ton niveau, humeur et adjectif d'après tes km face à l'année d'avant. PV : jours courus. Attaques : les distances où tu es le plus proche du niveau mondial
+        (en trail, ta montée en une heure ; en ultra, ta plus longue sortie d'abord). Rareté et cadre : meilleur niveau FFA d'une course de l'année.
+      </p>
+    </details>
+  }
+}

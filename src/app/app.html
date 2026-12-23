@@ -28,7 +28,7 @@
       <span class="icon-btn sync spinning" role="status" title="Calcul sur cet appareil…" aria-label="Calcul en cours"><app-icon name="sync" /></span>
     }
     <a class="me" routerLink="/moi" routerLinkActive="active" [queryParams]="tabParams" queryParamsHandling="merge"
-      [class.warn]="!!account.lastError()" [attr.aria-label]="(firstName() || 'Moi') + ' : profil, souvenirs, réglages' + (account.lastError() ? ' (sauvegarde à vérifier)' : '')">
+      [class.warn]="!!account.lastError()" [attr.aria-label]="(firstName() || 'Moi') + ' : profil, album, réglages' + (account.lastError() ? ' (sauvegarde à vérifier)' : '')">
       <span class="avatar">{{ initial() }}</span>
       <span class="me-text"><b>{{ firstName() || 'Moi' }}</b><small>{{ meLine() }}</small></span>
     </a>

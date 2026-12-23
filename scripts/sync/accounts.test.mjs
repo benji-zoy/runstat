@@ -214,6 +214,22 @@ test('API : liens manuels du plan de B (sans reconstruction, validés, cloisonn�
     assert.equal((await api('tailnet', '/api/plan-links', { login: 'bob@exemple.fr', method: 'PUT', body })).status, 400);
 });
 
+test('API : cartes de coureur de B (validées, cloisonnées)', async () => {
+  const card = {
+    year: 2025, partial: false, type: 'trail', level: 3, hp: 120, km: 1200.5, runs: 130, dplus: 20000, rest: 3.2, attacks: [{ id: '10000', value: 2700, pct: 60, pr: true }],
+    strength: { id: 'climb', value: 1.1, score: 1.2 }, weakness: null, ffa: 'D5', stars: 2, season: 'autumn', moment: 'day', sky: 'clear', form: 'up', gear: 'poles', stamp: null,
+  };
+  const file = { v: 1, cards: [card] };
+  const put = await json(await api('tailnet', '/api/runner-cards', { login: 'bob@exemple.fr', method: 'PUT', body: file }));
+  assert.equal(put.status, 200);
+  assert.deepEqual(put.body.saved, file);
+  assert.deepEqual(JSON.parse(readFileSync(raw('bob', 'runner-cards.json'), 'utf8')), file);
+  assert.deepEqual((await json(await api('tailnet', '/api/runner-cards', { login: 'alice@exemple.fr' }))).body, { v: 1, cards: [] });
+  for (const bad of [{ name: 'Sortie du matin' }, { type: 'licorne' }, { year: 2025.5 }, { attacks: [{ id: 'x', value: 1 }] }, { ffa: '<b>' }, { weakness: { id: 'heat' } }])
+    assert.equal((await api('tailnet', '/api/runner-cards', { login: 'bob@exemple.fr', method: 'PUT', body: { v: 1, cards: [{ ...card, ...bad }] } })).status, 400);
+  assert.equal((await api('tailnet', '/api/runner-cards', { login: 'bob@exemple.fr', method: 'PUT', body: { v: 1, cards: [card, card] } })).status, 400);
+});
+
 test('API : plan importé de B (écriture cloisonnée, suppression, envoi COROS en file)', async () => {
   const plan = { importedAt: '2026-11-11T08:00:00.000Z', sessions: [{ date: '2026-11-17', kind: 'easy', name: 'Footing', durationMin: 45 }] };
   const put = await json(await api('tailnet', '/api/plans/semi-b', { login: 'bob@exemple.fr', method: 'PUT', body: plan }));

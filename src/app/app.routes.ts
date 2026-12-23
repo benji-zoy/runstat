@@ -9,7 +9,7 @@ export interface Tab {
   icon: IconName;
 }
 
-/** Quatre espaces au quotidien ; « Moi » (profil, amis, souvenirs, réglages) est l'avatar de l'en-tête */
+/** Quatre espaces au quotidien ; « Moi » (profil, amis, album, réglages) est l'avatar de l'en-tête */
 export const TABS: Tab[] = [
   { path: 'aujourdhui', label: "Aujourd'hui", icon: 'today' },
   { path: 'journal', label: 'Journal', icon: 'list' },
@@ -40,7 +40,7 @@ export const SPACES: Space[] = [
   { id: 'club', label: 'Club', hint: 'Tes amis, vos défis, vos tracés', home: 'club', tabs: CLUB_TABS },
 ];
 
-/** Pages propres à l'Entraînement ; les autres (Moi, Souvenirs, Confidentialité…) gardent l'espace courant */
+/** Pages propres à l'Entraînement ; les autres (Moi, Album, Confidentialité…) gardent l'espace courant */
 const TRAINING_PATHS = /^\/(aujourdhui|journal|courses|cycles|comprendre|sortie|seance|comparer)(\/|$|\?|#)/;
 
 /** Espace d'une adresse, ou null pour une page commune aux deux */
@@ -87,9 +87,9 @@ const LEGACY: Record<string, [string, string | null, string | null]> = {
   'labo?charge': ['comprendre/charge', null, null],
   'labo?chaleur': ['comprendre/progres', null, null],
   'labo?seances': ['comprendre/seances', null, null],
-  badges: ['souvenirs', 'badges', null],
-  'badges?jalons': ['souvenirs', 'jalons', null],
-  recap: ['souvenirs', null, null],
+  badges: ['album', 'badges', null],
+  'badges?jalons': ['album', 'jalons', null],
+  recap: ['album', null, null],
   // Six espaces (2026) : Entraînement, Forme, Performance rangés dans Journal et Comprendre
   entrainement: ['journal', null, null],
   'entrainement?volume': ['journal', 'volume', null],
@@ -146,7 +146,8 @@ export const routes: Routes = [
   { path: 'club/defis', title: 'Défis · RunStat', loadComponent: () => import('./pages/challenges').then((m) => m.ChallengesPage) },
   { path: 'moi/partage', title: 'Partage avec mes amis · RunStat', loadComponent: () => import('./pages/sharing').then((m) => m.SharingPage) },
   { path: 'moi', title: 'Moi · RunStat', loadComponent: () => import('./pages/me').then((m) => m.MePage) },
-  { path: 'souvenirs', title: 'Souvenirs · RunStat', loadComponent: () => import('./pages/memories').then((m) => m.MemoriesPage) },
+  { path: 'album', title: 'Album · RunStat', loadComponent: () => import('./pages/memories').then((m) => m.MemoriesPage) },
+  { path: 'souvenirs', redirectTo: 'album' },
   // Appli publique (local-first) : invitation et connexion d'un autre appareil, hors des espaces
   { path: 'rejoindre', title: 'Rejoindre · RunStat', data: { mode: 'rejoindre' }, loadComponent: () => import('./pages/join').then((m) => m.JoinPage) },
   { path: 'connexion', title: 'Connexion · RunStat', data: { mode: 'connexion' }, loadComponent: () => import('./pages/join').then((m) => m.JoinPage) },

@@ -68,7 +68,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'nume
               <option [value]="c">{{ c }}</option>
             }
           </select>
-          <span class="hint">Point de départ des trajets des équivalences (Souvenirs)</span>
+          <span class="hint">Point de départ des trajets des équivalences (Album)</span>
         </label>
         <p class="hint field wide">Changer la FC max, la FC de repos ou les seuils recalcule les zones de toutes tes sorties {{ local ? 'sur cet appareil' : 'sur le NAS' }}
           (quelques minutes) ; le reste s'applique tout de suite.</p>

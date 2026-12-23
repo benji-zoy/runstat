@@ -7,7 +7,6 @@ import { CompareService } from './compare.service';
 import { DataService } from './data.service';
 import { EntryError } from './entry-error';
 import { buildFriendCard } from './friend-card';
-import { goalResult } from './goals';
 import { predictionPoint } from './history';
 import { isoDay } from './stats';
 import { MeService } from './me.service';
@@ -101,17 +100,12 @@ export class FriendsService {
     const acts = this.store.activities();
     const types = this.sci.types();
     const athlete = this.sci.athlete();
-    const chip = new Map<string, number>();
-    for (const g of this.store.data()?.goals ?? []) {
-      const r = goalResult(g, acts);
-      if (r && g.debrief?.chipSec) chip.set(r.id, g.debrief.chipSec);
-    }
     return buildFriendCard(
       {
         acts,
         types,
         sex: athlete.sex === 'F' ? 'F' : 'M',
-        chip,
+        chip: this.sci.chip(),
         matrix: share.matrix ? this.sci.matrix() : null,
         predicted: share.records && acts.length ? predictionPoint(acts, types, athlete, this.today) : null,
         today: this.today,

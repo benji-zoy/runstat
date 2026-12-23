@@ -1,3 +1,4 @@
+import type { RunnerCard } from '../../engine/runner-card';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { DataService } from './data.service';
@@ -211,6 +212,15 @@ describe('EntriesService (NAS)', () => {
       expect(data().goals[0]).not.toHaveProperty('plan');
       expect(data().goals[1].plan).toEqual(plan);
     });
+  });
+
+  it('carte de coureur : remplace celle de la même année, garde les autres', async () => {
+    const c = (year: number, km: number) => ({ year, km }) as unknown as RunnerCard;
+    data.set({ activities: [], goals: [], runnerCards: [c(2024, 1), c(2025, 2)] });
+    respond = () => json({ saved: { v: 1, cards: [c(2024, 9), c(2025, 2)] } });
+    await service().saveRunnerCard(c(2024, 9));
+    expect(calls[0]).toMatchObject({ url: 'api/runner-cards', method: 'PUT', body: { v: 1, cards: [{ year: 2024, km: 9 }, { year: 2025, km: 2 }] } });
+    expect(data().runnerCards).toHaveLength(2);
   });
 
   describe('liens du plan', () => {

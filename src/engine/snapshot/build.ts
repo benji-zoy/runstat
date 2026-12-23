@@ -19,7 +19,7 @@
 //   health-garmin.json -> santé & sommeil Garmin (source de santé « garmin »)
 //   goals.json       -> objectifs de course
 //   planned.json     -> séances prévues au calendrier de la montre (COROS), recopiées dans `planned`
-//   planned-history.json -> séances COROS passées, dans `planned.history` ; plan-links.json -> liens manuels, dans `planLinks`
+//   planned-history.json -> séances COROS passées, dans `planned.history` ; plan-links.json -> liens manuels, dans `planLinks` ; runner-cards.json -> cartes générées, dans `runnerCards`
 //   plans/<goal>.json -> plan d'entraînement importé (rendu par une IA), recopié dans `plan` de l'objectif ou du cycle
 //   cycles.json      -> cycles d'entraînement sans course, recopiés dans `cycles`
 // Tout passe par un FileStore : le même code tourne sur le NAS (Node) et dans le navigateur (IndexedDB).
@@ -31,6 +31,7 @@ import { combineHealth, type Health, type HealthFile } from '../parsers/google.t
 import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
+import type { RunnerCard, RunnerCardsFile } from '../runner-card.ts';
 import { fileKey, normalizeSources, snapshotTimelinePath, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
 import { parseEvoLab, parseFitness, parseLoad, parseRecords, rawText, SPORTS, toSeconds, type EvoLabDay, type Fitness, type LoadDay } from './coros-text.ts';
@@ -121,6 +122,8 @@ export interface Snapshot {
   cycles?: Record<string, unknown>[];
   /** Liens manuels séances prévues ↔ sorties (plan-links.json), absent sans lien */
   planLinks?: PlanLinksFile;
+  /** Cartes de coureur générées (runner-cards.json), absent sans carte */
+  runnerCards?: RunnerCard[];
   /** Historique EvoLab de la montre (evolab.txt) : VO2max, niveau et seuil jour par jour ; absent sans historique */
   evolab?: EvoLabDay[];
 }
@@ -426,6 +429,8 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   if (snapshot.planned && history?.sessions?.length) snapshot.planned.history = history.sessions;
   const links = await readJson<PlanLinksFile>(raw, 'plan-links.json');
   if (links?.links?.length) snapshot.planLinks = links;
+  const cards = await readJson<RunnerCardsFile>(raw, 'runner-cards.json');
+  if (cards?.cards?.length) snapshot.runnerCards = cards.cards;
   return { snapshot, routes, timelines, missing: external ? null : missing, stats: { withFit, withLaps, withWeather, withResult }, warnings };
 }
 

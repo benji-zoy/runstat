@@ -49,6 +49,18 @@ export class ScienceService {
     for (const a of acts) if (a.result || a.race) types.set(a.id, 'race');
     return types;
   });
+
+  /** Temps puce notés dans les bilans d'objectifs, par sortie */
+  readonly chip = computed(() => {
+    const acts = this.store.activities();
+    const out = new Map<string, number>();
+    for (const g of this.store.data()?.goals ?? []) {
+      const r = goalResult(g, acts);
+      if (r && g.debrief?.chipSec) out.set(r.id, g.debrief.chipSec);
+    }
+    return out;
+  });
+
   readonly references = computed(() => references(this.store.activities(), this.types(), this.today));
   readonly exponent = computed(() => personalExponentFromRaces(this.store.activities(), this.types(), this.athlete(), this.today));
 

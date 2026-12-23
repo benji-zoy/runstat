@@ -1,0 +1,144 @@
+// Carte de coureur : couleurs fixes quel que soit le thème (image faite pour être partagée), tailles en cqw de la carte.
+// Rien en pseudo-élément dans la face : l'export en image (ui/snapshot.ts) ne les recopie pas.
+:host {
+  display: block;
+  --ink: #14161c;
+  --ink-2: #4a4f5a;
+  --paper: #fbfaf4;
+}
+
+.years { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin: 1.25rem 0 0.75rem; }
+.tone { display: flex; justify-content: center; margin-bottom: 0.75rem; }
+
+.slot {
+  --frame: #5b9cf5;
+  --soft: #dceaff;
+  position: relative;
+  width: min(360px, 100%);
+  aspect-ratio: 5 / 7;
+  margin: 0 auto;
+  container-type: inline-size;
+  perspective: 1200px;
+}
+.slot[data-type='trail'] { --frame: #4fae85; --soft: #d9f0e4; }
+.slot[data-type='ultra'] { --frame: #7f86d8; --soft: #e2e4fa; }
+.slot[data-type='fond'] { --frame: #ee9a55; --soft: #fde8d3; }
+.slot[data-type='vitesse'] { --frame: #ee7560; --soft: #fde0da; }
+.slot[data-type='tapis'] { --frame: #d99a5b; --soft: #f8e8d5; }
+.slot[data-type='regulier'] { --frame: #6bb35c; --soft: #e1f2dc; }
+.slot[data-type='voyageur'] { --frame: #45b0c8; --soft: #d8f1f6; }
+
+.face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 5cqw;
+  font-family: var(--font-body);
+  box-shadow: var(--shadow-lift);
+}
+.face:focus { outline: none; }
+.face:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.front { padding: 3cqw; background: var(--frame); color: var(--ink); }
+.paper {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 3cqw 3.5cqw 2.5cqw;
+  border-radius: 3cqw;
+  background: var(--paper);
+}
+// Finition d'après la rareté : mate, brillante, argent, or, holographique
+.front[data-stars='2'] { background: linear-gradient(135deg, var(--frame) 35%, var(--soft) 50%, var(--frame) 65%); }
+.front[data-stars='3'] { background: linear-gradient(135deg, #9aa3ad, #eef1f4 30%, #a9b2bc 50%, #f4f6f8 70%, #8f98a3); }
+.front[data-stars='4'] { background: linear-gradient(135deg, #b8860b, #ffe9a3 30%, #d4a017 50%, #fff1bd 70%, #a87808); }
+.front[data-stars='5'] { background: linear-gradient(135deg, #ff9ad5, #ffe08a 25%, #9af5c8 50%, #8ec9ff 75%, #d3a4ff); }
+
+header { display: flex; align-items: flex-end; gap: 2.5cqw; }
+.who { flex: 1; min-width: 0; display: grid; }
+.level { display: flex; align-items: center; gap: 1.2cqw; font-size: 3cqw; line-height: 1.3; color: var(--ink-2); }
+.level i { width: 2.6cqw; height: 2.6cqw; border: 1px solid var(--ink-2); border-radius: 50%; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 7cqw/1.15 var(--font-display); font-stretch: var(--display-stretch); }
+.hp { font: 700 6cqw/1.2 var(--font-mono); white-space: nowrap; }
+.hp small { font-size: 3cqw; }
+.kind { display: grid; place-items: center; width: 8cqw; height: 8cqw; border-radius: 50%; background: var(--frame); --icon: 5cqw; }
+
+.art { position: relative; height: 49cqw; overflow: hidden; margin-top: 2cqw; border: 0.8cqw solid var(--frame); border-radius: 2cqw; background: var(--frame); }
+.art app-card-art { height: 100%; }
+.stamp {
+  position: absolute; top: 3cqw; left: 2.5cqw; padding: 0.6cqw 1.8cqw; border: 0.6cqw solid #d6293e; border-radius: 1.5cqw;
+  background: var(--paper); color: #b51d30; font: 800 3.4cqw/1.3 var(--font-display); font-stretch: var(--display-stretch); text-transform: uppercase; transform: rotate(-7deg);
+}
+.species { margin: 1.5cqw 0 0; text-align: center; font-size: 4cqw; font-weight: 700; line-height: 1.35; }
+.species span { font-size: 3.2cqw; font-weight: 400; color: var(--ink-2); }
+
+.attacks { flex: 1; display: grid; align-content: space-evenly; margin: 0; padding: 0; list-style: none; }
+.attacks li { display: flex; align-items: center; gap: 2cqw; }
+.what { flex: 1; min-width: 0; display: grid; }
+.what b { font-size: 4.4cqw; line-height: 1.25; }
+.what small { font-size: 3cqw; line-height: 1.35; color: var(--ink-2); }
+.value { font: 700 6cqw/1.2 var(--font-mono); white-space: nowrap; }
+
+dl { display: grid; grid-template-columns: 1.15fr 1.15fr 0.7fr; gap: 2cqw; margin: 0; padding: 1.8cqw 2.2cqw; border-radius: 2cqw; background: var(--soft); }
+dl > div { min-width: 0; }
+dt { font-size: 2.8cqw; line-height: 1.35; color: var(--ink-2); }
+dd { display: flex; align-items: center; gap: 0.8cqw; margin: 0; font-size: 3.1cqw; font-weight: 700; line-height: 1.4; white-space: nowrap; --icon: 3.4cqw; }
+dd.sub { font-size: 2.8cqw; font-weight: 400; color: var(--ink-2); }
+
+.text { margin: 1.8cqw 0; min-height: 8.6cqw; font-size: 3.1cqw; font-style: italic; line-height: 1.4; }
+footer { display: flex; justify-content: space-between; gap: 2cqw; font-size: 2.8cqw; line-height: 1.4; color: var(--ink-2); white-space: nowrap; }
+.rarity { display: inline-flex; align-items: center; gap: 0.6cqw; }
+.rarity svg { width: 3cqw; height: 3cqw; fill: var(--ink); }
+
+// ── Dos de la carte ──
+.back { display: grid; place-content: center; justify-items: center; background: #121316; color: #f2f3f5; }
+.back svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #c6f432; stroke-width: 3; opacity: 0.5; }
+.logo { font: 800 11cqw/1.1 var(--font-display); font-stretch: var(--display-stretch); }
+.logo b { color: #c6f432; }
+.edition { font: 600 6cqw/1.4 var(--font-mono); }
+.back .btn { position: relative; margin-top: 5cqw; }
+
+// ── Génération : le dos s'agite de plus en plus vite, part de profil, puis la face arrive et se pose ──
+.charging { animation: charge 1.3s linear forwards; }
+.charging svg { stroke-dasharray: 60 24; animation: lanes 1.3s var(--ease-depart) forwards; }
+
+@keyframes charge {
+  0% { transform: none; }
+  15% { transform: rotate(-1.5deg) scale(0.99); }
+  30% { transform: rotate(2deg) scale(1); }
+  42% { transform: rotate(-3deg) scale(1.01); }
+  53% { transform: rotate(3deg) scale(1.02); }
+  62% { transform: rotate(-3.5deg) scale(1.03); }
+  70% { transform: rotate(3.5deg) scale(1.04); }
+  77% { transform: scale(1.05); }
+  100% { transform: rotateY(90deg) scale(1.05); }
+}
+@keyframes lanes { to { stroke-dashoffset: -900; opacity: 1; } }
+
+.fresh { animation: turn 0.7s var(--ease-arrivee) backwards; }
+.fresh :is(.art, .species, .attacks li, dl, .text, footer) { animation: settle 0.5s var(--ease-arrivee) backwards; }
+.fresh .art { animation-delay: 0.25s; }
+.fresh .species { animation-delay: 0.45s; }
+.fresh .attacks li { animation-delay: 0.6s; }
+.fresh .attacks li + li { animation-delay: 0.75s; }
+.fresh dl { animation-delay: 0.9s; }
+.fresh :is(.text, footer) { animation-delay: 1.05s; }
+.shine {
+  position: absolute; inset: -20% auto -20% 0; width: 35%; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  animation: shine 0.9s 1.2s var(--ease-arrivee);
+}
+@keyframes turn { from { transform: rotateY(-90deg) scale(1.05); } }
+@keyframes settle { from { opacity: 0; transform: translateY(3cqw); } }
+@keyframes shine {
+  from { opacity: 1; transform: translateX(-120%) rotate(12deg); }
+  to { opacity: 1; transform: translateX(320%) rotate(12deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh, .fresh * { animation: none; }
+}
+
+.actions { display: grid; justify-items: center; gap: 0.75rem; margin-top: 1.25rem; text-align: center; }
+.actions p { margin: 0; min-height: 1.4em; font-size: var(--fs-s); }
+.buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.btn { display: inline-flex; align-items: center; gap: 0.4rem; }

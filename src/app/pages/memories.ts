@@ -3,24 +3,28 @@ import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
 import { inRange, summarize } from '../core/stats';
 import { RecapPage } from './recap';
+import { RunnerCardPage } from './runner-card';
 import { BadgesPage } from './badges';
 import { EquivalencesComponent } from '../sections/equivalences';
 import { PeriodNavComponent } from '../ui/period-nav';
 import { SubTab, SubTabsComponent } from '../ui/subtabs';
 
-/** Souvenirs : pour le plaisir. Récap de l'année, niveau et badges, jalons, équivalences. */
+/** Album : pour le plaisir. Récap de l'année, carte de coureur, niveau et badges, jalons, équivalences. */
 @Component({
   selector: 'app-memories',
-  imports: [RecapPage, BadgesPage, EquivalencesComponent, PeriodNavComponent, SubTabsComponent],
+  imports: [RecapPage, RunnerCardPage, BadgesPage, EquivalencesComponent, PeriodNavComponent, SubTabsComponent],
   template: `
     <header class="page-head">
-      <h1>Souvenirs</h1>
+      <h1>Album</h1>
     </header>
     <app-subtabs #st [tabs]="subtabs" />
 
     @switch (st.current()) {
       @case ('recap') {
         <app-recap />
+      }
+      @case ('carte') {
+        <app-runner-card />
       }
       @case ('badges') {
         <app-badges view="badges" />
@@ -43,6 +47,7 @@ export class MemoriesPage {
 
   protected readonly subtabs: SubTab[] = [
     { id: 'recap', label: 'Récap' },
+    { id: 'carte', label: 'Carte' },
     { id: 'badges', label: 'Badges' },
     { id: 'jalons', label: 'Jalons' },
     { id: 'equivalences', label: 'Équivalences' },

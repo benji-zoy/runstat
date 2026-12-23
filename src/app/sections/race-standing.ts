@@ -6,7 +6,6 @@ import { Activity, RaceResult } from '../core/models';
 import {
   FFA_DISTANCE_LABELS, FFA_LEVELS, FfaLevel, RacePerformance, confirmedLevel, ffaLimits, ffaTier, levelRank, racePerformances,
 } from '../core/ffa';
-import { goalResult } from '../core/goals';
 import { clock, day, num } from '../core/format';
 import { parseDay } from '../core/stats';
 import { EntriesService } from '../core/entries.service';
@@ -224,18 +223,7 @@ export class RaceStandingSection {
     return this.store.activities().filter((a) => types.get(a.id) === 'race' || a.result);
   });
 
-  /** Temps puce notés dans les bilans d'objectifs */
-  private readonly chip = computed(() => {
-    const acts = this.store.activities();
-    const out = new Map<string, number>();
-    for (const g of this.store.data()?.goals ?? []) {
-      const r = goalResult(g, acts);
-      if (r && g.debrief?.chipSec) out.set(r.id, g.debrief.chipSec);
-    }
-    return out;
-  });
-
-  private readonly perfs = computed(() => racePerformances(this.races(), this.sex(), this.chip()));
+  private readonly perfs = computed(() => racePerformances(this.races(), this.sex(), this.sci.chip()));
 
   protected readonly rows = computed<Row[]>(() => {
     const y = this.year();
@@ -244,7 +232,7 @@ export class RaceStandingSection {
       .filter((a) => y === null || parseDay(a.date).getFullYear() === y)
       .map((a) => {
         const p = perf.get(a.id) ?? null;
-        return { activity: a, result: a.result ?? null, perf: p, sec: p?.sec ?? a.result?.officialSec ?? this.chip().get(a.id) ?? a.durationSec };
+        return { activity: a, result: a.result ?? null, perf: p, sec: p?.sec ?? a.result?.officialSec ?? this.sci.chip().get(a.id) ?? a.durationSec };
       })
       .reverse();
   });

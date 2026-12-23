@@ -12,7 +12,7 @@ describe('espaces', () => {
   });
 
   it('laisse l’espace courant aux pages communes', () => {
-    for (const url of ['/moi', '/souvenirs', '/confidentialite', '/clubs', '/courses-x']) expect(spaceOfUrl(url)).toBeNull();
+    for (const url of ['/moi', '/album', '/confidentialite', '/clubs', '/courses-x']) expect(spaceOfUrl(url)).toBeNull();
   });
 
   it('chaque espace a un accueil parmi ses onglets', () => {

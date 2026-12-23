@@ -10,7 +10,7 @@ import { activeDays, paceOf, runnerProfile, topN, weekStreaks } from '../core/in
 import { defaultRecapYear, highlightBadges, rhythm, summaryRecords, weekdayCounts, yearBadges, yearDots, yearRecords } from '../core/recap-stats';
 import { headlineHeight, tripFor } from '../core/equivalences';
 import { clock, day, duration, km, num, pace, smart } from '../core/format';
-import { canShareImage, downloadFile, snapshotPng } from '../ui/snapshot';
+import { shareImage, snapshotPng } from '../ui/snapshot';
 
 const MONTH_SHORT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -520,20 +520,7 @@ export class RecapPage {
         this.busy.set(null);
       }
     }
-    if (canShareImage(file)) {
-      try {
-        await navigator.share({ files: [file] });
-        this.message.set(null);
-      } catch (e) {
-        const err = e as Error;
-        if (err?.name === 'NotAllowedError') this.message.set('Image prête : touche encore « Partager ».');
-        else if (err?.name !== 'AbortError') this.message.set('Partage refusé par le téléphone : l\'image est téléchargée.');
-        if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') downloadFile(file);
-      }
-    } else {
-      downloadFile(file);
-      this.message.set(`${name} téléchargée${kind === 'sticker' ? ' : pose-la sur ta photo en story' : ''}.`);
-    }
+    this.message.set(await shareImage(file, kind === 'sticker' ? ' : pose-la sur ta photo en story' : ''));
   }
 
   /** Glisser vers le bas : fermer ; vers la gauche ou la droite : diapositive suivante ou précédente */

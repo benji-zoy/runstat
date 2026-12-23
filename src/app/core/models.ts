@@ -288,6 +288,8 @@ export interface CorosData {
   planned?: PlannedCalendar;
   /** Liens manuels séances prévues ↔ sorties (plan-links.json) */
   planLinks?: PlanLinksFile;
+  /** Cartes de coureur générées, une par année (runner-cards.json) */
+  runnerCards?: RunnerCard[];
   /** Cycles d'entraînement sans course (cycles.json) */
   cycles?: Cycle[];
 }
@@ -309,6 +311,7 @@ export interface PlannedSession {
 }
 
 import type { PlanLinksFile } from '../../engine/plan/links';
+import type { RunnerCard } from '../../engine/runner-card';
 
 export interface PlannedCalendar {
   /** coros : calendrier de la montre (éventuellement complété par le plan importé) ; import : plan importé seul */

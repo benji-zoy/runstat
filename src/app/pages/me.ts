@@ -18,7 +18,7 @@ import { day, km, num } from '../core/format';
 import { IconComponent } from '../ui/icon';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 
-/** Moi : profil (niveau, distance), amis, souvenirs et tous les réglages, rangés derrière l'avatar de l'en-tête. */
+/** Moi : profil (niveau, distance), amis, album et tous les réglages, rangés derrière l'avatar de l'en-tête. */
 @Component({
   selector: 'app-me',
   imports: [RouterLink, IconComponent, AiExportDialogComponent],
@@ -50,7 +50,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 
     @if (total(); as t) {
       <div class="stats">
-        <a class="card stat" routerLink="/souvenirs" [queryParams]="{ section: 'badges' }">
+        <a class="card stat" routerLink="/album" [queryParams]="{ section: 'badges' }">
           <span class="v level"><i [style.background]="level().level.color"></i>{{ level().level.name }}</span>
           <span class="muted">niveau{{ level().next ? ' · ' + km(level().next!.min - t) + ' avant ' + level().next!.name : '' }}</span>
         </a>
@@ -59,26 +59,21 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
       </div>
     }
 
-    @if (total()) {
-      <section class="section">
-        <h2>Avec une IA</h2>
-        <button type="button" class="card row-link" (click)="aiDialog.open({ profile: true })">
-          <app-icon name="chat" />
-          <span><b>Discuter de mon profil avec une IA</b><small class="muted">Points forts, priorités d'entraînement : un texte à donner à l'assistant de ton choix</small></span>
-          <app-icon name="arrow" />
-        </button>
-      </section>
-      <app-ai-export-dialog #aiDialog />
-    }
-
-    <section class="section">
-      <h2>Souvenirs</h2>
-      <a class="card row-link" routerLink="/souvenirs">
+    <div class="card list links">
+      <a class="row" routerLink="/album">
         <app-icon name="star" />
-        <span><b>Récap, badges, jalons, équivalences</b><small class="muted">Ton année en images et tes distances en voyages</small></span>
+        <span><b>Album</b><small class="muted">Récap, carte de coureur, badges, jalons</small></span>
         <app-icon name="arrow" />
       </a>
-    </section>
+      @if (total()) {
+        <button type="button" class="row" (click)="aiDialog.open({ profile: true })">
+          <app-icon name="chat" />
+          <span><b>Mon profil pour une IA</b><small class="muted">Un texte à donner à l'assistant de ton choix</small></span>
+          <app-icon name="arrow" />
+        </button>
+      }
+    </div>
+    <app-ai-export-dialog #aiDialog />
 
     <section class="section">
       <h2>Réglages</h2>
@@ -176,15 +171,14 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
     .soon-note:hover b { color: var(--accent-text); }
     .soon-note app-icon { margin-top: 0.1rem; }
     .soon-note b { font-weight: 600; color: var(--text-secondary); }
-    .row-link, .row {
+    .row {
       display: flex; align-items: center; gap: 0.9rem; width: 100%; min-height: 3.5rem; color: var(--text-primary);
       text-decoration: none; text-align: left; font: inherit; --icon: 1.2rem;
     }
-    button.row-link { cursor: pointer; }
-    .row-link > span, .row > span { flex: 1; display: grid; gap: 0.1rem; min-width: 0; }
-    .row-link small, .row small { font-size: var(--fs-s); }
-    .row-link:hover { border-color: var(--accent); }
+    .row > span { flex: 1; display: grid; gap: 0.1rem; min-width: 0; }
+    .row small { font-size: var(--fs-s); }
     .list { display: grid; padding: 0.25rem 1.25rem; }
+    .links { margin-top: 0.75rem; }
     .row { padding: 0.5rem 0; border: none; border-bottom: 1px solid var(--border); background: none; cursor: pointer; }
     div.row { cursor: default; }
     .row:last-child { border-bottom: none; }
@@ -193,9 +187,16 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
     .row.warn small { color: var(--critical-text); }
     .small { font-size: var(--fs-s); margin: 0.6rem 0 0; }
     @media (max-width: 600px) {
-      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .stats .stat:first-child { grid-column: 1 / -1; }
+      .profile { margin-top: 1.25rem; }
+      .profile .avatar { width: 3.25rem; height: 3.25rem; font-size: 1.5rem; }
+      .stats { gap: 0.5rem; margin-top: 1rem; }
+      .stat { align-content: start; padding: 0.75rem; }
+      .stat .v, .stat .level { font-size: var(--fs-l); }
+      .stat .muted { font-size: var(--fs-xs); }
+      .links { margin-top: 0.5rem; }
+      .section { margin-top: 1.25rem; gap: 0.5rem; }
       .list { padding: 0.25rem 1rem; }
+      .row .seg button { padding-inline: 0.5rem; }
     }
   `,
 })
@@ -259,7 +260,7 @@ export class MePage {
   protected readonly level = computed(() => levelFor(this.total()));
   protected readonly lede = computed(() => {
     const n = this.store.activities().length;
-    return n ? `${num(n)} sortie${n > 1 ? 's' : ''} depuis le ${day(new Date(this.store.activities()[0].date + 'T00:00:00'))}` : 'Profil, amis, souvenirs et réglages';
+    return n ? `${num(n)} sortie${n > 1 ? 's' : ''} depuis le ${day(new Date(this.store.activities()[0].date + 'T00:00:00'))}` : 'Profil, amis, album et réglages';
   });
   protected readonly sourceLabel = computed(() => CAPABILITIES[sourcesOf(this.store.data()).activities].label);
 }

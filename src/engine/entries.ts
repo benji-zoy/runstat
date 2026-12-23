@@ -3,6 +3,9 @@
 // Seuls les champs connus sont gardés, jamais de nom d'un autre coureur.
 import { ACTIVITY_ID, ACTIVITY_SOURCES, HEALTH_SOURCES } from './sources.ts';
 import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts';
+import {
+  CARD_ATTACKS, CARD_FORMS, CARD_GEAR, CARD_MOMENTS, CARD_SEASONS, CARD_SKIES, CARD_STAMPS, CARD_TRAITS, CARD_TYPES, type RunnerCardsFile,
+} from './runner-card.ts';
 import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
@@ -412,4 +415,64 @@ export function validatePlanLinks(body: unknown): PlanLinksFile {
   });
   if (errors.length) throw new InvalidEntry(errors);
   return { v: 1, links } as PlanLinksFile;
+}
+
+/** Cartes de coureur générées (data-raw/runner-cards.json), une par année : champs connus seulement, choix de calques en liste fermée */
+export function validateRunnerCards(body: unknown): RunnerCardsFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'cards']);
+  const list = top.raw('cards');
+  if (!Array.isArray(list)) throw new InvalidEntry([...errors, 'liste de cartes attendue']);
+  if (list.length > 100) throw new InvalidEntry(['100 cartes au plus']);
+  const years = new Set<number>();
+  const req = { required: true };
+  const cards = list.map((c, i) => {
+    const p = `carte ${i + 1} · `;
+    const r = reader(c, p, errors);
+    r.unknown(['year', 'partial', 'type', 'level', 'hp', 'km', 'runs', 'dplus', 'rest', 'attacks', 'strength', 'weakness', 'ffa', 'stars', 'season', 'moment', 'sky', 'form', 'gear', 'stamp']);
+    const year = r.num('year', { ...req, min: 1970, max: 2200, int: true });
+    if (year !== undefined && years.has(year)) errors.push(`${p}year : année déjà présente`);
+    if (year !== undefined) years.add(year);
+    const trait = (key: string) => {
+      if (!r.has(key)) return null;
+      const t = reader(r.raw(key), `${p}${key} · `, errors);
+      t.unknown(['id', 'value', 'score']);
+      return { id: t.oneOf('id', CARD_TRAITS, req), value: t.num('value', { ...req, min: -1000, max: 1000 }), score: t.num('score', { ...req, min: -1000, max: 1000 }) };
+    };
+    const raw = r.raw('attacks');
+    if (!Array.isArray(raw) || raw.length > 2) errors.push(`${p}attacks : 0 à 2 attaques attendues`);
+    const attacks = (Array.isArray(raw) ? raw.slice(0, 2) : []).map((a, j) => {
+      const t = reader(a, `${p}attaque ${j + 1} · `, errors);
+      t.unknown(['id', 'value', 'km', 'pct', 'pr']);
+      return clean({
+        id: t.oneOf('id', CARD_ATTACKS, req), value: t.num('value', { ...req, min: 0, max: 1e7 }), km: t.num('km', { min: 0, max: 10_000 }),
+        pct: t.num('pct', { min: 0, max: 200 }), pr: t.bool('pr'),
+      });
+    });
+    return {
+      year,
+      partial: r.bool('partial') ?? false,
+      type: r.oneOf('type', CARD_TYPES, req),
+      level: r.num('level', { ...req, min: 0, max: 20, int: true }),
+      hp: r.num('hp', { ...req, min: 0, max: 366, int: true }),
+      km: r.num('km', { ...req, min: 0, max: 100_000 }),
+      runs: r.num('runs', { ...req, min: 0, max: 10_000, int: true }),
+      dplus: r.num('dplus', { ...req, min: 0, max: 1e7 }),
+      rest: r.num('rest', { ...req, min: 0, max: 7 }),
+      attacks,
+      strength: trait('strength'),
+      weakness: trait('weakness'),
+      ffa: r.str('ffa', { max: 3, pattern: /^[A-Z]{1,2}\d?$/ }) ?? null,
+      stars: r.num('stars', { ...req, min: 1, max: 5, int: true }),
+      season: r.oneOf('season', CARD_SEASONS, req),
+      moment: r.oneOf('moment', CARD_MOMENTS, req),
+      sky: r.oneOf('sky', CARD_SKIES, req),
+      form: r.oneOf('form', CARD_FORMS, req),
+      gear: r.oneOf('gear', CARD_GEAR) ?? null,
+      stamp: r.oneOf('stamp', CARD_STAMPS) ?? null,
+    };
+  });
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, cards } as RunnerCardsFile;
 }
