@@ -136,7 +136,7 @@ Recommandation : **compléter Tanda, pas le remplacer.**
 
 ## 7. Écrans
 
-- **Fiche d'une sortie** : « Ce que cette sortie a travaillé » (une barre par qualité) et « Pour le 10 km de Blagnac : apport
+- **Fiche d'une sortie** : « Ce que cette sortie a travaillé » (une barre par qualité) et « Pour le 10 km du Lac : apport
   ★★☆ » (Σ w_q × dose, rapporté à une séance type de la préparation).
 - **Journal › Volume** : semaines empilées par qualité.
 - **Fiche d'un objectif, partie Préparation** : les qualités, acquis aujourd'hui → projeté avec le plan → cible.
@@ -193,12 +193,12 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
 
 1. `core/qualities.ts` (pur) : dose par sortie, repères (allure au seuil, vitesse critique), tests ; barres sur la fiche
    d'une sortie.
-2. D+ / D− par bloc dans `analyse()` (`FIT_VERSION` 10), détection des séances de côte et de descente. **Fait** : sur 620 sorties,
-   21 séances de côte reconnues (dont « Qualité réduite », sans nom de côte, et « Côtes + fartlek », mixte), 14 faux positifs
-   de l'ancienne règle écartés (sorties avec accélérations, trails de course) ; tolérance ± 40 % avec un nom (pyramides) ; vitesse
+2. D+ / D− par bloc dans `analyse()` (`FIT_VERSION` 10), détection des séances de côte et de descente. **Fait** : vérifié
+   sur un historique réel (séances de côte sans nom de côte et séances mixtes reconnues ; sorties avec accélérations et trails de
+   course écartés) ; tolérance ± 40 % avec un nom (pyramides) ; vitesse
    des blocs ramenée au plat.
 3. Mémoire, poids des courses, niveau par qualité ; carte dans Comprendre. **Fait** (`core/quality-load.ts`,
-   `sections/qualities.ts`). Ajouts en codant : dose d'une seule séance plafonnée (au-delà, un quart : une SaintéLyon mettait
+   `sections/qualities.ts`). Ajouts en codant : dose d'une seule séance plafonnée (au-delà, un quart : un ultra mettait
    base et durabilité à 100 % pour des semaines) ; repères hebdomadaires hors base (seuil, VO₂max, durabilité, spécifique, montée,
    économie) d'après les séances type des plans de Daniels et Pfitzinger, base = volume conseillé × allure des footings ; trail :
    montée = D+ / 25 min par semaine (20 à 120), descente = D− / 40 (10 à 80) ; niveau ramené à 100 % au repère tenu chaque
@@ -206,9 +206,7 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
 4. Doses des séances prévues (étapes) ; les qualités remplacent les critères de la préparation dans `evaluateGoal` ; leviers. **Fait**
    (`plannedQualities`, `typicalRates`, `qualityItems`). Choix en codant : la base reste dans le volume (Tanda), pas de critère à
    part ; « Durabilité » mesurée (perte d'efficacité) gardée, renommée « Tenue en fin de sortie longue » (elle dit le résultat, la
-   qualité dit la dose) ; sans plan, `projected` = le repère tenu chaque semaine (leviers). Sur tes données (après la révision de l'économie ci-dessous) : 10 km de Blagnac
-   27 → 26 % (avec le plan : seuil, VO₂max, spécifique couverts ; économie 17 % aujourd'hui, aucun renfo coché, 81 % au début
-   de l'affûtage avec le renfo des jambes et le seuil du plan) ; trail de Quillan 22 → 19 % (montée 49 %, descente 32 %, seuil 52 % en décembre).
+   qualité dit la dose) ; sans plan, `projected` = le repère tenu chaque semaine (leviers).
    **Économie revue** (19 déc., remarque : « ce n'est pas que des lignes droites, c'est surtout le seuil et garder une bonne
    foulée à toute allure ») : d'après la littérature, renfo lourd et pliométrie 2 à 3 fois par semaine ont l'effet le plus net
    (méta-analyses Balsalobre-Fernández 2016, Llanos-Lagos 2024 ; 2 à 8 % selon la revue de Barnes et Kilding 2015) ; la course
@@ -222,11 +220,9 @@ justes. Repris dans l'export IA (« Ajuster mon plan ») pour que l'IA parte du 
    en retient »), bilan d'une course (« La préparation vue après coup », du début de son plan à la veille, sinon les 12 semaines
    d'avant ; avec l'efficacité des footings), export IA (« Bilan : prévu, fait… » dans le suivi des 4 dernières semaines). Choix en
    codant : sur route, la montée « prévue » d'une séance sans côte nommée vient des habitudes de terrain (doses types), pas du plan :
-   écartée, comme la descente ; une course (SaintéLyon) faisait bondir le ratio aigu / chronique : les 7 jours qui suivent une course
+   écartée, comme la descente ; une course (un ultra) faisait bondir le ratio aigu / chronique : les 7 jours qui suivent une course
    ne comptent pas ; le prévu s'arrête au dernier jour jugé (semaine en cours : à ce jour). Effet mesuré : efficacité des footings
    seulement (le cycle montre déjà son VDOT ; les chronos et la confiance au début et à la fin restent à faire, par l'historique).
-   Sur tes données (plan du 10 km de Blagnac, 30 nov. → 19 déc.) : plan suivi à 89 %, seuil au rendez-vous (24 min sur 24),
-   économie en retrait (15 sur 49, renfo non coché) ; à corriger : footings au-dessus de LT1 (3 sur 5, 42 % du temps).
 6. Journal, glossaire, CLAUDE.md, page Confidentialité si besoin (aucun nouveau flux prévu). **Fait** : apport d'une sortie pour
    la course qu'elle prépare sur sa fiche (`raceContribution` de `quality-load.ts`, `ScienceService.contribution` : Σ poids × min(1,
    dose / repère de la semaine), « couvre ≈ 25 % de ce que la course demande en une semaine, surtout le seuil », une étoile dès 4 %,

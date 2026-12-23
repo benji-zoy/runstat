@@ -77,13 +77,13 @@ describe('déroulé réalisé', () => {
     expect(d[1].level).toBe(4);
     expect(d[3].key).toBe('5000|240');
     expect(Math.round(d.reduce((t, b) => t + b.sec, 0))).toBe(3000);
-    // Avec le chrono de départ des blocs (FIT_VERSION 9) : chaque intervalle à sa vraie durée (footing + lignes droites du 11 déc.)
-    const strides = { distanceKm: 7.61, durationSec: 2608, fit: { blocks: [[5957, 100, 24, 4.12, 164, 2040], [6207, 100, 23, 4.34, 163, 2124]] } };
+    // Avec le chrono de départ des blocs (FIT_VERSION 9) : chaque intervalle à sa vraie durée (footing + lignes droites)
+    const strides = { distanceKm: 7, durationSec: 2400, fit: { blocks: [[5600, 100, 24, 4.17, 155, 1980], [5850, 100, 23, 4.35, 155, 2064]] } };
     const t = doneSteps([strides], 340)!;
-    expect(Math.round(t[0].sec)).toBe(2040);
+    expect(Math.round(t[0].sec)).toBe(1980);
     expect(Math.round(t[2].sec)).toBe(60);
     expect(t[2].rest).toBe(true);
-    expect(Math.round(t.reduce((s, b) => s + b.sec, 0))).toBe(2608);
+    expect(Math.round(t.reduce((s, b) => s + b.sec, 0))).toBe(2400);
     // Sans blocs lus : toute la sortie en un bloc estimé, à son allure moyenne
     expect(doneSteps([{ distanceKm: 10, durationSec: 3000, fit: null }], 330)).toEqual([{ sec: 3000, level: 2, rest: false, label: '10000 m', m: 10000, estimated: true }]);
     expect(doneSteps([], 330)).toBeNull();

@@ -203,7 +203,7 @@ test('compte supprimé ou retiré : code, liens, choix et carte effacés', async
 
 /** Chronologie fictive d'une boucle de 3 km au format du moteur (avec FC en sixième valeur) */
 const timeline = (n = 300) => Array.from({ length: n }, (_, i) => [i * 10, i * 3, 45.1 + i * 0.00009, 5.7 + i * 0.00005, 200 + (i % 7), 150 + (i % 5)]);
-const TRACE = { v: 1, event: 'Boucle du Test', date: '2026-10-11', distanceKm: 3, officialSec: 900, race: true, timeline: timeline() };
+const TRACE = { v: 1, event: 'Boucle du Test', date: '2026-10-04', distanceKm: 3, officialSec: 900, race: true, timeline: timeline() };
 
 test('tracé : seule une course déclarée, FC retirée, champs inconnus écartés', () => {
   const t = validateTrace({ ...TRACE, name: 'x', lat: 1 });

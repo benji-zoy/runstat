@@ -15,7 +15,7 @@ describe('composition de l’entraînement', () => {
     expect(classOfRun(run('2026-12-13', 11, 3770, { name: 'Sortie longue courte' }), 'easy')).toBe('long');
     expect(classOfRun(run('2026-12-16', 7, 2700, { name: 'Footing' }), 'easy')).toBe('easy');
     expect(classOfRun(run('2026-12-16', 7, 2700, { name: 'Footing' }), 'tempo')).toBe('quality');
-    expect(classOfRun(run('2026-11-29', 80, 41000, { kind: 'trail' }), 'race')).toBeNull();
+    expect(classOfRun(run('2026-11-21', 80, 40000, { kind: 'trail' }), 'race')).toBeNull();
     expect(classOfPlanned({ date: '2026-12-21', name: 'Renfo haut du corps', distanceKm: null, durationSec: 1800, load: null })).toBeNull();
     expect(classOfPlanned({ date: '2026-12-21', name: 'Footing', kind: 'quality', distanceKm: 8, durationSec: null, load: null })).toBe('quality');
   });

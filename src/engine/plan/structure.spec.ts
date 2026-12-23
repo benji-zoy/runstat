@@ -40,9 +40,9 @@ describe('structure', () => {
 
   it('échauffement compté comme un bloc : écarté, les répétitions restent appariées (seuil 3 × 8\')', () => {
     const seuil = plannedWork("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2")!;
-    const done = doneBlocks([[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1821, 480, 3.79, 176, 1500], [6961, 1842, 480, 3.84, 177, 2100], [8998, 2005, 690, 2.91, 157, 2700]])!;
+    const done = doneBlocks([[0, 2700, 900, 3, 145, 0], [2700, 1830, 480, 3.81, 165, 900], [4800, 1830, 480, 3.81, 168, 1500], [6900, 1830, 480, 3.81, 170, 2100], [9000, 1980, 660, 3, 150, 2700]])!;
     const r = compareStructure(seuil, done);
-    expect(r.checks.map((c) => c.done?.startM)).toEqual([2866, 4925, 6961]);
+    expect(r.checks.map((c) => c.done?.startM)).toEqual([2700, 4800, 6900]);
     expect(r.checks.every((c) => c.status !== 'missing')).toBe(true);
     expect(r.structure).toBe(100);
     // Échauffement et retour au calme, plus lents que les répétitions : ni en trop, ni pénalisés
@@ -50,40 +50,40 @@ describe('structure', () => {
     expect(r.b).toBe(1);
   });
 
-  it('lignes droites de 100 m : la tolérance tient compte de la seconde de chrono (11 déc.)', () => {
+  it('lignes droites de 100 m : la tolérance tient compte de la seconde de chrono', () => {
     const strides = plannedWork("34' @ FC 140-152 + 6×(100 m @ 3:45-3:55 / 1' Z1)")!;
-    const done = doneBlocks([[5957, 100, 24, 4.12, 164, 2040], [6207, 100, 23, 4.34, 163, 2124], [6454, 100, 22, 4.45, 163, 2207], [6705, 100, 22, 4.57, 162, 2290], [6920, 100, 23, 4.35, 147, 2372], [7141, 100, 21, 4.75, 153, 2455]])!;
+    const done = doneBlocks([21, 24, 22, 23, 24, 21].map((s, i) => [5600 + 250 * i, 100, s, 100 / s, 155, 1980 + 85 * i]))!;
     const r = compareStructure(strides, done);
     expect(r.checks.filter((c) => c.planned.m === 100).every((c) => c.status === 'ok')).toBe(true);
   });
 
   it('répétition coupée en deux : le retour au calme, bien plus lent, ne prend pas sa place', () => {
     const seuil = plannedWork("15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2")!;
-    const done = doneBlocks([[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1138, 300, 3.79, 176, 1500], [6063, 683, 180, 3.79, 176, 1800], [6961, 1842, 480, 3.84, 177, 2100], [8998, 2005, 690, 2.91, 157, 2700]])!;
-    expect(compareStructure(seuil, done).checks.map((c) => c.done?.startM)).toEqual([2866, 4925, 6961]);
+    const done = doneBlocks([[0, 2700, 900, 3, 145, 0], [2700, 1830, 480, 3.81, 165, 900], [4800, 1144, 300, 3.81, 168, 1500], [5944, 686, 180, 3.81, 168, 1800], [6900, 1830, 480, 3.81, 170, 2100], [9000, 1980, 660, 3, 150, 2700]])!;
+    expect(compareStructure(seuil, done).checks.map((c) => c.done?.startM)).toEqual([2700, 4800, 6900]);
   });
 
   it('cible en zone ou en FC : bloc court jugé sur son pic, pas sur sa moyenne', () => {
-    // Côte du 19 déc. 2026 (FC max 197, Z5 dès 177) : moyennes de 143 à 158, pics de 177 à 183
-    const hills = (peaks: (number | null)[]) => doneBlocks(peaks.map((p, i) => [3700 + 280 * i, 120, 28, 4.3, 150, 1273 + 148 * i, 7, 0, p, null]))!;
-    const peaks = [179, 183, 181, 182, 181, 182, 177, 178];
-    for (const steps of ["20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2", "20' Z2 + 8×(120 m @ FC 177-197 / 2' Z1) + 15' Z2"]) {
-      const r = compareStructure(plannedWork(steps)!, hills(peaks), 197);
+    // FC max 190, Z5 dès 171 : moyenne de chaque côte sous la zone, pic dedans
+    const hills = (peaks: (number | null)[]) => doneBlocks(peaks.map((p, i) => [3600 + 300 * i, 120, 28, 4.3, 145, 1260 + 150 * i, 7, 0, p, null]))!;
+    const peaks = [172, 176, 174, 176, 174, 176, 171, 172];
+    for (const steps of ["20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2", "20' Z2 + 8×(120 m @ FC 171-190 / 2' Z1) + 15' Z2"]) {
+      const r = compareStructure(plannedWork(steps)!, hills(peaks), 190);
       expect(r.intensity).toBe(100);
-      expect(r.checks[0]).toMatchObject({ status: 'ok', hr: { bpm: 179, by: 'peak' } });
+      expect(r.checks[0]).toMatchObject({ status: 'ok', hr: { bpm: 172, by: 'peak' } });
     }
     const z5 = plannedWork("8×(120 m Z5 / 2' Z1)")!;
     // Un peu sous la zone : moitié ; loin dessous : rien ; analyse d'avant le pic, ou FC max inconnue : pas jugé
-    expect(compareStructure(z5, hills(Array(8).fill(168)), 197)).toMatchObject({ intensity: 50, checks: expect.arrayContaining([expect.objectContaining({ status: 'slow' })]) });
-    expect(compareStructure(z5, hills(Array(8).fill(150)), 197).intensity).toBe(0);
-    expect(compareStructure(z5, hills(Array(8).fill(null)), 197).intensity).toBeNull();
+    expect(compareStructure(z5, hills(Array(8).fill(162)), 190)).toMatchObject({ intensity: 50, checks: expect.arrayContaining([expect.objectContaining({ status: 'slow' })]) });
+    expect(compareStructure(z5, hills(Array(8).fill(145)), 190).intensity).toBe(0);
+    expect(compareStructure(z5, hills(Array(8).fill(null)), 190).intensity).toBeNull();
     expect(compareStructure(z5, hills(peaks)).intensity).toBeNull();
   });
 
   it('bloc de 2 à 4 min : sans la première minute ; plus long : moyenne ; ligne droite : pas jugée', () => {
-    const one = (steps: string, sec: number) => compareStructure(plannedWork(steps)!, doneBlocks([[0, sec * 4, sec, 4, 160, 0, 0, 0, 185, 172]])!, 197).checks[0];
-    expect(one("4×(3' Z4 / 2' Z1)", 180)).toMatchObject({ status: 'ok', hr: { bpm: 172, by: 'settled' } });
-    expect(one("3×(8' Z4 / 2' Z1)", 480)).toMatchObject({ status: 'slow', hr: { bpm: 160, by: 'mean' } });
+    const one = (steps: string, sec: number) => compareStructure(plannedWork(steps)!, doneBlocks([[0, sec * 4, sec, 4, 154, 0, 0, 0, 178, 166]])!, 190).checks[0];
+    expect(one("4×(3' Z4 / 2' Z1)", 180)).toMatchObject({ status: 'ok', hr: { bpm: 166, by: 'settled' } });
+    expect(one("3×(8' Z4 / 2' Z1)", 480)).toMatchObject({ status: 'slow', hr: { bpm: 154, by: 'mean' } });
     expect(one("4×(3' Z3 / 2' Z1)", 180).status).toBe('fast');
     expect(one('6×(80 m Z5 / 1\' Z1)', 18).status).toBe('free');
   });

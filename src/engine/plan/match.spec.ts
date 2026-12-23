@@ -40,7 +40,7 @@ describe('matchPlan', () => {
   });
 
   it('sortie nommée comme une séance de la semaine : rapprochée d’elle même sans détail', () => {
-    // Semaine réelle : côte et seuil inversés, la côte du samedi pas encore analysée (classée footing)
+    // Côte et seuil inversés dans la semaine, la côte du samedi pas encore analysée (classée footing)
     const hill = ses('2026-12-08', 'quality', 55, 'Côte 8 × 120 m');
     const easy = ses('2026-12-09', 'easy', 46, 'Footing');
     const tempo = ses('2026-12-12', 'quality', 57, 'Seuil 3 × 8\'');
@@ -86,20 +86,20 @@ describe('matchPlan', () => {
   });
 
   it('la structure tranche : seuil 3 × 8\' fait mardi, côte 8 × 120 m prévue mardi, sans question', () => {
-    const cote = { ...ses('2026-12-15', 'quality', 55, 'Côte 8 × 120 m'), distanceKm: 9, steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
-    const seuil = { ...ses('2026-12-19', 'quality', 60, "Seuil 3 × 8'"), distanceKm: 11, steps: "15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2" };
-    const blocks = [[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1821, 480, 3.79, 176, 1500], [6961, 1842, 480, 3.84, 177, 2100], [8998, 2005, 690, 2.91, 157, 2700]];
-    const r = run('2026-12-15', 'tempo', 56.5, { distanceKm: 11, blocks });
-    const m = matchPlan([cote, seuil], [r], [], '2026-12-16');
+    const cote = { ...ses('2026-11-17', 'quality', 55, 'Côte 8 × 120 m'), distanceKm: 9, steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
+    const seuil = { ...ses('2026-11-21', 'quality', 60, "Seuil 3 × 8'"), distanceKm: 11, steps: "15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2" };
+    const blocks = [[0, 2700, 900, 3, 145, 0], [2700, 1830, 480, 3.81, 165, 900], [4800, 1830, 480, 3.81, 168, 1500], [6900, 1830, 480, 3.81, 170, 2100], [9000, 1980, 660, 3, 150, 2700]];
+    const r = run('2026-11-17', 'tempo', 56, { distanceKm: 11, blocks });
+    const m = matchPlan([cote, seuil], [r], [], '2026-11-18');
     expect(byKey(m, seuil).runs).toEqual([r.id]);
     expect(byKey(m, seuil).confidence).toBe('sure');
     expect(byKey(m, cote).state).toBe('late');
     expect(m.doubts).toEqual([]);
   });
 
-  it('footing + lignes droites : le temps en zones hautes des lignes droites est permis (11 déc.)', () => {
-    const p = { ...ses('2026-12-12', 'easy', 40, 'Footing + lignes droites'), distanceKm: 7, steps: "34' @ FC 140-152 + 6×(100 m @ 3:45-3:55 / 1' Z1)" };
-    const r = run('2026-12-11', 'easy', 43.5, { distanceKm: 7.6, zones5: [35, 69, 1917, 580, 7] });
+  it('footing + lignes droites : le temps en zones hautes des lignes droites est permis', () => {
+    const p = { ...ses('2026-11-14', 'easy', 40, 'Footing + lignes droites'), distanceKm: 7, steps: "34' @ FC 140-152 + 6×(100 m @ 3:45-3:55 / 1' Z1)" };
+    const r = run('2026-11-13', 'easy', 41.5, { distanceKm: 7, zones5: [60, 140, 1800, 480, 10] });
     expect(completion(p, [r]).intensity).toBe(100);
     // Sans lignes droites prévues, le même temps en zones hautes est trop pour un footing
     expect(completion({ ...p, steps: "40' @ FC 140-152" }, [r]).intensity).toBeLessThan(100);
@@ -114,19 +114,19 @@ describe('matchPlan', () => {
   });
 
   it('séance clé échangée dans la semaine (seuil du samedi fait le mardi) : reconnue par sa structure', () => {
-    const cote = { ...ses('2026-12-15', 'quality', 55, 'Côte 8 × 120 m'), steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
-    const seuil = { ...ses('2026-12-19', 'quality', 60, 'Seuil 3 × 8\''), steps: "15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2" };
-    const tue = run('2026-12-15', 'tempo', 57, { blocks: [[2900, 1800, 480, 3.77, 173], [4900, 1820, 480, 3.79, 176], [6950, 1840, 480, 3.84, 177]] });
-    const m = matchPlan([cote, seuil], [tue], [], '2026-12-16');
+    const cote = { ...ses('2026-11-17', 'quality', 55, 'Côte 8 × 120 m'), steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
+    const seuil = { ...ses('2026-11-21', 'quality', 60, 'Seuil 3 × 8\''), steps: "15' Z2 + 3×(8' @ 4:20-4:25 / 2' Z1) + 15' Z2" };
+    const tue = run('2026-11-17', 'tempo', 57, { blocks: [[2700, 1830, 480, 3.81, 165], [4800, 1830, 480, 3.81, 168], [6900, 1830, 480, 3.81, 170]] });
+    const m = matchPlan([cote, seuil], [tue], [], '2026-11-18');
     expect(byKey(m, seuil).runs).toEqual([tue.id]);
     expect(byKey(m, seuil).moved).toBe(true);
     expect(byKey(m, cote).state).toBe('late');
   });
 
   it('structure qui ne ressemble pas aux étapes : lien posé en doute', () => {
-    const cote = { ...ses('2026-12-15', 'quality', 55, 'Côte 8 × 120 m'), steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
-    const tue = run('2026-12-15', 'tempo', 57, { blocks: [[2900, 1800, 480, 3.77, 173], [4900, 1820, 480, 3.79, 176], [6950, 1840, 480, 3.84, 177]] });
-    const m = matchPlan([cote], [tue], [], '2026-12-16');
+    const cote = { ...ses('2026-11-17', 'quality', 55, 'Côte 8 × 120 m'), steps: "20' Z2 + 8×(120 m Z5 / 2' Z1) + 15' Z2" };
+    const tue = run('2026-11-17', 'tempo', 57, { blocks: [[2700, 1830, 480, 3.81, 165], [4800, 1830, 480, 3.81, 168], [6900, 1830, 480, 3.81, 170]] });
+    const m = matchPlan([cote], [tue], [], '2026-11-18');
     expect(byKey(m, cote).runs).toEqual([tue.id]);
     expect(byKey(m, cote).confidence).toBe('doubt');
     expect(m.doubts.map((d) => d.session)).toEqual([byKey(m, cote).key]);

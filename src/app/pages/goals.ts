@@ -72,8 +72,8 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
               </div>
             } @else {
               <p>Ajoute tes prochains objectifs dans <code>data-raw/goals.json</code> puis lance <code>npm run data</code> :</p>
-              <pre>[{{ '{' }} "id": "semi-2026", "name": "Semi", "date": "2026-10-11", "startTime": "09:30",
-  "distanceKm": 21.0975, "targetSec": 5700, "kind": "road" {{ '}' }}]</pre>
+              <pre>[{{ '{' }} "id": "semi-2027", "name": "Semi", "date": "2027-05-16", "startTime": "09:30",
+  "distanceKm": 21.0975, "targetSec": 6300, "kind": "road" {{ '}' }}]</pre>
             }
           </div>
         }

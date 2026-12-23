@@ -65,7 +65,7 @@ export function errorList(e: unknown): string[] {
 /** Nombre facultatif d'un champ (vide → undefined) */
 export const opt = (v: number | null | undefined): number | undefined => (v === null || v === undefined || Number.isNaN(v) ? undefined : v);
 
-/** Relecture d'une durée saisie : « = 1 h 36 min 56 s », ou `empty` si le champ est vide */
+/** Relecture d'une durée saisie : « = 1 h 48 min 30 s », ou `empty` si le champ est vide */
 export function durationHint(text: string, empty: string): string {
   if (!text.trim()) return empty;
   const sec = parseDuration(text);

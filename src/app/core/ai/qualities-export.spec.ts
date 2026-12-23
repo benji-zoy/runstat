@@ -11,7 +11,7 @@ describe('qualités dans les exports IA', () => {
       { label: 'Économie et foulée', dose: 0.4, detail: '' },
     ],
     qualityLevels: {
-      race: '10 km de Blagnac',
+      race: '10 km du Lac',
       items: [
         { label: 'Seuil', weight: 0.3, level: 0.39, levelBefore: 0.2, weeklyNow: 10, weekly: 35 },
         { label: 'Montée', weight: 0.05, level: 1, levelBefore: 1, weeklyNow: 27, weekly: 7 },
@@ -45,7 +45,7 @@ describe('qualités dans les exports IA', () => {
     const doc = new MdDoc();
     qualityLevelsSection(doc, input);
     const md = doc.body();
-    expect(md).toContain('Qualités acquises, face à 10 km de Blagnac');
+    expect(md).toContain('Qualités acquises, face à 10 km du Lac');
     expect(md).toContain('| Seuil | 30 % | 39 % | 20 % | 10 min | 35 min |');
     expect(md).toContain('Manques : Seuil (39 %).');
   });

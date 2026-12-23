@@ -45,11 +45,11 @@ describe('bilan d\'une course', () => {
 
   it('record, mieux que la prédiction, deuxième moitié plus rapide', () => {
     const a = act({ km: kms([262, 262, 261, 261, 260, 259, 259, 258, 257, 255]) });
-    const r = raceReview({ ...base, activity: a, sec: 2594, previous: [{ date: '2025-03-09', sec: 2789 }], predicted: 2824 });
+    const r = raceReview({ ...base, activity: a, sec: 2594, previous: [{ date: '2025-04-13', sec: 2800 }], predicted: 2750 });
     expect(r.headline).toBe('10 km en 43:14 · 4:19 /km');
     expect(r.record?.best).toBe(true);
     expect(r.keep.map((f) => f.id)).toEqual(['split']);
-    expect(r.predicted?.text).toBe('Prédit la veille : 47:04, soit 3:50 de mieux');
+    expect(r.predicted?.text).toBe('Prédit la veille : 45:50, soit 2:36 de mieux');
     expect(r.split!).toBeLessThan(0);
   });
 

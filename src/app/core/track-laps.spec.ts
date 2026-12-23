@@ -1,8 +1,8 @@
 import { encodePolyline } from '../../engine/fit/analyse';
 import { trackLaps } from './track-laps';
 
-const LAT = 43.6;
-const toLatLon = ([x, y]: [number, number]): [number, number] => [LAT + y / 110_540, 1.4 + x / (111_320 * Math.cos((LAT * Math.PI) / 180))];
+const LAT = 45;
+const toLatLon = ([x, y]: [number, number]): [number, number] => [LAT + y / 110_540, 3 + x / (111_320 * Math.cos((LAT * Math.PI) / 180))];
 
 /** Points tous les 40 m le long d'un parcours fonction de la distance parcourue */
 function sample(total: number, at: (d: number) => [number, number]): string {

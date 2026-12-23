@@ -103,15 +103,15 @@ describe('simulation', () => {
     expect(nightCost(0, 23 * 60)).toBeCloseTo(1.03, 6);
   });
 
-  it('situe la nuit fin novembre à Lyon', () => {
-    const w = nightWindow('2026-11-29', 45.75, 4.85);
-    // Crépuscule civil vers 17 h 25, aube vers 7 h 30 (heure d'hiver)
+  it('situe la nuit fin novembre', () => {
+    const w = nightWindow('2026-11-21', 45, 3);
+    // Crépuscule civil vers 17 h 40, aube vers 7 h 25 (heure d'hiver)
     expect(w.dusk).toBeGreaterThan(17 * 60);
     expect(w.dusk).toBeLessThan(17 * 60 + 50);
     expect(w.dawn).toBeGreaterThan(7 * 60);
     expect(w.dawn).toBeLessThan(7 * 60 + 50);
     // Heure d'été : tout est décalé d'une heure
-    const june = nightWindow('2026-06-21', 45.75, 4.85);
+    const june = nightWindow('2026-06-21', 45, 3);
     expect(june.dusk).toBeGreaterThan(22 * 60);
     expect(june.dawn).toBeLessThan(5 * 60 + 30);
   });
@@ -156,7 +156,7 @@ describe('ultra avec tracé', () => {
     }
     const { course } = parseGpx(gpx({ wpt: true, kmScale: 8, eleScale: 7 }));
     const goal: Goal = {
-      id: 'u', name: 'Ultra', date: '2026-11-29', startTime: '00:00', distanceKm: 80, elevGain: 2200, elevLoss: 2200,
+      id: 'u', name: 'Ultra', date: '2026-11-21', startTime: '00:00', distanceKm: 80, elevGain: 2200, elevLoss: 2200,
       kind: 'trail', targetSec: 11 * 3600, course,
     };
     const today = new Date(2026, 9, 20);

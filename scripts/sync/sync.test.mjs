@@ -378,11 +378,11 @@ const goal = (over = {}) => ({ id: 'semi-2026', name: 'Semi', date: '2026-10-18'
 
 test('objectifs : normalisation, champs vides retirés, bilan trié', () => {
   const [g] = en.validateGoals([
-    goal({ startTime: '09:30', targetSec: 5640, elevGain: '', lat: 45, lon: 5, debrief: { chipSec: 5790, gelsKm: [14, 7], notes: [' Parti vite ', ''] } }),
+    goal({ startTime: '09:30', targetSec: 5640, elevGain: '', lat: 45, lon: 5, debrief: { chipSec: 5790, gelsKm: [12, 6], notes: [' Fin difficile ', ''] } }),
   ]);
   assert.deepEqual(g, {
     id: 'semi-2026', name: 'Semi', date: '2026-10-18', startTime: '09:30', distanceKm: 21.0975, targetSec: 5640, kind: 'road',
-    lat: 45, lon: 5, debrief: { chipSec: 5790, gelsKm: [7, 14], notes: ['Parti vite'] },
+    lat: 45, lon: 5, debrief: { chipSec: 5790, gelsKm: [6, 12], notes: ['Fin difficile'] },
   });
 });
 

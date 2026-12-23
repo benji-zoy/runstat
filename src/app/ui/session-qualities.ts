@@ -122,7 +122,7 @@ export class SessionQualitiesComponent {
   });
 
   /**
-   * « Séance clé pour 10km de Blagnac — Elle fait avancer le seuil, ta qualité la plus en retard pour cette course (39 % du niveau
+   * « Séance clé pour 10 km du Lac — Elle fait avancer le seuil, ta qualité la plus en retard pour cette course (39 % du niveau
    * visé) : 24 min, les deux tiers de ce qu'il te faut par semaine (35 min). »
    */
   private apport(a: Activity) {

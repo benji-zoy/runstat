@@ -17,7 +17,7 @@ const PRESETS = [
   { label: 'Marathon', km: 42.195 },
 ];
 
-/** « Semi de Paris » le 2026-10-11 → semi-de-paris-2026-10 */
+/** « Semi de Paris » le 2027-05-16 → semi-de-paris-2027-05 */
 export function goalId(name: string, date: string, taken: string[]): string {
   const base =
     name
@@ -92,13 +92,13 @@ export function goalId(name: string, date: string, taken: string[]): string {
         </div>
         @if (mode() !== 'finish') {
           <label class="field">Chrono visé
-            <input formControlName="target" placeholder="1:35:00 ou 1h35" autocomplete="off" />
+            <input formControlName="target" placeholder="1:45:00 ou 1h45" autocomplete="off" />
             <span class="hint">{{ preview(form.controls.target.value) }}</span>
           </label>
         }
         @if (mode() === 'range') {
           <label class="field">Chrono ambitieux
-            <input formControlName="stretch" placeholder="1:32:00" autocomplete="off" />
+            <input formControlName="stretch" placeholder="1:42:00" autocomplete="off" />
             <span class="hint">{{ preview(form.controls.stretch.value) }}</span>
           </label>
         }
@@ -118,8 +118,8 @@ export function goalId(name: string, date: string, taken: string[]): string {
         <details class="field wide" [open]="form.controls.lat.value !== null">
           <summary>Lieu du départ (prévision météo)</summary>
           <div class="fields">
-            <label class="field">Latitude <input type="number" formControlName="lat" step="any" min="-90" max="90" inputmode="decimal" placeholder="43.60" /></label>
-            <label class="field">Longitude <input type="number" formControlName="lon" step="any" min="-180" max="180" inputmode="decimal" placeholder="1.44" /></label>
+            <label class="field">Latitude <input type="number" formControlName="lat" step="any" min="-90" max="90" inputmode="decimal" placeholder="45.00" /></label>
+            <label class="field">Longitude <input type="number" formControlName="lon" step="any" min="-180" max="180" inputmode="decimal" placeholder="3.00" /></label>
           </div>
           <span class="hint">Sans lieu : ton lieu de sortie habituel. Prévision disponible 15 jours avant.</span>
         </details>
@@ -234,7 +234,7 @@ export class GoalFormComponent {
   }
 
   protected preview(text: string): string {
-    return durationHint(text, "ex. 1:35:00, 1h35, 42'30");
+    return durationHint(text, "ex. 1:45:00, 1h45, 42'30");
   }
 
   protected async save(): Promise<void> {
@@ -245,7 +245,7 @@ export class GoalFormComponent {
     if (!v.distanceKm || v.distanceKm < 0.4) errors.push('Indique la distance (km)');
     const target = this.mode() === 'finish' ? undefined : parseDuration(v.target);
     const stretch = this.mode() === 'range' ? parseDuration(v.stretch) : undefined;
-    if (target === null) errors.push('Chrono visé illisible (ex. 1:35:00 ou 1h35)');
+    if (target === null) errors.push('Chrono visé illisible (ex. 1:45:00 ou 1h45)');
     if (stretch === null) errors.push('Chrono ambitieux illisible');
     if (target && stretch && stretch >= target) errors.push('Le chrono ambitieux doit être plus rapide que le chrono visé');
     if ((v.lat === null) !== (v.lon === null)) errors.push('Lieu : indique la latitude et la longitude');
