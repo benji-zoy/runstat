@@ -109,7 +109,7 @@ describe('divers', () => {
 
 describe('mur du marathon', () => {
   const steady = new Array(42).fill(320);
-  const crashed = [...new Array(29).fill(320), 350, 370, 380, 420, 450, 480, 500, 460, 430, 400, 380, 370, 360];
+  const crashed = [...new Array(30).fill(330), ...new Array(12).fill(430)];
 
   it('ne détecte pas de mur sur une course régulière', () => {
     const w = wallAnalysis(run('2025-11-09', 42.2, steady.reduce((a, b) => a + b, 0), { splits: steady }))!;
@@ -121,9 +121,9 @@ describe('mur du marathon', () => {
     const total = crashed.reduce((a, b) => a + b, 0);
     const w = wallAnalysis(run('2025-11-09', 42.2, total, { splits: crashed }))!;
     expect(w.wall).toBe(true);
-    expect(w.preWallKm).toBe(29);
+    expect(w.preWallKm).toBe(30);
     expect(w.potential!).toBeLessThan(total);
-    expect(w.potential!).toBeCloseTo(riegel(29 * 320, 29, 42.2), 6);
+    expect(w.potential!).toBeCloseTo(riegel(30 * 330, 30, 42.2), 6);
   });
 
   it('en trail, une longue montée n’est pas un mur', () => {
@@ -151,7 +151,7 @@ describe('mur du marathon', () => {
     // Ultra de 80 km : km 26-30 lents (arrêt), retour à la normale, puis effondrement durable dès le km 60
     const times = Array.from({ length: 80 }, (_, i) => (i >= 25 && i < 30 ? 480 : i >= 59 ? 480 : 330));
     const km = times.map((t) => [1000, t, 150, 5, 5, t, 0, 170]);
-    const w = wallAnalysis(run('2026-11-29', 80.5, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' }))!;
+    const w = wallAnalysis(run('2026-11-21', 80.5, times.reduce((x, y) => x + y, 0), { splits: times, km, kind: 'trail' }))!;
     expect(w.wall).toBe(true);
     expect(w.wallKm).toBe(60);
   });
@@ -159,7 +159,7 @@ describe('mur du marathon', () => {
   it('pondère l’exposant : le mur pèse moins que l’a priori', () => {
     const ten = run('2026-03-15', 10.05, 2580, { name: '10km de Valbourg', avgHr: 180, kind: 'road' });
     const total = crashed.reduce((a, b) => a + b, 0);
-    const mara = run('2025-11-09', 42.64, total, { name: 'Marathon de Valbourg', avgHr: 170, splits: crashed, kind: 'road' });
+    const mara = run('2025-11-09', 42.5, total, { name: 'Marathon de Valbourg', avgHr: 170, splits: crashed, kind: 'road' });
     const types = new Map([[ten.id, 'race' as const], [mara.id, 'race' as const]]);
     const e = personalExponentFromRaces([mara, ten], types, ath, new Date(2026, 9, 6))!;
     expect(e.parts.length).toBe(2);
@@ -172,14 +172,14 @@ describe('mur du marathon', () => {
   });
 
   it('ramène la distance GPS à la distance officielle', () => {
-    expect(officialDistance(42.64)).toBe(42195);
-    expect(officialDistance(10.08)).toBe(10000);
-    expect(officialDistance(15.8)).toBe(15800);
+    expect(officialDistance(42.5)).toBe(42195);
+    expect(officialDistance(10.1)).toBe(10000);
+    expect(officialDistance(17)).toBe(17000);
   });
 
   it('prend la distance officielle saisie avec le résultat avant celle de la montre', () => {
     const base = { id: 'x', sportType: 100, kind: 'road' as const, date: '2026-03-08', name: '', start: null, durationSec: 2600, avgHr: null, calories: null, lat: null, lon: null };
-    expect(raceDistance({ ...base, distanceKm: 10.06 })).toBe(10000);
+    expect(raceDistance({ ...base, distanceKm: 10.05 })).toBe(10000);
     // Montre à +5 % : hors tolérance, sauf si la distance officielle a été saisie
     expect(raceDistance({ ...base, distanceKm: 10.5 })).toBe(10500);
     const result = { event: '10 km', course: null, distanceKm: 10, officialSec: 2590, rank: null, finishers: null, sex: null, sexRank: null, sexCount: null, category: null, catRank: null, catCount: null, fetchedAt: '' };

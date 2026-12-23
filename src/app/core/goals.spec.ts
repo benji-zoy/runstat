@@ -64,7 +64,7 @@ describe('modèles', () => {
 
   it('extrapole un trail à la distance équivalent plat', () => {
     const acts = [run('2026-09-01', 30, 4 * 3600, { kind: 'trail', elevGain: 1000, elevLoss: 900, name: 'Trail des Pics' })];
-    const goal: Goal = { id: 'g', name: 'Trail', date: '2026-11-29', distanceKm: 50, elevGain: 1500, elevLoss: 1500, kind: 'trail' };
+    const goal: Goal = { id: 'g', name: 'Trail', date: '2026-11-21', distanceKm: 50, elevGain: 1500, elevLoss: 1500, kind: 'trail' };
     const today = new Date(2026, 9, 7);
     const ctx = goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null);
     const [m] = trailModels(goal, ctx);
@@ -88,7 +88,7 @@ describe('modèles', () => {
 
   it('compte moins un parcours roulant que le km-effort, plus un parcours raide', () => {
     const eq = (km: number, up: number) => segmentsEffortKm(courseSegments({ distanceKm: km, elevGain: up, elevLoss: up, kind: 'trail' }), priorCost);
-    // SaintéLyon (27 m/km) : ≈ 90 km équivalent plat pour 109 km-effort
+    // Ultra roulant (27 m/km) : ≈ 90 km équivalent plat pour 109 km-effort
     expect(eq(80, 2200)).toBeLessThan(0.9 * kmEffortOf(80, 2200, 2200));
     expect(eq(80, 2200)).toBeGreaterThan(80);
     // Plus raide à D+ égal : plus coûteux
@@ -104,7 +104,7 @@ describe('modèles', () => {
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       acts.push(run(iso, 20, 7200, { km: km as Activity['km'], avgHr: 157 }));
     }
-    const goal: Goal = { id: 'g', name: 'Ultra', date: '2026-11-29', distanceKm: 80, elevGain: 2200, kind: 'trail' };
+    const goal: Goal = { id: 'g', name: 'Ultra', date: '2026-11-21', distanceKm: 80, elevGain: 2200, kind: 'trail' };
     const today = new Date(2026, 9, 7);
     const ctx = goalContext(goal, acts, classifyAll(acts, ath), ath, today, {}, null);
     const ultra = ultraModel(goal, ctx)!;
@@ -433,8 +433,8 @@ describe('confiance projetée au jour J', () => {
 
     it('une séance de côtes, lente en moyenne avec ses récupérations, ne ralentit pas l’allure projetée', () => {
       const before = projection(acts, plan(false));
-      // 7 km à 6:48 de moyenne : compté comme une séance de qualité, à ton allure habituelle de qualité
-      const after = projection([...acts, run(iso(today), 7.12, 2907, { name: 'Côte 8 × 120 m' })], plan(false));
+      // 7 km à 6:47 de moyenne : compté comme une séance de qualité, à ton allure habituelle de qualité
+      const after = projection([...acts, run(iso(today), 7, 2850, { name: 'Côte 8 × 120 m' })], plan(false));
       // L'allure projetée suit ton allure réelle (Tanda), mais l'écart entre les deux, qui fait l'effet, ne bouge pas
       const gap = (p: typeof before) => p.future!.paceSec - p.now!.paceSec;
       expect(Math.abs(gap(after) - gap(before))).toBeLessThan(0.3);

@@ -46,9 +46,9 @@ describe('barème FFA', () => {
   });
 
   it('reconnaît les distances du barème à 4 % près', () => {
-    expect(ffaDistance(21.24)).toBe(21097);
-    expect(ffaDistance(10.08)).toBe(10000);
-    expect(ffaDistance(2.87)).toBeNull();
+    expect(ffaDistance(21.3)).toBe(21097);
+    expect(ffaDistance(10.1)).toBe(10000);
+    expect(ffaDistance(2.9)).toBeNull();
   });
 
   it('préfère le temps officiel, puis le temps puce, puis la montre ; ignore le trail', () => {
@@ -58,14 +58,14 @@ describe('barème FFA', () => {
         category: null, catRank: null, catCount: null, source: '', fetchedAt: '',
       },
     });
-    const chip = race('2026-10-18', 21.24, 5800);
-    const watch = race('2025-11-09', 42.64, 14644);
+    const chip = race('2026-10-18', 21.3, 5800);
+    const watch = race('2025-11-09', 42.5, 14400);
     const trail = race('2026-06-28', 21, 8000, { kind: 'trail' });
     const perfs = racePerformances([official, chip, watch, trail], 'M', new Map([['2026-10-18', 5790]]));
     expect(perfs.map((p) => [p.sec, p.timeSource])).toEqual([
       [2590, 'officiel'],
       [5790, 'puce du bilan'],
-      [14644, 'montre'],
+      [14400, 'montre'],
     ]);
   });
 

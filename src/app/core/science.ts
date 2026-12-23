@@ -230,7 +230,7 @@ export function flatSplits(a: Activity): number[] {
 export function wallAnalysis(a: Activity): WallAnalysis | null {
   const raw = a.splits;
   if (!raw || raw.length < 25) return null;
-  // Dernier tour incomplet (arrivée à 80,56 km) : un « km » de 172 s fausserait les fenêtres de la fin
+  // Dernier tour incomplet (arrivée à 80,5 km) : un « km » de 170 s fausserait les fenêtres de la fin
   const partial = (a.km?.[raw.length - 1]?.[0] ?? 1000) < 800;
   const s = flatSplits(a).slice(0, partial ? raw.length - 1 : raw.length);
   const mean = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;

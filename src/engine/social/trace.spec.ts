@@ -4,7 +4,7 @@ import { InvalidTrace, MAX_TRACE_BYTES, maskTimeline, shareableTimeline, traceIn
 
 const line = (n: number, hr: number | null = 150): TimelinePoint[] =>
   Array.from({ length: n }, (_, i) => [i * 10, i * 3, 45.1 + i * 0.00009, 5.7 + i * 0.00005, 200 + (i % 7), hr]);
-const base = (timeline: unknown) => ({ v: 1, event: 'Boucle du Test', date: '2026-10-11', distanceKm: 3, officialSec: 900, race: true, timeline });
+const base = (timeline: unknown) => ({ v: 1, event: 'Boucle du Test', date: '2026-10-04', distanceKm: 3, officialSec: 900, race: true, timeline });
 
 describe('tracé partagé', () => {
   it('retire la FC et les champs inconnus', () => {

@@ -4,7 +4,7 @@ import { validateRunnerCards } from '../../engine/entries';
 import { SessionType } from './science';
 
 const run = (date: string, km: number, extra: Partial<Activity> = {}): Activity =>
-  ({ id: date, date, name: 'Sortie secrète', kind: 'road', distanceKm: km, durationSec: km * 330, elevGain: 10, lat: 43.6, lon: 1.4, start: null, ...extra }) as unknown as Activity;
+  ({ id: date, date, name: 'Sortie secrète', kind: 'road', distanceKm: km, durationSec: km * 330, elevGain: 10, lat: 45.1234, lon: 3.1234, start: null, ...extra }) as unknown as Activity;
 const card = (acts: Activity[], year = 2026, today = new Date(2027, 2, 1), types = new Map<string, SessionType>()) =>
   runnerCard({ acts, types, sex: 'M', chip: new Map(), today }, year);
 
@@ -101,6 +101,6 @@ describe('runnerCard', () => {
   it('acceptée telle quelle par la validation de la saisie, sans nom de sortie ni lieu', () => {
     const c = card([run('2025-01-05', 10), run('2026-01-05', 80), run('2026-02-05', 10)])!;
     expect(validateRunnerCards({ v: 1, cards: [c] })).toEqual({ v: 1, cards: [c] });
-    expect(JSON.stringify(c)).not.toMatch(/secrète|43\.6/);
+    expect(JSON.stringify(c)).not.toMatch(/secrète|45\.12/);
   });
 });

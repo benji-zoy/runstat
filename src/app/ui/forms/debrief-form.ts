@@ -14,12 +14,12 @@ import { FormDialogComponent, durationHint, errorList } from './form-dialog';
     <app-form-dialog [heading]="'Bilan · ' + (goal()?.name ?? '')" [errors]="errors()" [busy]="entries.saving()" (save)="save()">
       <div class="fields" [formGroup]="form">
         <label class="field">Temps puce (officiel)
-          <input formControlName="chip" autofocus placeholder="1:36:56" autocomplete="off" />
+          <input formControlName="chip" autofocus placeholder="1:48:30" autocomplete="off" />
           <span class="hint">{{ preview() }}</span>
         </label>
         <label class="field">Gels pris (km)
-          <input formControlName="gels" placeholder="7, 14" autocomplete="off" inputmode="decimal" />
-          <span class="hint">Kilomètres, ex. « 7, 14, 21,5 »</span>
+          <input formControlName="gels" placeholder="6, 12" autocomplete="off" inputmode="decimal" />
+          <span class="hint">Kilomètres, ex. « 6, 12, 18,5 »</span>
         </label>
         <label class="field wide">Ressenti
           <textarea formControlName="notes" rows="6" placeholder="Une remarque par ligne : départ, passages difficiles, sommeil, matériel…"></textarea>
@@ -60,8 +60,8 @@ export class DebriefFormComponent {
     const chipSec = v.chip.trim() ? parseDuration(v.chip) : undefined;
     const gelsKm = v.gels.trim() ? parseKmList(v.gels) : [];
     const errors: string[] = [];
-    if (chipSec === null) errors.push('Temps puce illisible (ex. 1:36:56)');
-    if (gelsKm === null) errors.push('Gels : liste de kilomètres, ex. 7, 14');
+    if (chipSec === null) errors.push('Temps puce illisible (ex. 1:48:30)');
+    if (gelsKm === null) errors.push('Gels : liste de kilomètres, ex. 6, 12');
     if (errors.length) return this.errors.set(errors);
 
     const notes = v.notes.split('\n').map((n) => n.trim()).filter(Boolean);

@@ -2,12 +2,12 @@ import { Activity, FitAnalysis } from './models';
 import { QualityContext, Quality, fastFinish, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
 import type { SessionType } from './science';
 
-const THR = speedOfPace('4:22')!; // 3,82 m/s
-const ctx: QualityContext = { thresholdSpeed: THR, thresholdSource: 'coros', lt1: 153, lt2: 177, goal: null };
+const THR = speedOfPace('4:20')!; // 3,85 m/s
+const ctx: QualityContext = { thresholdSpeed: THR, thresholdSource: 'coros', lt1: 150, lt2: 175, goal: null };
 
 function fit(extra: Partial<FitAnalysis> = {}): FitAnalysis {
   return {
-    duration: 0, distance: 0, gapDistance: 0, maxHr: null, lt: [153, 177], zones5: [0, 0, 0, 0, 0], zones3: [0, 0, 0], trimp: 0,
+    duration: 0, distance: 0, gapDistance: 0, maxHr: null, lt: [150, 175], zones5: [0, 0, 0, 0, 0], zones3: [0, 0, 0], trimp: 0,
     efforts: {}, effortsGap: {}, curve: {}, decoupling: null, durability: null, lapCount: 0, lapCv: null, avgPower: null,
     terrain: [[0], [0], [0], [0], [0], [0], [0]], blocks: [], ...extra,
   };
@@ -23,20 +23,20 @@ const terrain = (secs: number[]) => secs.map((s) => [s]);
 
 describe('qualités travaillées par une sortie', () => {
   it('footing : base aérobie seulement', () => {
-    const a = run('Footing', 7.5, 2775, { zones3: [2500, 275, 0], zones5: [100, 500, 2175, 0, 0], terrain: terrain([0, 0, 0, 2775, 0, 0, 0]) });
-    expect(dose(a, 'base')).toBeCloseTo((2500 + 275) / 60, 1);
+    const a = run('Footing', 7.5, 2700, { zones3: [2450, 250, 0], zones5: [100, 500, 2100, 0, 0], terrain: terrain([0, 0, 0, 2700, 0, 0, 0]) });
+    expect(dose(a, 'base')).toBeCloseTo((2450 + 250) / 60, 1);
     for (const q of ['threshold', 'vo2', 'durability', 'climb', 'descent', 'economy'] as Quality[]) expect(dose(a, q)).toBe(0);
   });
 
   it('seuil 3 × 8\' : 24 min au seuil, l\'échauffement plus lent ne compte pas', () => {
-    const a = run('Seuil 3 × 8\'', 11, 3390, {
-      zones3: [588, 2081, 720], zones5: [19, 147, 741, 1855, 627],
-      blocks: [[0, 2870, 900, 3.19, 154, 0], [2866, 1808, 480, 3.77, 173, 900], [4925, 1821, 480, 3.79, 176, 1500], [6961, 1842, 480, 3.84, 177, 2100]],
+    const a = run('Seuil 3 × 8\'', 11, 3360, {
+      zones3: [600, 2040, 720], zones5: [20, 150, 750, 1840, 600],
+      blocks: [[0, 2700, 900, 3, 145, 0], [2700, 1830, 480, 3.81, 165, 900], [4800, 1830, 480, 3.81, 168, 1500], [6900, 1830, 480, 3.81, 170, 2100]],
     });
     const q = sessionQualities(a, ctx);
     expect(dose(a, 'threshold')).toBe(24);
     expect(dose(a, 'vo2')).toBe(0);
-    expect(q.doses.find((d) => d.quality === 'threshold')!.detail).toMatch(/3 blocs au seuil.*4:22/);
+    expect(q.doses.find((d) => d.quality === 'threshold')!.detail).toMatch(/3 blocs au seuil.*4:20/);
   });
 
   it('fractionné au-delà du seuil : VO₂max × 1,5', () => {
@@ -49,15 +49,15 @@ describe('qualités travaillées par une sortie', () => {
 
   it('lignes droites : économie et foulée', () => {
     const blocks = Array.from({ length: 6 }, (_, i) => [5900 + i * 250, 100, 22, 4.5, 160, 2000 + i * 80]);
-    const a = run('Footing + lignes droites', 7.6, 2608, { zones3: [1371, 1211, 26], blocks });
+    const a = run('Footing + lignes droites', 7, 2400, { zones3: [1250, 1130, 20], blocks });
     expect(dose(a, 'economy')).toBe(3);
     expect(dose(a, 'threshold')).toBe(0);
   });
 
   it('séance de côte : montée, et l\'effort jugé à la FC, pas à la vitesse', () => {
-    // 8 × 1'30 en côte, lentes en vitesse (2,8 m/s), FC 165-174
-    const blocks = Array.from({ length: 8 }, (_, i) => [3000 + i * 520, 256, 90, 2.8, i < 2 ? 175 : 166, 1100 + i * 190]);
-    const a = run('Côtes 8 x 1\'30', 11, 4000, { zones3: [1900, 1900, 200], blocks, terrain: terrain([0, 330, 700, 1880, 620, 410, 0]) }, { elevGain: 259 });
+    // 8 × 1'30 en côte, lentes en vitesse (2,8 m/s), FC 165-175
+    const blocks = Array.from({ length: 8 }, (_, i) => [3000 + i * 500, 252, 90, 2.8, i < 2 ? 175 : 165, 1000 + i * 200]);
+    const a = run('Côtes 8 x 1\'30', 10, 3600, { zones3: [1800, 1600, 200], blocks, terrain: terrain([0, 300, 600, 1700, 600, 400, 0]) }, { elevGain: 250 });
     const q = sessionQualities(a, ctx);
     expect(q.hill).toBe('repeats');
     expect(dose(a, 'climb')).toBe(12);
@@ -85,7 +85,7 @@ describe('qualités travaillées par une sortie', () => {
   it('spécifique : temps près de l\'allure de la course préparée', () => {
     const km = [[1000, 258, 170, 0, 0, 258], [1000, 300, 150, 0, 0, 300], [1000, 252, 172, 0, 0, 252]];
     const a = run('Allure 10 km', 3, 810, { zones3: [300, 400, 110] }, { km });
-    const c = { ...ctx, goal: { name: '10 km de Blagnac', paceSec: 252, trail: false } };
+    const c = { ...ctx, goal: { name: '10 km du Lac', paceSec: 252, trail: false } };
     // 258 s/km : à 2,4 % de l'allure (poids 0,6) ; 252 : poids 1 ; 300 : hors bande
     expect(dose(a, 'specific', c)).toBeCloseTo((0.603 * 258 + 252) / 60, 1);
     expect(dose(a, 'specific')).toBe(0);

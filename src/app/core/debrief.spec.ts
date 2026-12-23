@@ -25,7 +25,7 @@ const total = km.reduce((s, r) => s + r[1], 0);
 const race = run('2026-10-18', 21.3, total, { name: 'Course de Valbourg', avgHr: 178, km });
 const goal: Goal = {
   id: 'semi', name: 'Semi', date: '2026-10-18', startTime: '09:30', distanceKm: 21.0975, targetSec: 5640, kind: 'road',
-  debrief: { chipSec: total - 6, gelsKm: [7, 14], notes: ['Parti un peu vite'] },
+  debrief: { chipSec: total - 6, gelsKm: [6, 12], notes: ['Fin difficile'] },
 };
 
 describe('bilan de course', () => {
@@ -66,7 +66,7 @@ describe('bilan de course', () => {
     expect(d.thirds![0]).toBeLessThan(d.thirds![1] - 2);
     expect(d.lessons.some((l) => l.startsWith('Départ un peu rapide'))).toBe(true);
     expect(d.kms.filter((k) => k.hrDoubtful).map((k) => k.km)).toEqual([4]);
-    expect(d.kms.filter((k) => k.gel).map((k) => k.km)).toEqual([7, 14]);
+    expect(d.kms.filter((k) => k.gel).map((k) => k.km)).toEqual([6, 12]);
     expect(d.blocks.map((b) => b.title)).toEqual(['Allure', 'Cardio', 'Foulée', 'Ravitaillement']);
   });
 });

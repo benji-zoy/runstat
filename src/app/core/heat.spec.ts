@@ -13,8 +13,8 @@ describe('carte thermique', () => {
   });
 
   it('fait ressortir le tronçon emprunté par plusieurs sorties', () => {
-    const habituel = line(43.6, 1.4, 50);
-    const tracks = [...Array.from({ length: 9 }, () => habituel), line(43.7, 1.5, 50)];
+    const habituel = line(45, 3, 50);
+    const tracks = [...Array.from({ length: 9 }, () => habituel), line(45.1, 3.1, 50)];
     const heat = heatOf(tracks);
     expect(heat.max).toBe(9);
     const levels = new Set(heat.lines.map((l) => l.level));
@@ -24,19 +24,19 @@ describe('carte thermique', () => {
   });
 
   it('compte une sortie une seule fois par cellule, même si elle y repasse', () => {
-    const allerRetour = [...line(43.6, 1.4, 20), ...line(43.6, 1.4, 20).reverse()];
+    const allerRetour = [...line(45, 3, 20), ...line(45, 3, 20).reverse()];
     expect(heatOf([allerRetour]).max).toBe(1);
   });
 
   it('cadre la zone habituelle sans la sortie lointaine', () => {
-    const tracks = [...Array.from({ length: 5 }, () => line(43.6, 1.4, 50)), line(45.8, 6.9, 50)];
+    const tracks = [...Array.from({ length: 5 }, () => line(45, 3, 50)), line(48, 5, 50)];
     const [[lat0], [lat1]] = heatOf(tracks).bounds!;
-    expect(lat0).toBeCloseTo(43.6, 3);
-    expect(lat1).toBeCloseTo(43.6, 3);
+    expect(lat0).toBeCloseTo(45, 3);
+    expect(lat1).toBeCloseTo(45, 3);
   });
 
   it('produit un aperçu SVG par niveau', () => {
-    const preview = heatPreview(heatOf([line(43.6, 1.4, 30), line(43.6, 1.4, 30)]), 240, 100);
+    const preview = heatPreview(heatOf([line(45, 3, 30), line(45, 3, 30)]), 240, 100);
     expect(preview.map((p) => p.level)).toEqual([1]);
     expect(preview[0].d.startsWith('M')).toBe(true);
   });

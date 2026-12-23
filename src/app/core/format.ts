@@ -50,7 +50,7 @@ export function clock(sec: number): string {
 }
 
 /**
- * Durée saisie → secondes : « 1:35:00 », « 35:20 » (min:s), « 1h35 », « 10 h 30 », « 1h35'20 », « 95' », « 95 min »,
+ * Durée saisie → secondes : « 1:45:00 », « 35:20 » (min:s), « 1h45 », « 10 h 30 », « 1h45'20 », « 105' », « 105 min »,
  * « 95 » (minutes). null si illisible.
  */
 export function parseDuration(text: string): number | null {
@@ -66,7 +66,7 @@ export function parseDuration(text: string): number | null {
   return null;
 }
 
-/** « 7, 14, 21,5 » ou « 7 ; 14 » → [7, 14, 21.5] (virgule décimale collée aux chiffres) ; null si un élément est illisible */
+/** « 6, 12, 18,5 » ou « 6 ; 12 » → [6, 12, 18.5] (virgule décimale collée aux chiffres) ; null si un élément est illisible */
 export function parseKmList(text: string): number[] | null {
   const parts = text.split(/[;\s]+|,(?!\d)/).filter(Boolean);
   const out = parts.map((p) => Number(p.replace(',', '.')));

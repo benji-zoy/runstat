@@ -68,7 +68,7 @@ const WEIGHTS = [
             }
           </label>
           <label class="field">Temps officiel (puce)
-            <input formControlName="official" placeholder="1:36:56" autocomplete="off" />
+            <input formControlName="official" placeholder="1:48:30" autocomplete="off" />
             <span class="hint">{{ preview(form.controls.official.value, activity() ? 'Montre : ' + clock(activity()!.durationSec) : '') }}</span>
           </label>
         </div>
@@ -253,7 +253,7 @@ export class ResultFormComponent {
     const errors: string[] = [];
     if (!v.event.trim()) errors.push('Indique le nom de l’épreuve');
     if (v.source.trim() && !/^https?:\/\/\S+$/.test(v.source.trim())) errors.push('Adresse de la page des résultats illisible (https://…)');
-    if (official === null) errors.push('Temps officiel illisible (ex. 1:36:56)');
+    if (official === null) errors.push('Temps officiel illisible (ex. 1:48:30)');
     if (gun === null) errors.push('Temps pistolet illisible');
     if (errors.length) return this.errors.set(errors);
 

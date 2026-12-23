@@ -95,8 +95,8 @@ describe('yearRecords', () => {
     expect(yearRecords(all, 2026, 3).map((x) => x.key)).toEqual(['1000', '5000', '10000']);
   });
   it('un passage lent dans un ultra reste sur la carte, sans PR', () => {
-    const all = [withEfforts('2025-03-01', { '42195': 14500 }), withEfforts('2026-11-29', { '42195': 23842, '5000': 1300 })];
-    expect(yearRecords(all, 2026).find((x) => x.key === '42195')).toMatchObject({ time: 23842, pr: false, previous: 14500 });
+    const all = [withEfforts('2025-03-01', { '42195': 14000 }), withEfforts('2026-11-21', { '42195': 24500, '5000': 1300 })];
+    expect(yearRecords(all, 2026).find((x) => x.key === '42195')).toMatchObject({ time: 24500, pr: false, previous: 14000 });
   });
   it('année sans effort : rien', () => {
     expect(yearRecords([withEfforts('2025-03-01', { '5000': 1200 })], 2026)).toEqual([]);
@@ -152,7 +152,7 @@ describe('summaryRecords', () => {
     expect(summaryRecords(yearRecords(all, 2026)).map((x) => x.key)).toEqual(['5000', '10000', '21097', '42195']);
   });
   it('les PR seulement', () => {
-    const all = [withEfforts('2025-03-01', { '42195': 14500 }), withEfforts('2026-11-29', { '42195': 23842, '5000': 1300, '1000': 230 })];
+    const all = [withEfforts('2025-03-01', { '42195': 14000 }), withEfforts('2026-11-21', { '42195': 24500, '5000': 1300, '1000': 230 })];
     expect(summaryRecords(yearRecords(all, 2026)).map((x) => x.key)).toEqual(['1000', '5000']);
   });
   it('moins de 4 distances : toutes', () => {

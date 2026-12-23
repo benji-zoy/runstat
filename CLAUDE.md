@@ -750,7 +750,7 @@ Un objectif passe dans Courses › Passées dès que sa sortie est synchronisée
 Bilan : temps officiel vs objectif et prédiction de la veille, km par km ramenés à la distance officielle face au plan,
 allure, cardio (décrochages du capteur exclus), foulée, gels, conditions, modèles, leçons ; puis l'indice de la veille
 (`sections/goal-card.ts`, partagé avec les objectifs à venir). Après la course, l'utilisateur saisit temps puce, gels, ressenti
-sur la fiche de la course (« Temps puce, gels, ressenti ») ; à la main : `"debrief": { "chipSec": 5816, "gelsKm": [7, 14], "notes": ["…"] }` dans l'objectif.
+sur la fiche de la course (« Temps puce, gels, ressenti ») ; à la main : `"debrief": { "chipSec": 6510, "gelsKm": [6, 12], "notes": ["…"] }` dans l'objectif.
 
 ## Algorithmes
 
