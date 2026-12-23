@@ -139,16 +139,38 @@ export function parseTcx(xml: string): FitData {
   return { records, laps, sessions: sessionOf(records) };
 }
 
+/** Tour de l'API Strava : bornes en indices des streams */
+export interface StravaLap {
+  start_index: number;
+  end_index: number;
+}
+
 /** Flux de l'API Strava (key_by_type=true) */
 export interface StravaStreams {
-  [type: string]: { data?: unknown[] } | number | undefined;
+  [type: string]: { data?: unknown[] } | StravaLap[] | number | undefined;
+  /** Tours de la montre, ajoutés à l'enregistrement */
+  laps?: StravaLap[];
   /** Départ (secondes epoch), ajouté à l'enregistrement */
   start?: number;
 }
 
 /**
+ * Tours sur le chronomètre des enregistrements (les pauses n'y comptent pas, contrairement à elapsed_time), chacun jusqu'au
+ * début du suivant : `analyse` les met bout à bout depuis zéro. Aucun tour si les indices ne suivent pas les streams.
+ */
+function lapsFromIndices(records: FitRecord[], laps: StravaLap[] | undefined): FitLap[] {
+  if (!laps?.length) return [];
+  const edges = [0, ...laps.slice(1).map((l) => l.start_index), Math.min(laps[laps.length - 1].end_index, records.length - 1)];
+  if (edges.some((e, k) => !Number.isInteger(e) || e >= records.length || (k > 0 && e < edges[k - 1]))) return [];
+  return laps.map((_, k) => ({
+    total_distance: records[edges[k + 1]].distance! - records[edges[k]].distance!,
+    total_timer_time: records[edges[k + 1]].timer_time! - records[edges[k]].timer_time!,
+  }));
+}
+
+/**
  * Streams de l'API Strava (key_by_type=true) : { time, distance, latlng, altitude, heartrate, cadence, watts, temp,
- * moving }, plus `start` (secondes epoch) ajouté à l'enregistrement.
+ * moving }, plus `start` (secondes epoch) et `laps` (tours de la montre) ajoutés à l'enregistrement.
  */
 export function parseStreams(streams: StravaStreams): FitData {
   const s = (k: string) => ((streams[k] as { data?: unknown[] } | undefined)?.data ?? null) as any[] | null;
@@ -169,7 +191,7 @@ export function parseStreams(streams: StravaStreams): FitData {
     moving: moving ? Boolean(moving[k]) : undefined,
   }));
   const records = recordsFromPoints(points);
-  return { records, laps: [], sessions: sessionOf(records) };
+  return { records, laps: lapsFromIndices(records, streams.laps), sessions: sessionOf(records) };
 }
 
 export type TrackFormat = 'gpx' | 'tcx' | 'json';

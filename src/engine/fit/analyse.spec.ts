@@ -251,4 +251,30 @@ describe('tracés sans FIT', () => {
     expect(data.records!.at(-1)!.timer_time).toBe(n - 2);
     expect(() => parseTrack('kml', '')).toThrow(/inconnu/);
   });
+
+  it('tours de l’API : une répétition par bloc, sur le chrono (récupérations arrêtées exclues)', () => {
+    // 10 min à 3 m/s, 5 × (60 s à 5 m/s, 30 s arrêté, 60 s à 2,5 m/s), 5 min à 3 m/s ; un point par seconde
+    const time = [0], distance = [0], moving = [true], starts = [0];
+    const go = (sec: number, v: number, lap = true) => {
+      if (lap && time.length > 1) starts.push(time.length - 1);
+      for (let k = 0; k < sec; k++) time.push(time.at(-1)! + 1), distance.push(distance.at(-1)! + v), moving.push(v > 0);
+    };
+    go(600, 3);
+    for (let r = 0; r < 5; r++) go(60, 5), go(30, 0), go(60, 2.5, false);
+    go(300, 3);
+    const laps = starts.map((s, k) => ({ start_index: s, end_index: starts[k + 1] ?? time.length - 1 }));
+    const streams = { start: 1_700_000_000, time: { data: time }, distance: { data: distance }, moving: { data: moving } };
+    const data = parseStreams({ ...streams, laps });
+    expect(data.laps!.slice(0, 3)).toEqual([
+      { total_distance: 1800, total_timer_time: 600 },
+      { total_distance: 300, total_timer_time: 60 },
+      { total_distance: 150, total_timer_time: 60 },
+    ]);
+    const fit = analyse(data, athlete)!;
+    expect(fit.blocks.map((b) => [b[1], b[2]])).toEqual(Array(5).fill([300, 60]));
+    expect(fit.watchLaps).toHaveLength(12);
+    // Indices hors des streams : aucun tour plutôt que des tours faux
+    expect(parseStreams({ ...streams, laps: [{ start_index: 0, end_index: 10 }, { start_index: 99_999, end_index: 100_000 }] }).laps).toEqual([]);
+    expect(parseStreams(streams).laps).toEqual([]);
+  });
 });

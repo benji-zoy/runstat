@@ -6,6 +6,7 @@
 import { InvalidEntry } from '../entries.ts';
 import { openZip } from '../archive/zip.ts';
 import { isFitFile } from '../fit/fit-magic.ts';
+import type { GarminHrZones } from '../parsers/garmin.ts';
 import { fetchRetry, globalFetch, RateLimited, ReauthRequired, type Fetch, type TokenStore } from './http.ts';
 
 export const GARMIN_API_URL = 'https://personal.connectapi.garmin.com';
@@ -27,6 +28,7 @@ export const READ_PATHS = [
   new RegExp(`^\\/hrv-service\\/hrv\\/daily\\/${RANGE}$`),
   /^\/usersummary-service\/v2\/dailysummaries$/,
   new RegExp(`^\\/weight-service\\/weight\\/range\\/${RANGE}$`),
+  /^\/biometric-service\/heartRateZones\/v2$/,
 ];
 
 /** Seuls paramètres de requête transmis */
@@ -37,6 +39,7 @@ export const READ_PARAMS: Record<string, RegExp> = {
   endDate: DATE,
   activityType: /^running$/,
   sortOrder: /^(asc|desc)$/,
+  generateDefaults: /^false$/,
 };
 
 /** Requête de lecture autorisée : chemin et paramètres en liste blanche */
@@ -238,8 +241,12 @@ export function garminClient({ tokens, fetch = globalFetch, api = GARMIN_API_URL
     return { sleep, hrv, summaries, weight };
   }
 
+  /** Zones de FC réglées dans Garmin Connect, une ligne par sport (sans les valeurs génériques de Garmin) */
+  const heartRateZones = async (): Promise<GarminHrZones[]> =>
+    (await json<GarminHrZones[]>('/biometric-service/heartRateZones/v2', { generateDefaults: 'false' })) ?? [];
+
   /** Essai d'une clé avant de l'enregistrer (Réglages) : ReauthRequired si Garmin la refuse */
   const verify = async (key: string): Promise<void> => void (await token(true, key));
 
-  return { activities, fit, health, verify, json };
+  return { activities, fit, health, heartRateZones, verify, json };
 }

@@ -111,6 +111,28 @@ export interface GarminWeight {
   latestWeight?: { weight?: number | null } | null;
 }
 
+/** HeartRateZonesDTO (/biometric-service/heartRateZones/v2) */
+export interface GarminHrZones {
+  sport?: string;
+  maxHeartRateUsed?: number | null;
+  restingHeartRateUsed?: number | null;
+  lactateThresholdHeartRateUsed?: number | null;
+}
+
+/** FC réglées sur la montre, proposées dans Réglages (jamais appliquées d'office) */
+export interface WatchHr {
+  max: number | null;
+  rest: number | null;
+  threshold: number | null;
+}
+
+/** Zones de la course à pied, sinon celles par défaut ; null si aucune valeur */
+export function watchHrFromGarmin(zones: GarminHrZones[]): WatchHr | null {
+  const z = zones.find((x) => x.sport === 'RUNNING') ?? zones.find((x) => x.sport === 'DEFAULT');
+  const out = { max: z?.maxHeartRateUsed || null, rest: z?.restingHeartRateUsed || null, threshold: z?.lactateThresholdHeartRateUsed || null };
+  return out.max || out.rest || out.threshold ? out : null;
+}
+
 const minutes = (sec: number | null | undefined) => (sec == null ? null : Math.round(sec / 60));
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);

@@ -52,7 +52,7 @@ import { LOCAL_MODE } from '../core/runtime';
       <ul>
         <li><b>COROS</b> (activités, fichiers FIT, santé, séances prévues au calendrier, gardées un an une fois passées pour suivre ton plan) et <b>Strava</b> (activités, tracés) : lecture seule, avec ton autorisation. Seule exception, à ta demande : « Envoyer dans COROS » écrit le plan d'entraînement importé (séances de course, sans le renfo) dans ton calendrier COROS, sous le nom « RunStat · &lt;course&gt; ».</li>
         <li><b>Google Health</b> (santé et sommeil) : lecture seule, par le relais du NAS (voir plus haut).</li>
-        <li><b>Garmin Connect</b> (activités, fichiers FIT, santé, poids) : lecture seule, avec ta clé personnelle ; dans l'appli
+        <li><b>Garmin Connect</b> (activités, fichiers FIT, santé, poids, réglages de fréquence cardiaque) : lecture seule, avec ta clé personnelle ; dans l'appli
           publique, par le relais du NAS (voir plus haut).</li>
         <li><b>Open-Meteo</b> (météo de tes sorties et de tes courses) : coordonnées arrondies à 0,1° (environ 10 km) et dates.</li>
         <li><b>OpenStreetMap</b> (fonds de carte) : ton adresse IP, la zone affichée et l’adresse du site (sans la page consultée).</li>

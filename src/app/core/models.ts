@@ -1,5 +1,6 @@
 import type { TrainingPlan, PlanKind } from '../../engine/plan/plan';
 export type { TrainingPlan, PlanSession, PlanKind } from '../../engine/plan/plan';
+import type { WatchHr } from '../../engine/parsers/garmin';
 
 export type RunKind = 'road' | 'indoor' | 'trail' | 'track' | 'other';
 
@@ -284,6 +285,8 @@ export interface CorosData {
   load: LoadDay[];
   /** Historique EvoLab de la montre (COROS) : VO2max, niveau et seuil jour par jour ; absent sans historique */
   evolab?: EvoLabDay[];
+  /** FC réglées dans Garmin Connect, proposées dans Réglages */
+  watchHr?: WatchHr;
   /** Séances prévues au calendrier de la montre (COROS), absent sans calendrier */
   planned?: PlannedCalendar;
   /** Liens manuels séances prévues ↔ sorties (plan-links.json) */

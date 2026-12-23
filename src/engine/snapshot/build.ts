@@ -3,6 +3,7 @@
 //   records.txt      -> sortie brute de querySportRecords (liste des activités COROS)
 //   strava/activities.json -> sorties Strava (archive et API, parsers/strava.ts), à la place de records.txt
 //   garmin/activities.json -> sorties Garmin (Personal API, parsers/garmin.ts), à la place de records.txt
+//   garmin/heart-rate.json -> FC max, de repos et au seuil réglées dans Garmin Connect
 //   details/*.jsonl  -> une ligne JSON par activité (dénivelé, cadence, charge…)
 //   fitness.txt      -> sortie brute de queryEvoLab section overview (ex-queryFitnessAssessmentOverview)
 //   load.txt         -> sortie brute de queryEvoLab section trainingLoad (ex-queryTrainingLoadAssessment)
@@ -28,6 +29,7 @@ import { firstPoint } from '../fit/analyse.ts';
 import { trimpOf } from '../fit/trimp.ts';
 import { timelinePath } from '../pipeline/build-fit.ts';
 import { combineHealth, type Health, type HealthFile } from '../parsers/google.ts';
+import type { WatchHr } from '../parsers/garmin.ts';
 import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
@@ -126,6 +128,8 @@ export interface Snapshot {
   runnerCards?: RunnerCard[];
   /** Historique EvoLab de la montre (evolab.txt) : VO2max, niveau et seuil jour par jour ; absent sans historique */
   evolab?: EvoLabDay[];
+  /** FC max, de repos et au seuil réglées dans Garmin Connect (garmin/heart-rate.json), si Garmin est une des sources */
+  watchHr?: WatchHr;
 }
 
 export interface PlannedSnapshot {
@@ -413,6 +417,8 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   const evolabText = await corosText('evolab.txt');
   const evolab = evolabText != null ? parseEvoLab(rawText(evolabText)) : [];
   if (evolab.length) snapshot.evolab = evolab;
+  const watchHr = sources.activities === 'garmin' || sources.health === 'garmin' ? await readJson<WatchHr>(raw, 'garmin/heart-rate.json') : null;
+  if (watchHr) snapshot.watchHr = watchHr;
   // Calendrier : indépendant de la source d'activités (une montre COROS synchronisée par Strava garde son calendrier)
   const cycles = (await readJson<Record<string, unknown>[]>(raw, 'cycles.json')) ?? [];
   for (const c of cycles) {
