@@ -7,10 +7,11 @@ import { PlanReview, planReview } from './plan-review';
 import { sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
 import { GoalEvaluation, consensus, evaluateGoal, goalContext, goalResult, planFollow, raceCategory, roadModels } from './goals';
-import { RaceReview, RunReview, previousHardOf, raceReview, runReview } from './run-review';
+import { RaceReview, RunReview, SessionPurpose, previousHardOf, raceReview, runReview, sessionPurpose } from './run-review';
 import { ffaGrade } from './ffa';
 import { worldPct } from './friend-card';
 import { recoveryDays } from './plan-checks';
+import { predictionPoint } from './history';
 import { DatedDoses, QualityReport, RaceContribution, qualityReport, raceContribution, raceDemand } from './quality-load';
 import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
@@ -252,6 +253,9 @@ export class ScienceService {
     } satisfies Omit<QualityContext, 'goal'>;
   });
 
+  /** Limites de FC (bpm) : allure facile sous LT1, effort intense au-delà de LT2 */
+  readonly hrLimits = computed(() => ({ lt1: this.qualityBase().lt1, lt2: this.qualityBase().lt2 }));
+
   /** « ton allure au seuil (4:22 /km) », pour dire à quoi les blocs sont comparés */
   readonly thresholdLabel = computed(() => {
     const b = this.qualityBase();
@@ -282,6 +286,11 @@ export class ScienceService {
     const { easy } = this.plannedRates();
     const demand = raceDemand(goal, raceCategory(goal), this.evaluation(goal.id)()?.demand.factor ?? 1, easy);
     return { goal, c: raceContribution(dosesOf(this.qualities(a)), demand) };
+  }
+
+  /** Séance devinée et ce à quoi elle sert (core/run-review.ts), sans plan ni course */
+  purpose(a: Activity): SessionPurpose {
+    return sessionPurpose(a, this.types().get(a.id) ?? 'easy', this.qualities(a));
   }
 
   /** Ce qui est bien et à corriger dans une sortie d'entraînement (core/run-review.ts) ; null pour une course (voir raceReview) */
@@ -399,7 +408,7 @@ export class ScienceService {
   /**
    * Qualités acquises face à la prochaine course (core/quality-load.ts) : doses des sorties des 200 derniers jours (la
    * spécifique face à cette course), poids et repères de la course proportionnés à l'ambition. Sans course à venir : repères
-   * d'un 10 km (`goal` null). Mêmes calculs que la préparation de la confiance (`qualityItems` de goals.ts).
+   * et allure probable d'un 10 km (`goal` null). Mêmes calculs que la préparation de la confiance (`qualityItems` de goals.ts).
    */
   readonly qualityLoad = computed((): { goal: Goal | null; report: QualityReport; sessions: DatedDoses[]; at: string } | null => {
     const acts = this.store.activities();
@@ -412,7 +421,10 @@ export class ScienceService {
     const demand = raceDemand(target, raceCategory(target), e?.demand.factor ?? 1, easy);
     let specific: QualityContext['goal'] = null;
     const sec = goal?.targetSec ?? e?.predicted ?? null;
-    if (goal && sec) specific = { name: goal.name, paceSec: sec / (goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm), trail: goal.kind === 'trail' };
+    if (!goal) {
+      const ten = predictionPoint(acts, this.types(), this.athlete(), this.today).times['10k'];
+      if (ten) specific = { name: 'un 10 km', paceSec: ten / 10, trail: false };
+    } else if (sec) specific = { name: goal.name, paceSec: sec / (goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm), trail: goal.kind === 'trail' };
     const from = isoDay(new Date(this.today.getTime() - 200 * 86_400_000));
     const ctx = { ...this.qualityBase(), goal: specific };
     const sessions = acts
