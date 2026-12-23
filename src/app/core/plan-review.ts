@@ -209,9 +209,9 @@ export function planReview(i: ReviewInput): PlanReview {
   const fastEasy = easy.filter((a) => above(a) > EASY_ABOVE_LT1);
   if (easy.length >= 3 && fastEasy.length >= 2 && fastEasy.length / easy.length >= 0.4) {
     const share = Math.round((100 * fastEasy.reduce((t, a) => t + above(a), 0)) / fastEasy.length);
-    fix.push({ rank: 5, id: 'easy-fast', text: `Footings trop rapides : au-dessus de ta FC LT1 (${i.lt1} bpm)`, proof: `${fastEasy.length} sur ${easy.length}, ${share} % du temps au-dessus en moyenne` });
+    fix.push({ rank: 5, id: 'easy-fast', text: `Footings trop rapides : au-dessus de ${i.lt1} bpm, la limite de ton allure facile (LT1)`, proof: `${fastEasy.length} sur ${easy.length}, ${share} % du temps au-dessus en moyenne` });
   } else if (easy.length >= 3 && !fastEasy.length) {
-    keep.push({ rank: 6, id: 'easy-fast', text: 'Footings vraiment faciles', proof: `${easy.length} sur ${easy.length} sous ta FC LT1 (${i.lt1} bpm) presque tout du long` });
+    keep.push({ rank: 6, id: 'easy-fast', text: 'Footings vraiment faciles', proof: `${easy.length} sur ${easy.length} sous ${i.lt1} bpm presque tout du long, la limite de ton allure facile (LT1)` });
   }
 
   // Fractions : dans la cible, trop rapides, tenues ou qui s'effondrent

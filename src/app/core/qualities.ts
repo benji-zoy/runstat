@@ -21,14 +21,14 @@ export type Quality = 'base' | 'threshold' | 'vo2' | 'durability' | 'specific' |
 export const QUALITIES: readonly Quality[] = ['base', 'threshold', 'vo2', 'durability', 'specific', 'climb', 'descent', 'economy'];
 
 export const QUALITY_INFO: Record<Quality, { label: string; unit: string; ref: number; text: string }> = {
-  base: { label: 'Base aérobie', unit: 'min', ref: 60, text: 'Endurance à allure facile : capillaires, mitochondries.' },
-  threshold: { label: 'Seuil', unit: 'min', ref: 25, text: 'Allure tenue 45 à 60 min (10 km, semi).' },
-  vo2: { label: 'VO₂max', unit: 'min', ref: 18, text: 'Allures tenues 3 à 10 min, au-delà du seuil.' },
-  durability: { label: 'Durabilité', unit: 'min', ref: 30, text: 'Tenir la distance : garder allure et efficacité après des heures.' },
-  specific: { label: 'Spécifique', unit: 'min', ref: 20, text: 'Temps à l\'allure de la course préparée.' },
+  base: { label: 'Base aérobie', unit: 'min', ref: 60, text: 'Ton endurance de fond : courir longtemps sans t\'essouffler et mieux récupérer.' },
+  threshold: { label: 'Seuil', unit: 'min', ref: 25, text: 'Tenir longtemps une allure rapide, celle que tu garderais 45 à 60 min.' },
+  vo2: { label: 'VO₂max', unit: 'min', ref: 18, text: 'Ta cylindrée : les allures très soutenues, tenables 3 à 10 min.' },
+  durability: { label: 'Durabilité', unit: 'min', ref: 30, text: 'Tenir la distance : garder ton allure quand la sortie s\'allonge.' },
+  specific: { label: 'Spécifique', unit: 'min', ref: 20, text: 'T\'habituer à ton allure de course.' },
   climb: { label: 'Montée', unit: 'min', ref: 12, text: 'Force et rendement en côte.' },
   descent: { label: 'Descente', unit: 'min', ref: 10, text: 'Technique et résistance des muscles en descente (trail).' },
-  economy: { label: 'Économie et foulée', unit: 'min', ref: 15, text: 'Coût de la foulée à toute allure : renfo et pliométrie, seuil et intervalles longs, côtes intenses, lignes droites et éducatifs.' },
+  economy: { label: 'Économie et foulée', unit: 'min', ref: 15, text: 'Dépenser moins d\'énergie à la même vitesse : renfo et pliométrie, seuil et intervalles longs, côtes intenses, lignes droites et éducatifs.' },
 };
 
 export interface QualityDose {
@@ -116,7 +116,7 @@ const flatSpeed = (b: Block) => {
   return (b.speed * minetti(g)) / minetti(0);
 };
 
-const HILL_NAME = /c[oô]tes?\b|mont[ée]es?\b|hill|endurance de force/i;
+export const HILL_NAME = /c[oô]tes?\b|mont[ée]es?\b|hill|endurance de force/i;
 const DESCENT_NAME = /descente/i;
 const DRILL_NAME = /[ée]ducatifs?|gammes|pliom[ée]trie|foul[ée]e bondissante/i;
 
@@ -205,7 +205,7 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
     const hr = a.avgHr ?? 0;
     add('base', hr && hr >= ctx.lt2 ? 0.3 * min : hr && hr >= ctx.lt1 ? 0.6 * min : min, 'durée et FC moyenne');
     if (hr >= ctx.lt1 && hr < ctx.lt2 && min >= 20) {
-      add('threshold', 0.3 * min, 'FC moyenne entre tes deux seuils');
+      add('threshold', 0.3 * min, `FC moyenne entre ${ctx.lt1} et ${ctx.lt2} bpm, allure soutenue`);
       add('economy', ECON.threshold * 0.3 * min, 'allure soutenue d\'après la FC moyenne');
     }
     if (min > LONG_FROM_MIN) add('durability', min - LONG_FROM_MIN, `${mn(min - LONG_FROM_MIN)} au-delà de 1 h 15`);
@@ -221,8 +221,11 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
   const hillSec = hillInfo.blocks.reduce((s, b) => s + b.dur, 0);
 
   // Base aérobie : toute minute d'endurance, celles au-delà du seuil anaérobie (LT2) pour moitié
-  const endurance = z3[0] + z3[1];
-  add('base', minutes(endurance) + 0.5 * minutes(z3[2]), `${mn(minutes(endurance))} sous ton seuil anaérobie (${ctx.lt2} bpm)${z3[2] >= 60 ? `, ${mn(minutes(z3[2]))} au-delà comptées pour moitié` : ''}`);
+  add('base', minutes(z3[0] + z3[1]) + 0.5 * minutes(z3[2]), [
+    z3[0] >= 60 ? `${mn(minutes(z3[0]))} faciles (sous ${ctx.lt1} bpm)` : '',
+    z3[1] >= 60 ? `${mn(minutes(z3[1]))} soutenues (${ctx.lt1} à ${ctx.lt2} bpm), qui comptent aussi mais fatiguent plus` : '',
+    z3[2] >= 60 ? `${mn(minutes(z3[2]))} intenses (au-delà de ${ctx.lt2} bpm), comptées pour moitié` : '',
+  ].filter(Boolean).join(' ; '));
 
   const src = ctx.thresholdSource === 'coros' ? 'ton allure au seuil' : 'ta vitesse critique';
   const ref = ctx.thresholdSpeed ? ` (${src} : ${paceOf(ctx.thresholdSpeed)} /km)` : '';
@@ -313,7 +316,7 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
       const w = Math.max(0, 1 - Math.abs(p - ctx.goal.paceSec) / (SPECIFIC_BAND * ctx.goal.paceSec));
       sec += w * k[1];
     }
-    if (sec >= 60) add('specific', minutes(sec), `${mn(minutes(sec))} pondérées près de l'allure visée pour ${ctx.goal.name} (${paceOf(1000 / ctx.goal.paceSec)} /km${ctx.goal.trail ? ' en équivalent plat' : ''})`);
+    if (sec >= 60) add('specific', minutes(sec), `${mn(minutes(sec))} environ à l'allure visée pour ${ctx.goal.name} (${paceOf(1000 / ctx.goal.paceSec)} /km${ctx.goal.trail ? ' en équivalent plat' : ''})`);
   }
 
   // Montée et descente hors des blocs de la séance de côte, d'après le temps par tranche de pente (terrain). En trail, la

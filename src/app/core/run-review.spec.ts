@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionMatch } from '../../engine/plan/match';
 import { Activity } from './models';
-import { blockFade, halves, raceReview, runReview, splitLimit } from './run-review';
+import { Quality, SessionQualities } from './qualities';
+import { blockFade, halves, raceReview, runReview, sessionPurpose, splitLimit } from './run-review';
 
 const act = (extra: Partial<Activity> = {}): Activity => ({
   id: 'a', sportType: 100, kind: 'road', date: '2026-12-15', name: 'Sortie', start: null, durationSec: 3600, distanceKm: 10, avgHr: 150,
@@ -35,8 +36,36 @@ describe('à garder, à corriger : une sortie', () => {
   it('dernier bloc qui s\'effondre (sans plan), deuxième séance dure d\'affilée', () => {
     const blocks = [250, 250, 252, 275].map((p, k) => [k * 1500, 1000, p, 1000 / p, 170, k * 400]);
     expect(blockFade(act({ fit: fit({ blocks }) }))).toBeCloseTo(275 / 250 - 1, 6);
+    // Échauffement et retour au calme, de longueur voisine mais bien plus lents : pas des répétitions
+    const easy = (k: number) => [k * 1500, 1000, 340, 1000 / 340, 150, k * 400];
+    expect(blockFade(act({ fit: fit({ blocks: [easy(0), ...blocks.slice(0, 3), easy(5)] }) }))).toBeNull();
     const r = runReview({ activity: act({ fit: fit({ blocks }) }), type: 'interval', lt1: 153, match: null, previousHard: { name: 'sortie longue', planned: false } });
     expect(r.fix.map((f) => f.id)).toEqual(['reps-fade', 'hard-row']);
+  });
+});
+
+describe('séance devinée', () => {
+  const q = (doses: Partial<Record<Quality, number>> = {}, hill: SessionQualities['hill'] = null): SessionQualities => ({
+    doses: Object.entries(doses).map(([quality, dose]) => ({ quality: quality as Quality, dose, detail: '' })), hill, estimated: false,
+  });
+  const easyFit = (zones3: number[], blocks: number[][] = []) => act({ fit: fit({ zones3, blocks }) });
+
+  it('d\'après ce qui a été travaillé', () => {
+    expect(sessionPurpose(act(), 'interval', q({ threshold: 24 })).label).toBe('Séance de seuil');
+    expect(sessionPurpose(act(), 'interval', q({ threshold: 4, vo2: 20 })).label).toBe('Séance de VO₂max');
+    expect(sessionPurpose(act(), 'interval', q({ vo2: 20 }, 'repeats')).label).toBe('Séance de côtes');
+    expect(sessionPurpose(act(), 'long', q({ threshold: 15 })).label).toBe('Sortie longue avec du rythme');
+    expect(sessionPurpose(act({ name: 'Côtes 6 × 1 min' }), 'easy', q()).label).toBe('Séance de côtes');
+    expect(sessionPurpose(act({ kind: 'trail' }), 'trail', q({ climb: 30 })).label).toBe('Sortie trail');
+  });
+
+  it('footing, facile, soutenu ou avec accélérations', () => {
+    expect(sessionPurpose(easyFit([2800, 100, 0]), 'easy', q()).label).toBe('Footing');
+    expect(sessionPurpose(easyFit([600, 2100, 0]), 'easy', q()).label).toBe('Footing soutenu');
+    expect(sessionPurpose(easyFit([1900, 1000, 0]), 'easy', q()).label).toBe('Footing');
+    const strides = [0, 1, 2, 3].map((k) => [k * 200, 100, 20, 5, 160, k * 80]);
+    expect(sessionPurpose(easyFit([2800, 100, 0], strides), 'interval', q({ economy: 2 })).label).toBe('Footing avec accélérations');
+    expect(sessionPurpose(act(), 'easy', q()).label).toBe('Footing');
   });
 });
 

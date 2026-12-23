@@ -68,6 +68,32 @@ describe('évaluation des objectifs à la demande', () => {
   });
 });
 
+describe('qualités sans course à préparer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function setup(goals: Goal[]) {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('hors ligne')));
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const store = TestBed.inject(DataService);
+    // Courses déclarées : de quoi prédire un 10 km sans fichier FIT
+    const snap = snapshot('2026-12-19T00:00:00Z', goals);
+    store.data.set({ ...snap, activities: snap.activities.map((x) => (x.durationSec === 2700 ? { ...x, race: true } : x)) });
+    const sci = TestBed.inject(ScienceService);
+    // Sortie du mois au rythme d'un 10 km (45 min, comme les courses de l'historique)
+    const a: Activity = { ...run('tempo', inDays(-4)), durationSec: 2700, fit: { zones3: [600, 1500, 600] } as unknown as Activity['fit'], km: Array.from({ length: 10 }, () => [1000, 270, 165, 0, 0, 270, 0, 170]) };
+    return { sci, a };
+  }
+  const specific = (sci: ScienceService, a: Activity) => sci.qualities(a).doses.find((d) => d.quality === 'specific');
+
+  it('dit à quoi sert la séance sans la comparer à une course ; Comprendre garde ses repères d\'un 10 km', () => {
+    const { sci, a } = setup([]);
+    expect(sci.contribution(a)).toBeNull();
+    expect(specific(sci, a)?.dose).toBe(0);
+    expect(sci.purpose(a).label).toBeTruthy();
+    expect(sci.qualityLoad()?.goal).toBeNull();
+  });
+});
+
 describe('rechargement du snapshot', () => {
   afterEach(() => vi.unstubAllGlobals());
 

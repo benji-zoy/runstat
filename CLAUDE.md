@@ -657,7 +657,8 @@ Tous les lots codés : pour chaque sortie, huit doses en minutes équivalentes, 
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
 de la confiance (lot 4) et le bilan du plan (lot 5, voir Suivi du plan). `ScienceService.qualities(a)` :
 repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
-à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort).
+  à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort), absente sans course (Comprendre : allure
+  probable d'un 10 km). En tête du bloc, plan ou course ou non : séance devinée et à quoi elle sert (`sessionPurpose` de `core/run-review.ts`).
 - Base aérobie : minutes sous LT2, au-delà pour moitié. Seuil : blocs (`fit.blocks`) à 92-106 % de la vitesse au seuil (85-92 % pour moitié),
   sortie continue par les tours au km ajustés à la pente ; VO₂max : blocs au-delà, 8 min au plus, × 1,5. Côtes et trail jugés à la FC
   (au-delà de 8 min : seuil). Durabilité : minutes au-delà de 75 min, × 1,3 au plus si le dernier quart est plus rapide que la

@@ -6,7 +6,7 @@ import type { SessionMatch } from '../../engine/plan/match';
 import { Activity } from './models';
 import { SessionType } from './science';
 import { EASY_ABOVE_LT1, FADE, FAST_SHARE, ReviewFinding, fadeOf } from './plan-review';
-import { QUALITY_INFO, QualityDose, fastFinish } from './qualities';
+import { HILL_NAME, QUALITY_INFO, Quality, QualityDose, SessionQualities, fastFinish } from './qualities';
 import { clock, pace } from './format';
 import { addDays, isoDay, parseDay } from './stats';
 
@@ -53,6 +53,54 @@ type Ranked = ReviewFinding & { rank: number };
 const trim = (xs: Ranked[]): ReviewFinding[] =>
   xs.sort((a, b) => a.rank - b.rank).slice(0, RUN_FINDINGS).map(({ id, text, proof }) => ({ id, text, proof }));
 
+export interface SessionPurpose {
+  /** « Séance de seuil » */
+  label: string;
+  /** À quoi elle sert, en mots simples */
+  text: string;
+}
+
+const PURPOSES = {
+  hills: { label: 'Séance de côtes', text: 'Elle développe la force de tes jambes et ton souffle, avec moins de chocs que de la vitesse sur le plat.' },
+  longHill: { label: 'Longue montée', text: 'Elle t\'apprend à tenir un effort régulier en côte et renforce tes jambes.' },
+  descents: { label: 'Séance de descente', text: 'Elle habitue tes cuisses aux chocs et te rend plus à l\'aise en descente.' },
+  longPaced: { label: 'Sortie longue avec du rythme', text: 'Elle t\'apprend à courir vite sur des jambes déjà fatiguées.' },
+  long: { label: 'Sortie longue', text: 'Elle construit ton endurance : tenir plus longtemps, et finir avec la même allure.' },
+  trail: { label: 'Sortie trail', text: 'Elle travaille l\'endurance, la force en montée et l\'appui sur terrain varié.' },
+  vo2: { label: 'Séance de VO₂max', text: 'Des efforts courts et très soutenus : ils augmentent ton souffle et ta vitesse maximale en endurance.' },
+  threshold: { label: 'Séance de seuil', text: 'Elle repousse le moment où l\'effort devient trop dur : tu tiendras une allure rapide plus longtemps.' },
+  strides: { label: 'Footing avec accélérations', text: 'De l\'endurance facile, et quelques accélérations courtes pour garder une foulée vive.' },
+  speed: { label: 'Fractionné', text: 'Des changements d\'allure : ils développent ta vitesse et ta foulée.' },
+  tempo: { label: 'Footing soutenu', text: 'Il construit ton endurance à une allure rythmée, mais demande plus de récupération qu\'un footing facile.' },
+  recovery: { label: 'Footing de récupération', text: 'Il aide ton corps à récupérer sans ajouter de fatigue.' },
+  easy: { label: 'Footing', text: 'Il construit ton endurance de fond, la base de tout le reste.' },
+} satisfies Record<string, SessionPurpose>;
+
+/** Dose (minutes équivalentes) dès laquelle le seuil ou la VO₂max donne son nom à la séance */
+const NAMED_DOSE = { threshold: 10, vo2: 6 };
+/** Footing soutenu : plus de la moitié du temps au-dessus de LT1 ; en deçà, un footing, au besoin signalé trop rapide */
+const STEADY_ABOVE_LT1 = 0.5;
+
+/** Séance devinée d'après ce que la sortie a vraiment travaillé (côtes, blocs, durée, FC ; sans FIT, nom et FC moyenne), pas d'après un plan ni une course */
+export function sessionPurpose(a: Activity, type: SessionType, q: SessionQualities): SessionPurpose {
+  // Sans FIT, les côtes ne se voient que dans le nom
+  if (q.hill === 'repeats' || (!a.fit && type !== 'trail' && HILL_NAME.test(a.name))) return PURPOSES.hills;
+  if (q.hill === 'descent') return PURPOSES.descents;
+  const dose = (k: Quality) => q.doses.find((d) => d.quality === k)?.dose ?? 0;
+  const vo2 = dose('vo2') >= NAMED_DOSE.vo2 && dose('vo2') >= dose('threshold');
+  const paced = vo2 || dose('threshold') >= NAMED_DOSE.threshold;
+  if (type === 'trail') return PURPOSES.trail;
+  if (q.hill === 'long') return PURPOSES.longHill;
+  if (type === 'long') return paced ? PURPOSES.longPaced : PURPOSES.long;
+  if (vo2) return PURPOSES.vo2;
+  if (paced) return PURPOSES.threshold;
+  if ((a.fit?.blocks ?? []).filter((b) => b[2] != null && b[2]! < 30).length >= 3) return PURPOSES.strides;
+  if (type === 'interval') return PURPOSES.speed;
+  const z = a.fit?.zones3;
+  if (type === 'tempo' || (z && sum(z) > 600 && (z[1] + z[2]) / sum(z) > STEADY_ABOVE_LT1)) return PURPOSES.tempo;
+  return type === 'recovery' ? PURPOSES.recovery : PURPOSES.easy;
+}
+
 /** Ce qui est bien et ce qui est à corriger dans une sortie d'entraînement (pas une course : voir raceReview) */
 export function runReview(i: RunReviewInput): RunReview {
   const a = i.activity;
@@ -76,9 +124,9 @@ export function runReview(i: RunReviewInput): RunReview {
   if (easy && z && sum(z) > 600) {
     const above = (z[1] + z[2]) / sum(z);
     if (above > EASY_ABOVE_LT1) {
-      fix.push({ rank: 2, id: 'easy-fast', text: 'Trop rapide pour un footing', proof: `${Math.round(above * 100)} % du temps au-dessus de ta FC LT1 (${i.lt1} bpm) : un footing sert à récupérer et à construire la base, sous LT1` });
+      fix.push({ rank: 2, id: 'easy-fast', text: 'Trop rapide pour un footing', proof: `${Math.round(above * 100)} % du temps au-dessus de ${i.lt1} bpm, la limite de ton allure facile (LT1). Ton endurance progresse quand même, mais tu te fatigues plus pour le même bénéfice : ralentis jusqu'à pouvoir parler en phrases complètes` });
     } else if (above <= EASY_OK) {
-      keep.push({ rank: 3, id: 'easy-fast', text: 'Vraiment facile', proof: `sous ta FC LT1 (${i.lt1} bpm) presque tout du long` });
+      keep.push({ rank: 3, id: 'easy-fast', text: 'Vraiment facile', proof: `presque tout du long sous ${i.lt1} bpm, la limite de ton allure facile (LT1) : tu construis ton endurance sans te fatiguer` });
     }
   }
 
@@ -125,10 +173,13 @@ export function runReview(i: RunReviewInput): RunReview {
 
 /**
  * Baisse sur le dernier bloc d'une séance structurée sans plan (fit.blocks) : blocs de longueur voisine de la médiane (± 25 %),
- * dernier face à la moyenne de la première moitié ; null sous quatre blocs comparables.
+ * dernier face à la moyenne de la première moitié ; null sous quatre blocs comparables. Un bloc à moins de 85 % de la vitesse
+ * médiane est un échauffement ou un retour au calme, pas une répétition.
  */
 export function blockFade(a: Activity): number | null {
-  const b = (a.fit?.blocks ?? []).filter((x) => x[1] != null && x[3]);
+  const all = (a.fit?.blocks ?? []).filter((x) => x[1] != null && x[3]);
+  const speeds = all.map((x) => x[3]!).sort((p, q) => p - q);
+  const b = all.filter((x) => x[3]! >= 0.85 * speeds[speeds.length >> 1]);
   if (b.length < 4) return null;
   const dists = b.map((x) => x[1]!).sort((p, q) => p - q);
   const med = dists[dists.length >> 1];

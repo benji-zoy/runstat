@@ -31,7 +31,7 @@ function fraction(r: number): string {
     @if (view(); as v) {
       <section class="card">
         <span class="label">Ce que cette sortie a travaillé{{ v.estimated ? ' · estimé, sans fichier FIT' : '' }}</span>
-        <p class="summary">{{ v.summary }}</p>
+        <p class="summary"><b>{{ v.purpose.label }}.</b> {{ v.purpose.text }}</p>
         @if (v.apport; as ap) {
           <div class="apport">
             <span class="tag" [class]="ap.kind">{{ ap.word }}</span>
@@ -48,6 +48,7 @@ function fraction(r: number): string {
               <span class="q">{{ info[d.quality].label }}</span>
               <span class="bar"><span [style.width.%]="fill(d)"></span></span>
               <span class="v">{{ value(d) }}</span>
+              <small>{{ info[d.quality].text }}</small>
               @if (d.detail) {
                 <small class="muted">{{ d.detail }}</small>
               }
@@ -56,10 +57,17 @@ function fraction(r: number): string {
         </ul>
         <details class="method">
           <summary>Méthode</summary>
+          <p>La séance est devinée d'après ce que tu as vraiment fait (côtes, blocs rapides, durée, FC), pas d'après un plan ;
+            sans fichier FIT, d'après son nom et ta FC moyenne.</p>
+          <p>Deux limites de FC servent de repères. En dessous de {{ v.lt1 }} bpm (LT1), l'allure est facile : tu peux parler en phrases
+            complètes, c'est celle des footings. Au-dessus de {{ v.lt2 }} bpm (LT2, le seuil anaérobie), l'effort est intense : tu ne le
+            tiendrais guère plus d'une heure. Entre les deux, l'allure est soutenue : elle construit aussi l'endurance, mais demande plus de
+            récupération. C'est pourquoi un footing peut être trop rapide et compter quand même pour la base aérobie. Ces limites
+            se règlent dans Moi ; sans réglage, elles sont estimées d'après ta FC max.</p>
           <p>Chaque qualité reçoit une dose en minutes équivalentes, tirée du fichier FIT : zones de FC, blocs de travail, tours au km
             ajustés à la pente, terrain. Les blocs se jugent à leur vitesse face à {{ v.reference }} (au seuil de 92 à 106 %, au-delà
             comptés × 1,5 en VO₂max s'ils durent 8 min au plus) ; une sortie continue, à ses tours au km ; en côte et en trail, à la FC,
-            car la vitesse n'y dit plus l'effort. Base aérobie : toute minute d'endurance, celles au-delà de ton seuil anaérobie pour
+            car la vitesse n'y dit plus l'effort. Base aérobie : toute minute d'endurance, celles au-delà de LT2 pour
             moitié. Durabilité : minutes au-delà de 1 h 15, × 1,3 au plus si la fin est plus rapide
             sans perte d'efficacité. Spécifique : minutes près de l'allure de la course que tu prépares à cette date. Économie et
             foulée : le seuil et les intervalles longs pour moitié, les courts pour un quart, les côtes en répétitions, les lignes
@@ -96,7 +104,7 @@ function fraction(r: number): string {
     .v { font: 600 0.88rem var(--font-mono); text-align: right; min-width: 4.5rem; }
     .bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
     .bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent-fill); }
-    @media (max-width: 600px) { li { grid-template-columns: 1fr auto; } .bar { grid-column: 1 / -1; grid-row: 2; } li small { grid-row: 3; } }
+    @media (max-width: 600px) { li { grid-template-columns: 1fr auto; } .bar { grid-column: 1 / -1; grid-row: 2; } li small { grid-row: auto; } }
   `,
 })
 export class SessionQualitiesComponent {
@@ -110,11 +118,11 @@ export class SessionQualitiesComponent {
     // Descente : seulement en trail ; le reste dès qu'il y a une dose
     const rows = q.doses.filter((d) => d.dose >= (d.quality === 'economy' ? 0.5 : 1) && (d.quality !== 'descent' || a.kind === 'trail'));
     if (!rows.length) return null;
-    const top = [...rows].sort((x, y) => this.ratio(y) - this.ratio(x)).slice(0, 2).map((d) => QUALITY_INFO[d.quality].label.toLowerCase());
     return {
       rows,
+      ...this.sci.hrLimits(),
       estimated: q.estimated,
-      summary: `Surtout ${top.length > 1 ? `${top[0]}, puis ${top[1]}` : top[0]}${q.hill === 'repeats' ? ', en séance de côte' : q.hill === 'long' ? ', avec une longue montée' : q.hill === 'descent' ? ', en séance de descente' : ''}.`,
+      purpose: this.sci.purpose(a),
       reference: this.sci.thresholdLabel(),
       apport: this.apport(a),
       review: this.sci.runReview(a),
