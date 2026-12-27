@@ -3,7 +3,7 @@ import { corosClient, type CorosClientInfo } from '../../engine/sync/coros';
 import { stravaAuthorizeUrl, stravaClient, validateStravaApp } from '../../engine/sync/strava';
 import { googleAuthorizeUrl, googleClient } from '../../engine/sync/google';
 import { GARMIN_KEY_FILE, garminClient, garminKeyExpiry, validateGarminKey, type GarminKey } from '../../engine/sync/garmin';
-import { fileTokenStore, ReauthRequired, type TokenStore } from '../../engine/sync/http';
+import { fileTokenStore, globalFetch, ReauthRequired, type Fetch, type TokenStore } from '../../engine/sync/http';
 import { sourceSync, type SyncState } from '../../engine/sync/run-sources';
 import { fitQueue, fitQueueText } from '../../engine/fit-queue';
 import { InvalidEntry, validatePlan } from '../../engine/entries';
@@ -42,6 +42,12 @@ const AUTO_SYNC_MS = 60 * 60_000;
 const PULL_MS = 2 * 60_000;
 const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+
+/**
+ * Le CDN des FIT COROS garde la même copie avec ou sans en-tête CORS : un fichier lu d'abord hors d'un navigateur (NAS, curl) y est
+ * ensuite bloqué. « %2Efit » désigne le même fichier, mais une copie que seuls les navigateurs demandent.
+ */
+export const corosFetch: Fetch = (url, init) => globalFetch(String(url).replace(/\.fit(?=$|\?)/, '%2Efit'), init);
 
 /** Refus de renouveler un jeton ailleurs que sur l'appareil principal (le refresh token COROS n'a qu'un détenteur) */
 export class NotPrimary extends Error {}
@@ -186,7 +192,7 @@ export class DeviceSyncService {
     return {
       raw,
       tokens,
-      coros: corosClient({ tokens, clientName: 'RunStat (appli)' }),
+      coros: corosClient({ tokens, fetch: corosFetch, clientName: 'RunStat (appli)' }),
       strava: stravaClient({ tokens }),
       google: this.account.state() ? googleClient({ tokens, token: (p) => this.account.googleToken(p) }) : undefined,
       // Garmin refuse le CORS : seulement avec un compte, par le relais du NAS

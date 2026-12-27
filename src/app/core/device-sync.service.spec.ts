@@ -3,7 +3,7 @@ import { computed, signal } from '@angular/core';
 import { MemoryStore } from '../../engine/storage/memory';
 import { AccountService } from './account.service';
 import { DataService } from './data.service';
-import { DeviceSyncService, NotPrimary, PRIMARY_FILE } from './device-sync.service';
+import { corosFetch, DeviceSyncService, NotPrimary, PRIMARY_FILE } from './device-sync.service';
 import { EntryError } from './entry-error';
 import { LocalService } from './local.service';
 
@@ -93,6 +93,14 @@ describe('synchro sur l’appareil', () => {
     expect(await refresh()).toBe('acc');
     expect(calls).toEqual(['renew']);
     expect(device.isPrimary()).toBe(true);
+  });
+
+  it('FIT COROS : adresse propre aux navigateurs (copie du CDN sans CORS évitée), autres adresses intactes', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (u: string) => (urls.push(u), new Response()));
+    for (const u of ['https://s3eu.coros.com/fit/v2/1/2_a.fit', 'https://s3eu.coros.com/fit/2.fit?sig=a', 'https://mcpeu.coros.com/mcp']) await corosFetch(u);
+    vi.unstubAllGlobals();
+    expect(urls).toEqual(['https://s3eu.coros.com/fit/v2/1/2_a%2Efit', 'https://s3eu.coros.com/fit/2%2Efit?sig=a', 'https://mcpeu.coros.com/mcp']);
   });
 
   it('appli Strava : validée comme sur le NAS, changer d’appli efface les jetons', async () => {

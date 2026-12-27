@@ -358,7 +358,8 @@ l'invitation, de la passkey et du jeton de session (Bearer, sans cookie).
   une session expirée ; 600 par heure et par compte ; journal `/relay/garmin/api/:route` sans le chemin ; nginx `location /relay/garmin/`
   sans tampon, 90 s ; testé par le client du moteur contre le vrai serveur dans `public-api.test.mjs`). Le reste se fait
   depuis le navigateur : COROS (MCP, OAuth, enregistrement dynamique), Strava, Google Health, Open-Meteo et l'hôte des FIT COROS
-  (`s3eu.coros.com` : seules les adresses https de `coros.com` et de ses sous-domaines sont suivies, `fitUrls`, 32 Mio au plus,
+  (`s3eu.coros.com`, demandés en `…%2Efit` par `corosFetch` de `device-sync.service.ts` : le CDN sert sinon une copie sans en-tête CORS
+  dès qu'un client hors navigateur, le NAS par exemple, a lu le fichier avant ; seules les adresses https de `coros.com` et de ses sous-domaines sont suivies, `fitUrls`, 32 Mio au plus,
   `MAX_FIT_BYTES`) acceptent le CORS. Les jetons Google des proches transitent donc en clair par le NAS à chaque renouvellement, et
   la clé, le jeton et les données Garmin à chaque synchro Garmin.
 - Limites : `/auth` 30/min par adresse (`ipKey` : le /64 en IPv6), plus 300/min au total pour les seules demandes de challenge
