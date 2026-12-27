@@ -606,8 +606,10 @@ puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ``
 - « Envoyer dans COROS » (avec confirmation) : `pushPlanToCoros` (`coros-plan.ts`) → plan COROS « RunStat · <course> », semaines
   naturelles, 4 à 16, début dans les 14 jours, séances de course seulement (`corosSections` : étapes lues, sinon une section sur la
   durée ou la distance, zone selon la nature ; phases d'après la colonne phase). Renvoi : `updateTrainingPlan` du plan en cours de même
-  nom, chaque jour d'aujourd'hui à la fin réécrit (repos pour effacer) ; un plan RunStat « non commencé » bloque (à supprimer dans
-  l'appli COROS). NAS : tâche `coros-plan` de la file (`run.mjs --coros-plan <id>`, jamais en parallèle d'une synchro : un seul
+  nom, chaque jour d'aujourd'hui à la fin réécrit (repos pour effacer) ; un plan RunStat déjà au calendrier mais que COROS ne laisse
+  plus modifier (« Editable via MCP: no » : séance déplacée ou supprimée dans l'appli COROS, ou pas commencé), ou plusieurs, bloque l'envoi
+  (à supprimer dans l'appli COROS, aucun outil ne le fait), jamais un second plan à côté ; idem dans les 5 min après un envoi que la
+  bibliothèque ne montre pas encore. La séance du jour déjà courue (`querySportRecords`) n'est pas renvoyée. NAS : tâche `coros-plan` de la file (`run.mjs --coros-plan <id>`, jamais en parallèle d'une synchro : un seul
   détenteur du refresh token), appareil : `DeviceSyncService.pushPlan` sous le verrou des synchros. Réussite ou erreur gardées dans
   `plan.coros`. Les séances envoyées reviennent par le calendrier COROS à la synchro suivante.
 - Tests : `src/engine/plan/plan.spec.ts`, `core/plan.spec.ts`, `core/ai/exports.spec.ts` (aller-retour du format), `accounts.test.mjs`

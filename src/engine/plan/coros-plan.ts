@@ -1,6 +1,7 @@
 // Envoi d'un plan importé dans le calendrier COROS : un vrai plan d'entraînement COROS (createTrainingPlan), réécrit d'un bloc
 // au renvoi (updateTrainingPlan sur le plan en cours de même nom). Contraintes de COROS : 4 à 16 semaines naturelles (lundi →
 // dimanche), début dans les 14 jours, séances structurées ; pas de renfo ni de suppression d'un plan par cette voie.
+import { recordBlocks, unwrap } from '../parsers/coros.ts';
 import { parseSteps, type PlanKind, type PlanSession, type Step, type StepIntensity, type TrainingPlan } from './plan.ts';
 
 const DAY = 86_400_000;
@@ -14,6 +15,7 @@ const days = (a: string, b: string) => Math.round((utc(b) - utc(a)) / DAY);
 export const COROS_MAX_WEEKS = 16;
 export const COROS_MIN_WEEKS = 4;
 export const COROS_START_WINDOW = 14;
+const RESEND_DELAY_MS = 5 * 60_000;
 
 /** Phases COROS : 1 préparation, 2 foncier, 3 développement, 4 pic, 5 course, 6 transition */
 export function phaseType(name: string | undefined): number {
@@ -206,22 +208,52 @@ export interface CorosWriter {
 }
 
 /**
- * Envoie le plan à COROS : met à jour le plan RunStat en cours de cet objectif s'il existe et se modifie, sinon en crée un.
+ * Le plan sans les séances du jour déjà courues : COROS les garde faites dans l'ancien plan, les renvoyer les doublerait.
+ * shortcut: une sortie du jour = une séance faite, à rapprocher par la nature si une sortie hors plan précède souvent la séance.
+ */
+async function withoutDoneToday(client: CorosWriter, plan: TrainingPlan, today: string): Promise<TrainingPlan> {
+  const mine = corosSessions(plan).filter((s) => s.date === today);
+  if (!mine.length) return plan;
+  const day = today.replaceAll('-', '');
+  const text = client.toolText(
+    await client.callTool('querySportRecords', {
+      startDate: day, endDate: day, sportTypeCodes: [100, 101, 102, 103], minDistanceKm: 0, maxDistanceKm: 1000,
+      minDurationMinutes: 0, maxDurationMinutes: 10000, maxAveragePace: '', locationKeyword: '', limit: 20,
+    }),
+  );
+  const done = new Set(mine.slice(0, recordBlocks(unwrap(text)).filter((r) => r.date === today).length));
+  return { ...plan, sessions: plan.sessions.filter((s) => !done.has(s)) };
+}
+
+/**
+ * Envoie le plan à COROS : met à jour le plan RunStat en cours de cet objectif, en crée un s'il n'y en a aucun, refuse si
+ * celui de COROS ne se modifie plus.
  * Renvoie l'état à garder dans le plan (`coros`) ; une erreur de COROS lève une exception au message lisible.
  */
 export async function pushPlanToCoros(client: CorosWriter, plan: TrainingPlan, goalName: string, today: string, now = new Date()) {
   const name = corosPlanName(goalName);
   const library = parsePlanLibrary(client.toolText(await client.callTool('queryTrainingPlanLibrary', { statusList: [0, 1] })));
   const mine = library.filter((r) => r.name === name);
-  const running = mine.find((r) => r.role === 'execution' && r.editable && r.status.includes('progress'));
+  // Plans déjà au calendrier (en cours ou en attente) : COROS n'en modifie plus un dont une séance a bougé dans son appli, et
+  // aucun outil ne le supprime. En créer un autre à côté doublerait chaque séance.
+  const active = mine.filter((r) => r.role === 'execution');
+  const running = active.find((r) => r.editable && r.start && r.status.includes('progress'));
+  if (active.length > 1 || (active.length && !running))
+    throw new Error(
+      active.length > 1
+        ? `${active.length} plans « ${name} » sont déjà dans ton calendrier COROS : supprime-les dans l’appli COROS, puis renvoie une seule fois`
+        : `le plan « ${name} » déjà dans COROS ne peut plus être mis à jour (pas encore commencé, ou modifié dans l’appli COROS) : supprime-le dans l’appli COROS, puis renvoie`,
+    );
+  // La bibliothèque COROS tarde à montrer un plan tout juste créé
+  if (!running && plan.coros?.sentAt && now.getTime() - Date.parse(plan.coros.sentAt) < RESEND_DELAY_MS)
+    throw new Error('le plan vient d’être envoyé et COROS ne le montre pas encore : réessaie dans quelques minutes');
+  plan = await withoutDoneToday(client, plan, today);
   let draft: CorosPlanDraft;
   let result: any;
   if (running?.start) {
     draft = corosDraft(plan, today, running.start);
     result = await client.callWriteTool('updateTrainingPlan', corosUpdateArgs(plan, running.planId, running.start, draft, today));
   } else {
-    if (mine.some((r) => r.status.includes('not started') && r.role === 'execution'))
-      throw new Error('un plan RunStat pour cet objectif attend déjà son début dans COROS : supprime-le dans l’appli COROS avant de renvoyer');
     draft = corosDraft(plan, today);
     result = await client.callWriteTool('createTrainingPlan', corosCreateArgs(plan, goalName, draft));
   }

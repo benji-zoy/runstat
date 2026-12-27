@@ -272,6 +272,48 @@ Plans on this page: 2
     await expect(pushPlanToCoros(silent, plan, 'Marathon test', '2026-11-11')).rejects.toThrow(/sans créer.*queued/);
   });
 
+  it('ne crée jamais un second plan à côté de celui de COROS', async () => {
+    const row = (id: number, status: string, editable: string, role = 'execution') =>
+      `${id}. RunStat · Marathon test [${status}] [mcp]\n   Plan ID: ${id}\n   Record role: ${role}\n   Editable via MCP: ${editable}\n${role === 'execution' ? '   Dates: 2026-11-11 to 2026-12-06\n' : ''}`;
+    const writes: string[] = [];
+    const push = (library: string, p = plan) =>
+      pushPlanToCoros(
+        { toolText: (r: any) => r.text, callTool: async () => ({ text: library }), callWriteTool: async (name) => (writes.push(name), { text: 'Plan ID: 9' }) },
+        p, 'Marathon test', '2026-11-12', new Date('2026-11-12T09:00:00Z'),
+      );
+    await expect(push(row(1, 'In progress', 'no'))).rejects.toThrow(/ne peut plus être mis à jour/);
+    await expect(push(row(1, 'Not started', 'no'))).rejects.toThrow(/ne peut plus être mis à jour/);
+    await expect(push(row(1, 'In progress', 'yes') + row(2, 'In progress', 'no'))).rejects.toThrow(/2 plans/);
+    // Envoyé il y a deux minutes, pas encore dans la bibliothèque
+    await expect(push('', { ...plan, coros: { sentAt: '2026-11-12T08:58:00Z' } })).rejects.toThrow(/vient d’être envoyé/);
+    expect(writes).toEqual([]);
+    // Plan supprimé dans COROS : il ne reste que l'original de la bibliothèque, un nouveau plan est créé
+    await push(row(1, 'Not started', 'no', 'library'), { ...plan, coros: { sentAt: '2026-11-11T09:00:00Z' } });
+    expect(writes).toEqual(['createTrainingPlan']);
+  });
+
+  it('ne renvoie pas la séance du jour déjà courue', async () => {
+    const today = plan.sessions.find((s) => s.kind !== 'strength' && s.kind !== 'other')!.date;
+    const run = `Sport Records\n\n1. Outdoor Run — ${today}\n   Time Window: startTimestamp=1773046800 | endTimestamp=1773050400\n   Duration: 1:00:00 | Distance: 12.00 km\n   LabelId: 200001 | SportType: 100`;
+    const send = async (records: string, library = '') => {
+      let sent: any;
+      await pushPlanToCoros(
+        {
+          toolText: (r: any) => r.text,
+          callTool: async (name) => ({ text: name === 'querySportRecords' ? records : library }),
+          callWriteTool: async (_name, args) => ((sent = args), { text: 'Plan ID: 9' }),
+        },
+        plan, 'Marathon test', today,
+      );
+      return sent.courseList.filter((c: any) => c.dayNo === 0).map((c: any) => c.sportType);
+    };
+    expect(await send('Sport Records')).toEqual([1]);
+    expect(await send(run)).toEqual([]);
+    // Mise à jour : jour remis en repos (COROS laisse tel quel un jour déjà fait)
+    const running = `1. RunStat · Marathon test [In progress] [mcp]\n   Plan ID: 1\n   Record role: execution\n   Editable via MCP: yes\n   Dates: ${today} to 2026-12-06\n`;
+    expect(await send(run, running)).toEqual([4]);
+  });
+
   it('une première étape de plus d\'une heure n\'est pas un échauffement', () => {
     const s = corosSessions_("1h20 @ FC 140-152 + 10' @ 4:40-4:45") as any[];
     expect(s.map((x) => x.sectionType)).toEqual([2, 4]);
