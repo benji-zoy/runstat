@@ -532,6 +532,32 @@ describe('synchro des sources', () => {
     expect(state.strava?.lastSummary).toMatch(/2 sorties .* 1 tracés \(reste 1\) \(limite de débit atteinte\)/);
   });
 
+  it('Strava : paire de chaussures par gear_id, une requête par paire, jamais bloquante', async () => {
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"strava","health":"none"}', 'gear.json': '{"strava:9":"Ancienne"}' });
+    const tokens = fileTokenStore(raw);
+    await tokens.write('strava-client.json', { client_id: '123', client_secret: 's'.repeat(40) });
+    await tokens.write('strava-tokens.json', { access_token: 'a', refresh_token: 'r', expires_at: Date.now() + 3_600_000, scope: 'read,activity:read_all' });
+    const run = (id: number, gear_id?: string | null, type = 'Run') => ({ id, type, sport_type: type, start_date: '2026-03-08T07:00:00Z', start_date_local: '2026-03-08T08:00:00Z', distance: 10000, moving_time: 3000, name: 'Sortie', gear_id });
+    const list = [run(11, 'g1'), run(12, 'g1'), run(13, 'g2'), run(14, 'g2'), run(15, null), run(16), run(17, 'b1', 'Ride')];
+    const details: string[] = [];
+    const fetch: Fetch = async (input) => {
+      const { pathname } = new URL(String(input));
+      if (pathname.endsWith('/athlete/activities')) return json(list);
+      const id = pathname.match(/\/activities\/(\d+)$/)?.[1];
+      if (!id) return json({}, 404);
+      details.push(id);
+      return id === '13' ? json({}, 404) : json({ id: Number(id), gear: { id: 'g', name: ` Paire ${id} ` } });
+    };
+    const sync = () => sourceSync(raw, { strava: stravaClient({ tokens, fetch }), tokens }, quiet).syncAll();
+    const { state } = await sync();
+    expect(JSON.parse((await raw.readText('gear.json'))!)).toEqual({ 'strava:9': 'Ancienne', 'strava:11': 'Paire 11', 'strava:12': 'Paire 11', 'strava:15': null });
+    expect(state.strava?.lastSummary).toMatch(/chaussures de 2 sorties/);
+    expect(state.strava?.lastSuccess).toBeTruthy();
+    // La paire nommée n'est plus redemandée ; celle en échec l'est, trois fois au plus
+    for (let i = 0; i < 4; i++) await sync();
+    expect(details).toEqual(['11', '13', '13', '13']);
+  });
+
   it('Strava : tours de la montre gardés avec les streams, ajoutés aux tracés déjà là, réessayés après un échec', async () => {
     const raw = new MemoryStore({ 'sources.json': '{"activities":"strava","health":"none"}' });
     const tokens = fileTokenStore(raw);

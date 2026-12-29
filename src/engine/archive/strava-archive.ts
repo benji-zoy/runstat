@@ -102,6 +102,15 @@ export async function importStravaArchive(
   }
   onProgress(runs.length, runs.length);
 
+  // Paires de l'archive : seulement les sorties dont l'API n'a rien dit
+  const gear = (await readJson<Record<string, string | null>>(raw, 'gear.json')) ?? {};
+  let paired = false;
+  for (const a of runs) {
+    if (a.gear && gear[a.id] === undefined) (gear[a.id] = a.gear), (paired = true);
+    delete a.gear;
+  }
+  if (paired) await raw.write('gear.json', JSON.stringify(gear));
+
   const existing = (await readJson<StravaActivity[]>(raw, STRAVA_FILE)) ?? [];
   // L'archive complète l'historique sans écraser ce que l'API a déjà apporté (position de départ, course…)
   const merged = mergeStravaActivities(existing, runs, { prefer: 'existing' });

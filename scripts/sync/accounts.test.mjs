@@ -238,12 +238,15 @@ test('API : note de sortie et chaussures de B (validées, cloisonnées, note vid
   assert.deepEqual((await json(await api('tailnet', '/api/run-notes/482913', { login: 'alice@exemple.fr' }))).body, {});
   for (const bad of [{ rpe: 11 }, { rpe: 6.5 }, { legs: 'molles' }, { type: 'sieste' }, { note: 'x'.repeat(501) }, { autre: 1 }]) assert.equal((await put('/api/run-notes/482913', bad)).status, 400);
   assert.equal((await put('/api/run-notes/..%2Fathlete', note)).status, 400);
+  // « Aucune paire » choisi à la main
+  assert.deepEqual((await json(await put('/api/run-notes/482913', { shoe: '-' }))).body.saved, { shoe: '-' });
+  assert.equal((await put('/api/run-notes/482913', { shoe: '--' })).status, 400);
   assert.equal((await put('/api/run-notes/482913', {})).status, 200);
   assert.equal(existsSync(raw('bob', 'run-notes/482913.json')), false);
-  const file = { v: 1, shoes: [{ id: 'tous-les-jours', name: 'Tous les jours', use: 'daily', startKm: 120, limitKm: 700, gear: 'Paire A' }] };
+  const file = { v: 1, shoes: [{ id: 'tous-les-jours', name: 'Tous les jours', use: 'daily', startKm: 120, limitKm: 700, gear: 'Paire A', since: '2026-03-01', retired: true, until: '2026-09-01' }] };
   assert.deepEqual((await json(await put('/api/shoes', file))).body.saved, file);
   assert.deepEqual((await json(await api('tailnet', '/api/shoes', { login: 'alice@exemple.fr' }))).body, { v: 1, shoes: [] });
-  for (const shoes of [[file.shoes[0], file.shoes[0]], [{ ...file.shoes[0], use: 'plage' }], [{ ...file.shoes[0], limitKm: 0 }]]) assert.equal((await put('/api/shoes', { v: 1, shoes })).status, 400);
+  for (const shoes of [[file.shoes[0], file.shoes[0]], [{ ...file.shoes[0], use: 'plage' }], [{ ...file.shoes[0], limitKm: 0 }], [{ ...file.shoes[0], since: 'hier' }]]) assert.equal((await put('/api/shoes', { v: 1, shoes })).status, 400);
 });
 
 test('API : plan importé de B (écriture cloisonnée, suppression, envoi COROS en file)', async () => {
