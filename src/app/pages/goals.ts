@@ -54,7 +54,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               <div><span class="v">{{ clock(t) }}</span><span class="muted">{{ e.goal.targetSec ? 'ton objectif' : 'barrière horaire' }}</span></div>
             }
             <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable</span></div>
-            <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'Sans barrière' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
+            <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
           </div>
           @if (e.probability !== null) {
             <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>

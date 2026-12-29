@@ -105,7 +105,7 @@ const WATCHES: { id: string; label: string; hint: string; choice: Choice | null 
       @switch (step()) {
         @case (1) {
           @if (watch() !== 'unknown') {
-            <button type="button" class="btn primary" [disabled]="!!blocked() || entries.saving()" (click)="next()">Continuer</button>
+            <button type="button" class="btn primary" [disabled]="!watch() || !!blocked() || entries.saving()" (click)="next()">Continuer</button>
           }
         }
         @case (2) {
@@ -164,7 +164,8 @@ export class WelcomeComponent {
   protected readonly local = LOCAL_MODE;
   protected readonly steps = ['Ta montre', 'Connexion', 'Résultats'];
   protected readonly watches = WATCHES;
-  protected readonly watch = signal('coros');
+  /** Rien de choisi d'avance : aucune montre n'est mise en avant */
+  protected readonly watch = signal('');
   protected readonly choice = signal<Choice>(WATCHES[0].choice!);
   protected readonly label = computed(() => CAPABILITIES[this.choice().activities].label);
   protected readonly errors = signal<string[]>([]);

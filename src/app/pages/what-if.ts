@@ -48,7 +48,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
               <b>{{ r.verdict.label }}</b>
             } @else {
               <span class="display word">{{ confidenceText(r) }}</span>
-              <b>Sans barrière</b>
+              <b>Pour finir</b>
             }
             <span class="muted">{{ delta() }}</span>
             @if (r.probability !== null) {

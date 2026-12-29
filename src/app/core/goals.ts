@@ -822,7 +822,7 @@ function qualityAdvice(q: Quality, w: number, by: string, paceTxt: string, thrTx
     case 'descent': return { lever: `Des descentes : ≈ ${n} min par semaine`, advice: `Des descentes travaillées (pente de 8 % et plus, en relâchant) pour les quadriceps : ≈ ${n} min par semaine d'ici le ${by}.` };
     case 'economy': return {
       lever: 'Renfo et pliométrie 2 fois par semaine',
-      advice: `Ce qui améliore le plus l'économie : renfo des jambes et pliométrie 2 fois par semaine (squats, fentes, mollets, sauts : 20 à 30 min, à cocher dans Journal › Plan), puis le seuil et les intervalles longs, des côtes courtes et intenses, des lignes droites après un footing : ≈ ${n} min équivalentes par semaine d'ici le ${by}.`,
+      advice: `Ce qui améliore le plus l'économie : renfo des jambes et pliométrie 2 fois par semaine (squats, fentes, mollets, sauts : 20 à 30 min, à cocher dans Plan › Semaine), puis le seuil et les intervalles longs, des côtes courtes et intenses, des lignes droites après un footing : ≈ ${n} min équivalentes par semaine d'ici le ${by}.`,
     };
     default: return { lever: QUALITY_INFO[q].label, advice: '' };
   }
@@ -1393,8 +1393,8 @@ export interface GoalEvaluation {
 export const confidenceText = (e: { index: number; probability: number | null }) =>
   e.probability !== null ? `${e.index} %` : readinessVerdict(e.index).label;
 
-/** Ce que dit cette confiance, à écrire dessous : « À ton niveau », « Finir à temps », « Sans barrière » */
-export const confidenceNote = (e: Pick<GoalEvaluation, 'probability' | 'verdict'>) => (e.probability !== null ? e.verdict.label : 'Sans barrière');
+/** Ce que dit cette confiance, à écrire dessous : « À ton niveau », « Finir à temps », « Pour finir » */
+export const confidenceNote = (e: Pick<GoalEvaluation, 'probability' | 'verdict'>) => (e.probability !== null ? e.verdict.label : 'Pour finir');
 
 /** La même, dans une phrase */
 export function confidencePhrase(e: Pick<GoalEvaluation, 'index' | 'probability' | 'verdict' | 'goal'>): string {

@@ -36,7 +36,7 @@ interface PushState {
         <p class="muted small">Valable pour tous tes appareils. Rien entre 22 h et 8 h. Jamais de nom de sortie, de lieu ni de santé dans le texte.</p>
       </section>
     }
-    @if (error(); as e) { <p class="card error" role="alert">{{ e }}</p> }
+    @if (!reason() && error()) { <p class="card error" role="alert">{{ error() }}</p> }
   `,
   styles: `
     :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; max-width: 640px; }

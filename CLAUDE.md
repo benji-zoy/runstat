@@ -599,7 +599,7 @@ puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ``
   `ScienceService.evaluate(goal, plan)`), `mergePlan` (les jours couverts par le nouveau plan remplacent l'ancien, le reste est gardé),
   `data-raw/plans/<goalId>.json` (`validatePlan`, 400 séances au plus ; `PUT|DELETE /api/plans/<id>` ou zone raw en local-first),
   recopié dans `plan` de l'objectif par `buildSnapshot`. Un objectif secondaire suit le plan de son objectif principal (`planOf`).
-- Indice, séance du jour et Journal › Plan : `mergeCalendars` — **le plan importé est prioritaire semaine par semaine** (une semaine
+- Indice, séance du jour et Plan › Semaine : `mergeCalendars` — **le plan importé est prioritaire semaine par semaine** (une semaine
   où il a une séance de course ne prend que lui, renfo et étapes compris, même si COROS a une version renommée ou modifiée), le
   calendrier COROS complète les autres (plan fait dans l'appli COROS, semaines d'avant le plan) ; charge estimée par `loadRates` (charge par minute de tes
   séances des 120 derniers jours, facile / qualité / course) ; le renfo ne compte pas dans l'indice. Aujourd'hui › « Séance du jour »
@@ -630,7 +630,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
   sortie sans séance = « non prévue », jamais une pénalité. **Complétion** (volume, intensité par zones, `estimated` sans FIT) notée sur 100, couleurs vert / jaune / orange. **Assiduité** : `adherence` (4 semaines et tout le plan,
   `keyLast4` = qualité + longue + course, série de semaines complètes, sautées comptées à part comme manquées). Renfo et autres : hors rapprochement, cochés à la main (jours passés compris), `adherence.strength` à part ; « + Renfo fait » sur un jour passé sans renfo prévu l'ajoute au plan de la semaine et le coche (sans marquer le plan COROS « à renvoyer » : COROS ne reçoit pas le renfo).
   Un footing raccourci reste lié (état « adapté ») au lieu d'être déclaré manqué. Footing avec lignes droites : leur temps et une minute après chacune sont permis en zones 4-5 (`STRIDE_HR_SEC`).
-- **Écrans** : Journal › Plan (`pages/plan.ts` : semaines, une séance faite rangée au jour de la sortie (« prévue sam. »), doutes avec pastille sur l'onglet, assiduité ; c'est la seule vue du plan : la fiche d'une course ou d'un cycle n'y renvoie que par un bouton), fiche séance `/seance/:date/:n` (`pages/session.ts` : graphique prévu / réalisé (`ui/plan-blocks.ts` ; cases de `core/plan-slots.ts`, `alignSteps` : une case par étape prévue, large comme le plus long du prévu et du fait, répétitions calées par `compareStructure`, le reste versé dans les étapes faciles ; prévu en clair, fait en plein, dépassement en teinte soutenue et écart écrit dès 30 s, étape en distance comparée en mètres, bloc en trop dans sa propre case, point = hors cible ; tours de la montre `fit.watchLaps` `[début s, durée s, distance m]`, gardés quand les blocs en viennent : relances regroupées, tours de moins de 20 s et 20 m ignorés (`isStrayLap`), dits par `lapNotes` ; `suggestLinks` propose un bloc en trop pour une répétition manquante ou coupée en deux), `plannedBlocks` = étapes ou un bloc sur la durée, sortie sans `fit.blocks` = un bloc `estimated` à l'allure moyenne ; « Décaler » vers un autre jour de la semaine, plan importé seulement, alerte `hardNeighbour`), fenêtre « Quelle sortie correspond ? »
+- **Écrans** : Plan › Semaine (`pages/plan.ts` : semaines, une séance faite rangée au jour de la sortie (« prévue sam. »), doutes avec pastille sur l'onglet, assiduité ; c'est la seule vue du plan : la fiche d'une course ou d'un cycle n'y renvoie que par un bouton), fiche séance `/seance/:date/:n` (`pages/session.ts` : graphique prévu / réalisé (`ui/plan-blocks.ts` ; cases de `core/plan-slots.ts`, `alignSteps` : une case par étape prévue, large comme le plus long du prévu et du fait, répétitions calées par `compareStructure`, le reste versé dans les étapes faciles ; prévu en clair, fait en plein, dépassement en teinte soutenue et écart écrit dès 30 s, étape en distance comparée en mètres, bloc en trop dans sa propre case, point = hors cible ; tours de la montre `fit.watchLaps` `[début s, durée s, distance m]`, gardés quand les blocs en viennent : relances regroupées, tours de moins de 20 s et 20 m ignorés (`isStrayLap`), dits par `lapNotes` ; `suggestLinks` propose un bloc en trop pour une répétition manquante ou coupée en deux), `plannedBlocks` = étapes ou un bloc sur la durée, sortie sans `fit.blocks` = un bloc `estimated` à l'allure moyenne ; « Décaler » vers un autre jour de la semaine, plan importé seulement, alerte `hardNeighbour`), fenêtre « Quelle sortie correspond ? »
   (`ui/forms/link-dialog.ts`, effets dits avant d'enregistrer, « Détection auto »), anneaux de complétion (`ui/ring.ts`) sur Aujourd'hui, blocs prévus (`ui/plan-blocks.ts`), séance liée et « Associer à une séance prévue » sur la fiche d'une sortie.
 - Sans COROS : tout marche avec le plan importé seul ; les mentions de COROS (limite de 16 semaines, envoi, renfo non reçu) ne s'affichent que si COROS est connecté.
 - **Édition dans l'appli** (`ui/forms/session-form.ts`, `editSession` / `addSession` / `removeSession` de `engine/plan/plan.ts`) : modifier, ajouter ou supprimer une séance du plan importé ; un plan déjà envoyé dans COROS passe « à renvoyer » (`coros.editedAt`) ; les liens suivent (`remapPlanLinks`).
@@ -644,7 +644,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
   clés, footings au-dessus de LT1 plus d'un quart du temps (`zones3`), blocs hors cible (`completion.checks`), dernière fraction 4 %
   plus lente (`fadeOf`), sortie longue finie vite (`fastFinish`), deux séances dures d'affilée hors du plan, ACWR > 1,5 (hors 7 jours
   après une course), séance manquée après une semaine chargée (> 120 % du prévu) ou pour fatigue, renfo coché ; effet (cycle, course) :
-  EF des footings comparables. Affiché dans Journal › Plan (Semaine / Tout le plan), la fiche d'un cycle, le bilan d'une course (du
+  EF des footings comparables. Affiché dans Plan › Semaine (Semaine / Tout le plan), la fiche d'un cycle, le bilan d'une course (du
   début de son plan à la veille, sinon 12 semaines) ; dans l'export IA (`review` de `PlanFollowDoc`, 4 dernières semaines, glossaire
   `bilan`). Tests : `core/plan-review.spec.ts`.
 - **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, doses des qualités des séances prévues) est multiplié par
@@ -725,7 +725,7 @@ focus, start, weeks, previous? }`, 4 à 16 semaines comme un plan COROS, identif
   des cycles pour l'indice.
 - Suivi (`cycleTracking`) : séances de course prévues jusqu'à hier et faites (une sortie le même jour), volume semaine par semaine,
   ratio de charge aigu/chronique, EF des sorties faciles comparables (4 semaines avant / 4 dernières), VDOT de la meilleure référence.
-  Fiche : suivi ou bilan, test, plan ; « Préparer le cycle suivant » une fois terminé. Courses › « Cycles sans course » ; accueil :
+  Fiche : suivi ou bilan, test, plan ; « Préparer le cycle suivant » une fois terminé. Plan › Cycles ; accueil :
   sans course à venir, carte du cycle en cours ou « Préparer un cycle ». Tests : `core/cycle.spec.ts`.
 
 ## Discuter avec une IA (`src/app/core/ai/`, `core/ai-export.service.ts`, `ui/forms/ai-export-dialog.ts`)
@@ -800,6 +800,34 @@ sexCount, category, catRank, catCount, label?, source?, timing?, fetchedAt, note
 (remplace un éventuel `date-….json`, signalé par `result.file`). Après une nouvelle course, à la demande : retrouver la ligne
 de l'athlète (son nom, jamais écrit dans le dépôt), écrire le fichier, puis `npm run data`.
 
+## Au quotidien : sans course, sans plan, sans COROS, tout doit marcher
+
+Chaque écran se vérifie dans trois cas : tout rempli ; ni course, ni plan, ni santé (Strava) ; une course sans plan (Garmin). Un texte ne cite COROS que si
+la source le fournit (`ScienceService.caps()`).
+- **Sans plan** (`core/free-week.ts`, `sections/free-week.ts`) : semaine courue face à la moyenne des 4 dernières, météo des jours à venir, idée du jour,
+  calendrier des sorties faites. « Ajouter une séance » n'existe pas : une séance appartient au plan d'une course ou d'un cycle.
+- **Feu du jour** (`core/light.ts`) : santé, fraîcheur et ressenti → vert, orange, rouge, avec sa raison. Même règle que le feu d'une séance (`sessionLight`).
+- **Données en retard** (`core/freshness.ts`, `ui/stale-banner.ts`) : plus de 3 jours sans synchro réussie → calculs figés à `ScienceService.asOf()` (jamais
+  « aujourd'hui » dans un calcul de forme ou de confiance), raison réelle et bouton qui répare ; archive importée = une invitation, pas une panne.
+- **Ressenti et type** (`src/engine/journal.ts`, `/sortie/:id/ressenti`, `/sortie/:id/type`) : `data-raw/run-notes/<clé>.json` (`GET|PUT /api/run-notes/<id>`),
+  recopié dans `journal` de la sortie ; le type corrigé prime partout sur `classify`.
+- **Ajuster une séance** (`/seance/:date/:n/ajuster`, `core/adjust.ts`) : décaler, alléger, passer, chacun avec la confiance qui suivrait ; séance venue du seul
+  calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre.
+- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
+  un mot (`confidenceText`), jamais un nombre ; tester `probability !== null` avant d'afficher un %.
+- **Météo de la semaine** (`src/engine/week-forecast.ts`, `weather/week.json`) : prévision au lieu de sortie habituel, plus affichée après 24 h.
+- **Chaussures** (`core/shoes.ts`, `/chaussures`, `ui/run-shoe.ts`) : `shoes.json` (`PUT /api/shoes`) et `gear.json` (paire de la montre COROS ou de Strava,
+  étape non bloquante ; Garmin n'en donne pas). Paire d'une sortie : choix à la main (`NO_SHOE` = aucune) > source > seule paire de cet usage depuis son
+  ajout (`since`), jamais entre deux. Conseil : footing, récupération, longue → Tous les jours ; seuil, fractionné → Vitesse ; course → Course sinon Vitesse ;
+  trail → Trail ; la moins portée récemment ; plus conseillée 50 km avant sa limite, sauf si c'est la seule ; aucune paire adaptée : rien.
+- **Accueil** (`pages/welcome.ts`) : montre, connexion, résultats, aucune montre choisie d'avance ; données d'exemple inventées (`src/engine/demo.ts`).
+- **Défi « tous ensemble »** (`together`, `teamProgress` de `core/challenges.ts`) : un total, sans rang ; parts non partagées dites, jamais comptées zéro.
+- **Notifications** (`scripts/sync/push.mjs`, `/moi/notifications`, `GET|PUT|DELETE /api/push`) : comptes hébergés, éteintes par défaut ; sortie analysée, bilan
+  du dimanche 19 h, synchro en panne depuis 3 jours (une fois par panne, jamais pour une archive). Après chaque run et toutes les 10 min, rien de 22 h à 8 h.
+  Web Push maison (aes128gcm RFC 8291, VAPID), clés, appareils (10 au plus) et envois dans `secrets/push.json` du compte ; seuls les services d'Apple, Google,
+  Mozilla et Microsoft sont appelés ; ni nom de sortie, ni lieu, ni santé dans le texte. iPhone : appli installée seulement.
+  Tests : `push.test.mjs` (vecteur de la RFC).
+
 ## Interface
 
 Pas d'émoji dans l'interface : icônes au trait de `ui/icon.ts` (badges, jalons, moments forts, fiches). Exceptions voulues : `core/equivalences.ts` et le récap (les aliments, monuments et films y sont le contenu), textes copiés ou exportés (rapport de conditions, export IA).
@@ -812,9 +840,10 @@ pages d'entraînement → Entraînement ; Moi, Album, Confidentialité gardent l
 la série 2, violette, y prend le volt. Club : Fil `/club`, Amis `/club/amis`, Défis `/club/defis` (`CLUB_TABS`, voir Amis).
 Entraînement : quatre onglets (`TABS`, icônes au trait `ui/icon.ts`) et l'avatar « Moi », commun aux deux ; barre latérale sur ordinateur (≥ 1024 px),
 barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `app.scss`) :
-- **Aujourd'hui** (`pages/today.ts`) : en bref, séance du jour (calendrier COROS ou plan importé ; une fois faite, résumé de la sortie, et demain), prochaine course, forme du jour (santé + fraîcheur), année en cours, dernières sorties, 3 moments forts.
-- **Journal** (`pages/journal.ts`) : Sorties (`pages/activities.ts`, cartes sur téléphone), Volume (`sections/volume.ts` : période, cumul, hebdo,
-  calendrier, régularité). Fiche d'une sortie à sa propre adresse : `/sortie/:id` (`pages/run.ts`).
+- **Aujourd'hui** (`pages/today.ts`, `core/today-view.ts`) : un écran selon le moment (`momentOf` : avant la séance avec le feu du jour, après avec le
+  verdict et le ressenti, bilan du dimanche, données en retard), semaine en bande, prochaine course ou cycle, forme du jour, année, dernières sorties.
+- **Plan** (`pages/plan-space.ts` : Semaine `pages/plan.ts`, Calendrier `pages/plan-calendar.ts`, Courses `pages/goals.ts`, Cycles) : ce qui vient.
+- **Journal** (`pages/journal.ts` : Sorties, Volume, Courses passées, Records ; « Mes chaussures ») : ce qui est fait. Fiche d'une sortie : `/sortie/:id` (`pages/run.ts`).
 - **Comparer** (`/comparer/:id`, `pages/compare.ts`, `core/compare.service.ts`) : depuis la fiche d'une sortie avec FIT ou tracé (hors tapis)
   et le bilan d'une course passée (`?objectif=` : points de passage du GPX pour les tronçons). « Tracés identiques » (`findSameCourse` sur
   `routes.json`, préfiltre distance et départ à 30 km ; filtres « Courses seulement », « Portions communes », proposées d'office quand aucune sortie ne suit tout le parcours ; GPX de
@@ -825,7 +854,7 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
   `C.s1` (cette sortie), `C.s2`… dans l'ordre de la sélection, mêmes points sur le profil d'altitude (SVG), temps commun, ×10 / ×60, écart
   en direct ; `prefersReducedMotion()` : curseur seul. Courbe d'écart (`ui/chart.ts`), carte des tronçons gagnés / perdus face au premier
   passage coché (`C.good` / `C.bad`), tableau des tronçons. Partie comparée = bout commun à tous (portion commune s'il y en a une).
-- **Courses** (`pages/goals.ts`) : petites cartes À venir et Passées, courbe des chronos estimés (`sections/prediction-history.ts` : 5 km →
+- **Courses** (Plan › Courses, `pages/goals.ts`) : petites cartes À venir et Passées, courbe des chronos estimés (`sections/prediction-history.ts` : 5 km →
   marathon, période 3 mois → tout) ; anciennes adresses `?section=<objectif>` → `/courses/<id>`, `?section=classements` → Comprendre.
   Fiche d'un objectif `/courses/:id` (`pages/goal.ts`) : l'essentiel en tête (confiance, « sans le plan », niveau projeté au jour J et
   chronos repères), puis une petite carte par partie : évolution de la confiance (`sections/confidence-history.ts`), stratégie, préparation
@@ -836,12 +865,10 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
   Historiques (`core/history.ts`, `core/history.service.ts`) : chaque point rejoue `roadModels` / `evaluateGoal` avec les sorties connues ce
   jour-là, sans la prédiction Coros (instantané du jour), et pour la confiance le plan importé (le sien, celui de l'objectif principal ou
   d'un cycle) dès le jour de son import (assiduité non rejouée) ; calculés par tranches de 25 ms et gardés en cache tant que les données ne changent pas.
-- **Comprendre** (`pages/understand.ts`) : une carte par question du coureur (`core/topics.ts`, trois thèmes : Courses et chronos, Forme,
-  Entraînement), avec le constat en une phrase et une vignette ; la carte ouvre `/comprendre/<id>` (`pages/topic.ts`) avec le détail.
-  Chaque section a un mode carte (`[compact]="true"` : `analysis`, `recovery`, `race-standing`, `places`, `habits`, `records`).
-  Questions : prêt (→ Courses), potentiel, records, classements (barème FFA), récupération (avec santé), charge, progrès (efficacité, chaleur),
-  endurance (durabilité), séances, qualités (`sections/qualities.ts`, voir Qualités travaillées), habitudes (Quand / Comment), carte (`sections/places.ts` : carte thermique des parcours `core/heat.ts` +
-  `ui/heat-map.ts`, rendu canvas, cadrée sur la zone la plus fréquentée ; lieux de départ), profil (Runner Matrix).
+- **Comprendre** (`pages/understand.ts`, `core/answers.ts`) : cinq questions (forme, progrès, entraînement, objectif, niveau), chacune une réponse en
+  quelques mots, sa raison et ses chiffres ; le détail dans `/comprendre/<id>` (`pages/topic.ts`). « Toutes les analyses » (`/comprendre/analyses`) :
+  inventaire `ANALYSES` de `core/topics.ts`, dont un test vérifie que chaque ancre existe : **toute nouvelle analyse s'y déclare**. Moi › Affichage
+  Simple / Expert (`core/display.service.ts`) : Simple cache les analyses `expert`, toujours accessibles par l'inventaire.
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
   par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).

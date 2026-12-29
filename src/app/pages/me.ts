@@ -143,7 +143,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
       </div>
       <!-- La date des données est déjà dans le pied de page : ici, seulement l'état de la synchro -->
       @if (sync.available()) {
-        <p class="muted small">{{ sync.title() }}</p>
+        <p class="muted small" style="white-space: pre-line">{{ sync.title() }}</p>
       }
     </section>
     <a class="soon-note muted" routerLink="/club/amis">

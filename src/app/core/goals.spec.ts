@@ -192,7 +192,7 @@ describe('évaluation', () => {
     expect(f.readinessProjected).toBeCloseTo(f.readinessScore, 9);
     // Sans barrière : un mot, jamais une note
     expect(confidenceText(f)).toBe(f.verdict.label);
-    expect(confidenceNote(f)).toBe('Sans barrière');
+    expect(confidenceNote(f)).toBe('Pour finir');
     expect(confidencePhrase(f)).not.toMatch(/\d/);
     expect(goalAim(finish)).toBe('finir');
 

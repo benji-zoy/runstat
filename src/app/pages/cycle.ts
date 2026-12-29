@@ -93,7 +93,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
               </div>
             }
           </div>
-          <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance est faite quand une sortie de la semaine la réalise, même un autre jour (Journal › Plan)</p>
+          <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance est faite quand une sortie de la semaine la réalise, même un autre jour (Plan › Semaine)</p>
         }
         @if (review(); as r) {
           <h3 class="sub">{{ st.status === 'done' ? 'Ce qu’on en retient' : 'Ce qu’on en retient, à ce jour' }}</h3>

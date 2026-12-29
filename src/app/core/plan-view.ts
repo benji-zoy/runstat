@@ -6,7 +6,7 @@ import { Activity, PlannedSession } from './models';
 import { duration } from './format';
 
 /**
- * Vue du plan suivi (Journal › Plan, fiche d'une séance) : semaines, anneaux, graphique des étapes, liens saisis à la main.
+ * Vue du plan suivi (Plan › Semaine, fiche d'une séance) : semaines, anneaux, graphique des étapes, liens saisis à la main.
  * Fonctions pures autour du rapprochement (src/engine/plan/match.ts).
  */
 

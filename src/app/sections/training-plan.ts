@@ -21,7 +21,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
 
 /**
  * Plan d'entraînement d'un objectif (partie Préparation de la fiche) : préparer le texte pour une IA (assistant), importer
- * sa réponse, l'envoyer dans COROS. Le plan se lit et se suit semaine par semaine dans Journal › Plan.
+ * sa réponse, l'envoyer dans COROS. Le plan se lit et se suit semaine par semaine dans Plan › Semaine.
  */
 @Component({
   selector: 'app-training-plan',
