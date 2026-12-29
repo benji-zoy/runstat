@@ -26,7 +26,7 @@ export class EntriesService {
   private readonly local = inject(LocalService);
   private readonly device = inject(DeviceSyncService);
   /** Peut saisir : NAS joignable, ou mode local-first */
-  readonly available = computed(() => LOCAL_MODE || this.sync.writable());
+  readonly available = computed(() => !this.store.demo() && (LOCAL_MODE || this.sync.writable()));
   readonly saving = signal(false);
   /** Envoi de l'archive Strava : part envoyée (0 à 1), null hors envoi */
   readonly uploading = signal<number | null>(null);
@@ -252,6 +252,7 @@ export class EntriesService {
   }
 
   private async send(method: 'PUT' | 'DELETE', path: string, body?: unknown, { rebuild = true } = {}): Promise<{ saved: unknown }> {
+    if (this.store.demo()) throw new EntryError(['Données d’exemple : rien ne s’enregistre']);
     this.saving.set(true);
     try {
       if (LOCAL_MODE) {

@@ -49,7 +49,7 @@ describe('SyncService (NAS)', () => {
     );
     TestBed.configureTestingModule({
       providers: [
-        { provide: DataService, useValue: { data, activities, reload: async () => void reloads++ } },
+        { provide: DataService, useValue: { demo: () => false, data, activities, reload: async () => void reloads++ } },
         { provide: LocalService, useValue: { busy: signal(false) } },
         { provide: AccountService, useValue: { connected: signal(false) } },
         { provide: DeviceSyncService, useValue: {} },
@@ -90,7 +90,7 @@ describe('SyncService (NAS)', () => {
       respond = () => json({}, { status: 500 });
       TestBed.configureTestingModule({
         providers: [
-          { provide: DataService, useValue: { data, activities, reload: async () => undefined } },
+          { provide: DataService, useValue: { demo: () => false, data, activities, reload: async () => undefined } },
           { provide: LocalService, useValue: { busy: signal(false) } },
           { provide: AccountService, useValue: { connected: signal(false) } },
           { provide: DeviceSyncService, useValue: {} },

@@ -298,6 +298,23 @@ test('tracé seul : run.mjs refuse un identifiant invalide', async () => {
   assert.match(bad.stderr, /--fit <labelId/);
 });
 
+test('nouveau compte sans profil : la reconstruction donne quand même un instantané', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdirSync, mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const base = mkdtempSync(join(tmpdir(), 'runstat-vide-'));
+  const env = { ...process.env, RUNSTAT_RAW: join(base, 'raw'), RUNSTAT_SNAPSHOT: join(base, 'snapshot'), RUNSTAT_SECRETS: join(base, 'secrets') };
+  try {
+    mkdirSync(join(base, 'raw'));
+    const r = spawnSync(process.execPath, [new URL('run.mjs', import.meta.url).pathname, '--rebuild'], { encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(base, 'snapshot', 'coros.json'), 'utf8')).activities, []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton renouvelé et état écrit', async () => {
   const { createServer } = await import('node:http');
   const { execFile } = await import('node:child_process');

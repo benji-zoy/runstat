@@ -56,6 +56,8 @@ export class CompareService {
 
   private async fetchTimeline(id: string): Promise<TimelinePoint[] | null> {
     const path = snapshotTimelinePath(id);
+    const demo = this.store.demoFile(path);
+    if (demo !== undefined) return demo && decode(demo);
     if (LOCAL_MODE) {
       const bytes = await this.local.snapshotFile(path);
       return bytes ? decode(bytes) : null;

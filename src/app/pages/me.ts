@@ -86,7 +86,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </button>
         }
-        @if (local) {
+        @if (local && !demo()) {
           <button type="button" class="row" [class.warn]="!!account.lastError()" (click)="shell.open('account')">
             <app-icon name="cloud" />
             <span>
@@ -96,7 +96,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </button>
         }
-        @if (me.admin()) {
+        @if (me.admin() && !demo()) {
           <button type="button" class="row" (click)="shell.open('users')">
             <app-icon name="users" />
             <span><b>Proches</b><small class="muted">Comptes hébergés sur ce serveur et invitations</small></span>
@@ -224,6 +224,7 @@ export class MePage {
   protected readonly sync = inject(SyncService);
   protected readonly shell = inject(ShellService);
   protected readonly local = LOCAL_MODE;
+  protected readonly demo = this.store.demo;
   protected readonly num = num;
   protected readonly km = km;
   protected readonly year = this.today.getFullYear();
