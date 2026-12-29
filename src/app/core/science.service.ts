@@ -110,7 +110,8 @@ export class ScienceService {
 
   /** Paire conseillée pour une séance prévue (core/shoes.ts) */
   shoeFor(s: PlannedSession): ShoeHint | null {
-    return recommendShoe(s, this.store.data()?.shoes ?? [], this.store.activities());
+    const d = this.store.data();
+    return recommendShoe(s, d?.shoes ?? [], this.store.activities(), d?.goals ?? []);
   }
 
   /** Heure de départ habituelle (médiane des 30 dernières sorties), pour lire la météo d'une séance prévue */

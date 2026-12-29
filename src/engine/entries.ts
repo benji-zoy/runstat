@@ -6,7 +6,7 @@ import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts
 import {
   CARD_ATTACKS, CARD_FORMS, CARD_GEAR, CARD_MOMENTS, CARD_SEASONS, CARD_SKIES, CARD_STAMPS, CARD_TRAITS, CARD_TYPES, type RunnerCardsFile,
 } from './runner-card.ts';
-import { LEGS, PAINS, RUN_TYPES, SHOES_MAX, SHOE_USES, type RunNote, type ShoesFile } from './journal.ts';
+import { LEGS, NO_SHOE, PAINS, RUN_TYPES, SHOES_MAX, SHOE_USES, type RunNote, type ShoesFile } from './journal.ts';
 import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
@@ -433,7 +433,7 @@ export function validateRunNote(activityId: string, body: unknown): RunNote {
     pain: r.oneOf('pain', PAINS),
     note: r.str('note', { max: 500 }),
     type: r.oneOf('type', RUN_TYPES),
-    shoe: r.str('shoe', { pattern: GOAL_ID, msg: 'identifiant de paire attendu' }),
+    shoe: r.raw('shoe') === NO_SHOE ? NO_SHOE : r.str('shoe', { pattern: GOAL_ID, msg: 'identifiant de paire attendu' }),
   });
   if (errors.length) throw new InvalidEntry(errors);
   return note;
@@ -453,7 +453,7 @@ export function validateShoes(body: unknown): ShoesFile {
   const shoes = list.map((s, i) => {
     const p = `paire ${i + 1} · `;
     const r = reader(s, p, errors);
-    r.unknown(['id', 'name', 'use', 'startKm', 'limitKm', 'gear', 'retired']);
+    r.unknown(['id', 'name', 'use', 'startKm', 'limitKm', 'gear', 'since', 'retired', 'until']);
     const id = r.str('id', { required: true, pattern: GOAL_ID, msg: 'minuscules, chiffres et tirets' });
     const gear = r.str('gear', { max: 120 });
     if (id && ids.has(id)) errors.push(`${p}id : déjà pris`);
@@ -467,7 +467,9 @@ export function validateShoes(body: unknown): ShoesFile {
       startKm: r.num('startKm', { min: 0, max: 20000 }),
       limitKm: r.num('limitKm', { required: true, min: 50, max: 20000 }),
       gear,
+      since: r.str('since', { pattern: DATE, msg: 'date AAAA-MM-JJ attendue' }),
       retired: r.bool('retired'),
+      until: r.str('until', { pattern: DATE, msg: 'date AAAA-MM-JJ attendue' }),
     });
   });
   if (errors.length) throw new InvalidEntry(errors);

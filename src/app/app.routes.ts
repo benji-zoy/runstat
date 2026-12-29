@@ -158,6 +158,8 @@ export const routes: Routes = [
   { path: 'sortie/:id', title: 'Sortie · RunStat', loadComponent: () => import('./pages/run').then((m) => m.RunPage) },
   { path: 'sortie/:id/ressenti', title: 'Ressenti · RunStat', loadComponent: () => import('./pages/run-feeling').then((m) => m.RunFeelingPage) },
   { path: 'sortie/:id/type', title: 'Type de séance · RunStat', loadComponent: () => import('./pages/run-type').then((m) => m.RunTypePage) },
+  { path: 'chaussures', title: 'Mes chaussures · RunStat', loadComponent: () => import('./pages/shoes').then((m) => m.ShoesPage) },
+  { path: 'chaussures/ajouter', title: 'Paire de chaussures · RunStat', loadComponent: () => import('./pages/shoe-form').then((m) => m.ShoeFormPage) },
   { path: 'seance/:date/:n', title: 'Séance · RunStat', loadComponent: () => import('./pages/session').then((m) => m.SessionPage) },
   { path: 'seance/:date/:n/ajuster', title: 'Ajuster une séance · RunStat', loadComponent: () => import('./pages/adjust').then((m) => m.AdjustPage) },
   { path: 'comparer/:id', title: 'Comparer · RunStat', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
