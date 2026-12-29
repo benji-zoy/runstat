@@ -443,7 +443,7 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   `core/local-keys.ts` : zone masquée d'un tracé, brouillons de l'assistant de plan…). Sans compte : données de l'appareil seulement.
 
 ### Migration d'une instance mono-utilisateur (une fois, avec l'accord du propriétaire)
-1. `npm run nas -- pull` (copie locale), puis `npm run deploy` (scripts, `deploy/nginx/`, compose).
+1. `npm run nas -- pull` (copie locale), puis `npm run deploy` (scripts, `deploy/nginx/`).
 2. Container Manager : Projet › runstat › Arrêter.
 3. Par SSH sur le NAS, à blanc puis pour de bon :
    `sh /volume1/docker/runstat/app/scripts/migrate-users.sh /volume1/docker/runstat --owner <id> --login <login Tailscale> --name <Prénom>`,
@@ -924,7 +924,8 @@ vers `<destination>/app/` (relus à chaque synchro, sans redémarrage). Destinat
 `user@nas:/volume1/docker/runstat` ou partage monté `/Volumes/docker/runstat`). Mise en place initiale : `npm run nas -- init`
 (copie `data-raw/`, les données du site et `secrets/`, refuse si le NAS a déjà des données), puis recréer le projet dans
 Container Manager, puis la migration vers les comptes (voir Comptes). `server.mjs`, `app.mjs` ou `deploy/nginx/` modifié : Projet › runstat › Arrêter puis Construire. `docker-compose.yml` modifié :
-Container Manager garde **sa propre copie du YAML** (celle copiée par le déploiement est ignorée) → recopier le changement dans
+c'est un modèle, **jamais copié par le déploiement** : Container Manager lit et écrit le `docker-compose.yml` du NAS, seul à porter les
+vraies adresses et le secret (écrasé par le modèle le 29 déc. 2026, site arrêté) → reporter le changement, sans toucher à ces valeurs, dans
 Projet › runstat › YAML, puis Arrêter › Nettoyer › Construire (un simple Construire redémarre sans recréer : nouvelles variables
 d'environnement ignorées ; vérifier `stravaOrigin` dans `GET /api/sync`). Port du réseau local : hôte limité à une IP, un nom court ou .local/.lan/.home.arpa (DNS rebinding : 421, nginx et
 `lanHostAllowed`). Accès hors du réseau
