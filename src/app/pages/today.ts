@@ -9,7 +9,7 @@ import { EntriesService } from '../core/entries.service';
 import { clock, day, duration, km, num, pace } from '../core/format';
 import { daysBetween } from '../core/freshness';
 import { FriendsService } from '../core/friends.service';
-import { confidenceText } from '../core/goals';
+import { confidenceNote, confidenceText } from '../core/goals';
 import { PlannedSession } from '../core/models';
 import { PeriodService } from '../core/period.service';
 import { alignSteps } from '../core/plan-slots';
@@ -191,8 +191,8 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               <span class="who"><b>{{ e.goal.name }}</b>
                 <span class="muted small">{{ fmtRace(e.goal.date) }} · {{ e.goal.targetSec ? 'objectif ' + clock(e.goal.targetSec) : 'niveau probable ' + clock(e.predicted) }}</span></span>
             </a>
-            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-            <div class="head small"><span class="muted"><b>{{ confidence(e) }}</b> de confiance</span>
+            @if (e.probability !== null) { <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div> }
+            <div class="head small"><span class="muted">@if (e.probability !== null) { <b>{{ confidence(e) }}</b> de confiance } @else { {{ note(e) }} }</span>
               @if (sci.frozen()) { <span class="muted strong-s">{{ frozenAt(sci.asOf()) }}</span> } @else { <span class="strong-s" [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</span> }
             </div>
           </section>
@@ -347,6 +347,7 @@ export class TodayPage {
   protected readonly clock = clock;
   protected readonly frozenAt = frozenAt;
   protected readonly confidence = confidenceText;
+  protected readonly note = confidenceNote;
   protected readonly title = capital(longDate.format(this.today));
   protected fmtDay = (iso: string) => day(parseDay(iso));
   protected fmtRace = (iso: string) => capital(raceDate.format(parseDay(iso)));

@@ -94,6 +94,62 @@ export function staleCause(i: StaleInput): StaleCause {
   return { text, button: 'Synchroniser', repair: 'sync' };
 }
 
+export interface DayVerdictInput {
+  /** Âge de la donnée qui porte le verdict (santé, sinon instantané) ; null = inconnu */
+  age: DataAge | null;
+  freshLabel: string;
+  freshTone: 'good' | 'neutral' | 'warning' | 'critical';
+  freshText: string;
+  hrvTone?: string;
+  rhrTone?: string;
+  /** Préparation du jour (0-100) */
+  readiness?: number | null;
+  /** Fragments déjà formatés (« fraîcheur +20 (désentraînement) », « VFC basse »…) */
+  parts: string[];
+}
+
+export interface DayVerdict {
+  /** Le verdict en un mot, pour la réponse de Comprendre (core/answers.ts) */
+  state: 'stale' | 'tired' | 'detrained' | 'fresh' | 'normal';
+  title: string;
+  line: string;
+  stale: boolean;
+}
+
+/** Préparation en dessous de laquelle on ne parle pas de « séance normale » */
+export const LOW_READINESS = 50;
+
+/**
+ * Verdict du jour. Aucune phrase rassurante si un signal la contredit (VFC, FC de repos, surcharge, préparation basse,
+ * désentraînement) ; aucun conseil si les données ont plus de STALE_DAYS jours.
+ */
+export function dayVerdict(i: DayVerdictInput): DayVerdict | null {
+  if (!i.parts.length) return null;
+  const summary = capitalize(i.parts.join(', '));
+  if (i.age?.stale) {
+    return {
+      state: 'stale',
+      title: `Dernières données ${i.age.label ?? ''} : synchronise pour un conseil du jour`.replace('  ', ' '),
+      line: `${summary}.`,
+      stale: true,
+    };
+  }
+  const bad = (t?: string) => t !== undefined && t !== 'good' && t !== 'neutral';
+  const lowReady = typeof i.readiness === 'number' && i.readiness < LOW_READINESS;
+  if (bad(i.hrvTone) || (i.rhrTone !== undefined && i.rhrTone !== 'good') || i.freshTone === 'critical' || lowReady) {
+    return { state: 'tired', title: 'Journée à prendre en douceur', line: `${summary}. Privilégie une sortie facile ou le repos.`, stale: false };
+  }
+  if (i.freshLabel === 'Désentraînement') {
+    return { state: 'detrained', title: 'Tu as levé le pied : reprends progressivement', line: `${summary}. ${i.freshText}`, stale: false };
+  }
+  return {
+    state: i.freshLabel === 'Frais' ? 'fresh' : 'normal',
+    title: i.freshLabel === 'Frais' ? 'Tu es frais' : 'Rien ne s’oppose à une séance normale',
+    line: `${summary}. ${i.freshText}`,
+    stale: false,
+  };
+}
+
 export interface AcwrReading {
   /** Ratio à aujourd'hui */
   ratio: number;

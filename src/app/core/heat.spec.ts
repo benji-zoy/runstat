@@ -1,4 +1,4 @@
-import { HEAT_STEPS, LatLon, heatLevel, heatOf, heatPreview } from './heat';
+import { HEAT_STEPS, LatLon, heatLevel, heatOf } from './heat';
 
 /** Tracé rectiligne vers l'est, un point tous les ~8 m */
 const line = (lat: number, lon: number, n: number): LatLon[] => Array.from({ length: n }, (_, i) => [lat, lon + i * 0.0001]);
@@ -35,16 +35,9 @@ describe('carte thermique', () => {
     expect(lat1).toBeCloseTo(45, 3);
   });
 
-  it('produit un aperçu SVG par niveau', () => {
-    const preview = heatPreview(heatOf([line(45, 3, 30), line(45, 3, 30)]), 240, 100);
-    expect(preview.map((p) => p.level)).toEqual([1]);
-    expect(preview[0].d.startsWith('M')).toBe(true);
-  });
-
   it('reste vide sans tracé', () => {
     const heat = heatOf([]);
     expect(heat.lines).toEqual([]);
     expect(heat.bounds).toBeNull();
-    expect(heatPreview(heat, 240, 100)).toEqual([]);
   });
 });

@@ -6,7 +6,6 @@ import { EntriesService } from '../core/entries.service';
 import { ScienceService } from '../core/science.service';
 import { confidenceText, evaluateWhatIf, plannedKmPerWeek } from '../core/goals';
 import { clock } from '../core/format';
-import { PeriodService } from '../core/period.service';
 import { usePageTitle } from '../core/page-title';
 import { errorList } from '../ui/forms/form-dialog';
 import { IconComponent } from '../ui/icon';
@@ -124,7 +123,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
 export class WhatIfPage {
   private readonly sci = inject(ScienceService);
   private readonly store = inject(DataService);
-  private readonly today = inject(PeriodService).today;
+  private readonly today = inject(ScienceService).asOf();
   protected readonly entries = inject(EntriesService);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap);
   protected readonly clock = clock;

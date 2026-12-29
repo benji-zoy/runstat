@@ -9,7 +9,7 @@ import { CorosData } from '../core/models';
 import { usePageTitle } from '../core/page-title';
 import { PeriodService } from '../core/period.service';
 import { cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
-import { SessionLight, plannedBlocks, sessionAt, sessionLink, withLink } from '../core/plan-view';
+import { plannedBlocks, sessionAt, sessionLink, withLink } from '../core/plan-view';
 import { alignSteps } from '../core/plan-slots';
 import { ScienceService } from '../core/science.service';
 import { isoDay, parseDay } from '../core/stats';
@@ -49,7 +49,7 @@ interface Option {
 
       <section class="card">
         @if (light(); as l) {
-          <div class="light" [attr.data-color]="l.color"><i aria-hidden="true"></i><div><b>{{ l.title }}</b><span class="soft small">{{ l.reasons.join(', ') }}</span></div></div>
+          <div class="light" [attr.data-color]="l.color"><i aria-hidden="true"></i><div><b>{{ l.label }}</b><span class="soft small">{{ l.reason }}</span></div></div>
         }
         @if (options().length) {
           <div class="q"><h2 id="q">Que faire de la séance ?</h2>@if (race(); as r) { <span class="muted small">confiance · {{ r.goal.name }}</span> }</div>
@@ -137,8 +137,8 @@ export class AdjustPage {
     return b && alignSteps(b, null, []);
   });
 
-  // shortcut: feu du jour pas encore branché, `ScienceService.light` (lot Aujourd'hui) à lire ici, pour une séance d'aujourd'hui ou de demain
-  protected readonly light = computed((): SessionLight | null => null);
+  /** Feu du jour : il ne dit rien d'une séance d'un autre jour */
+  protected readonly light = computed(() => (this.session()?.date === this.today ? this.sci.light() : null));
 
   /** Plan importé qui contient la séance ; null : calendrier COROS */
   private readonly target = computed(() => {

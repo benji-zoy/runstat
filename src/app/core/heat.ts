@@ -79,27 +79,3 @@ function mainBounds(tracks: LatLon[][], hot: string): [LatLon, LatLon] | null {
     [q(lats, 0.98), q(lons, 0.98)],
   ];
 }
-
-/**
- * Aperçu SVG sans fond de carte (carte de Comprendre) : chemins `d` par niveau, cadrés sur la zone principale
- * dans une boîte w × h (projection équirectangulaire, suffisante à l'échelle d'une ville).
- */
-export function heatPreview(heat: Heat, w: number, h: number): { level: number; d: string }[] {
-  if (!heat.bounds) return [];
-  const [[lat0, lon0], [lat1, lon1]] = heat.bounds;
-  const k = Math.cos((((lat0 + lat1) / 2) * Math.PI) / 180);
-  const spanX = Math.max(1e-4, (lon1 - lon0) * k), spanY = Math.max(1e-4, lat1 - lat0);
-  const scale = Math.min(w / spanX, h / spanY);
-  const ox = (w - spanX * scale) / 2, oy = (h - spanY * scale) / 2;
-  const xy = (p: LatLon) => `${(ox + (p[1] - lon0) * k * scale).toFixed(1)} ${(oy + (lat1 - p[0]) * scale).toFixed(1)}`;
-  const byLevel = new Map<number, string[]>();
-  for (const line of heat.lines) {
-    const step = Math.max(1, Math.floor(line.points.length / 40));
-    const pts = line.points.filter((_, i) => i % step === 0 || i === line.points.length - 1);
-    const d = 'M' + pts.map(xy).join('L');
-    const list = byLevel.get(line.level) ?? [];
-    list.push(d);
-    byLevel.set(line.level, list);
-  }
-  return [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([level, ds]) => ({ level, d: ds.join('') }));
-}
