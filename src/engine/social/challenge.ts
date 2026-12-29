@@ -23,6 +23,8 @@ export interface ChallengeInput {
   target?: number;
   /** Défi pour soi seul : jamais montré aux amis, personne ne peut le rejoindre */
   solo?: boolean;
+  /** « Tous ensemble » : `target` est un total à atteindre à plusieurs, sans classement (absent des anciens défis) */
+  together?: boolean;
 }
 export interface Challenge extends ChallengeInput {
   id: string;
@@ -73,6 +75,14 @@ export function validateChallenge(input: unknown): ChallengeInput {
     if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0 || t > 100_000) fail('objectif');
     if ((o['metric'] as string).startsWith('best:')) fail('objectif (sans objet pour un chrono)');
     out.target = Math.round((t as number) * 10) / 10;
+  }
+  if (o['together'] != null) {
+    if (typeof o['together'] !== 'boolean') fail('tous ensemble');
+    if (o['together']) {
+      if (out.solo) fail('tous ensemble (pas pour toi seul)');
+      if (!out.target) throw new InvalidChallenge('défi : un total à atteindre est nécessaire pour un défi tous ensemble');
+      out.together = true;
+    }
   }
   return out;
 }

@@ -57,4 +57,11 @@ describe('défis', () => {
     expect('solo' in validateChallenge({ ...base, solo: false })).toBe(false);
     expect(() => validateChallenge({ ...base, solo: 'oui' })).toThrow(InvalidChallenge);
   });
+  it('tous ensemble : un total est nécessaire, ni pour soi seul ni sur un chrono ; absent des anciens défis', () => {
+    const team = { ...base, metric: 'km', target: 315, together: true };
+    expect(validateChallenge(team).together).toBe(true);
+    expect('together' in validateChallenge({ ...team, together: false })).toBe(false);
+    for (const bad of [{ target: undefined }, { solo: true }, { metric: 'best:10000', target: undefined }, { together: 'oui' }])
+      expect(() => validateChallenge({ ...team, ...bad })).toThrow(InvalidChallenge);
+  });
 });
