@@ -1,10 +1,11 @@
 import { Component, computed, input } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
-import { GoalEvaluation, Tone, oddsWords, targetVerdict } from '../core/goals';
+import { GoalEvaluation, Tone, confidenceNote, confidenceText, oddsWords, targetVerdict } from '../core/goals';
 import { courseProfile } from '../core/course';
 import { clock, fixed, num, pace } from '../core/format';
 import { parseDay } from '../core/stats';
 import { ChartComponent } from '../ui/chart';
+import { IconComponent } from '../ui/icon';
 import { C, alpha } from '../ui/palette';
 
 const TONE: Record<string, string> = { good: 'var(--good)', neutral: 'var(--series-1)', warning: 'var(--warning)', serious: 'var(--serious)' };
@@ -19,7 +20,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
 
 @Component({
   selector: 'app-goal-card',
-  imports: [ChartComponent],
+  imports: [ChartComponent, IconComponent],
   template: `
     @let e = ev();
     @let g = e.goal;
@@ -27,24 +28,31 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
       @if (part() === 'chrono') {
       <div class="top">
         <div class="gauge" [style.--tone]="tone(e)">
+          @if (e.probability !== null) {
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle cx="60" cy="60" r="52" class="track" />
             <circle cx="60" cy="60" r="52" class="value" [attr.stroke-dasharray]="dash(e.index)" />
           </svg>
           <div class="gauge-text">
-            <span class="display big"><span>{{ e.index }}</span><small>{{ g.targetSec ? '%' : '/100' }}</small></span>
+            <span class="display big"><span>{{ e.index }}</span><small>%</small></span>
             <span class="verdict">{{ e.verdict.label }}</span>
           </div>
+          } @else {
+            <span class="display word">{{ e.verdict.label }}</span>
+            <span class="muted">{{ confidenceNote(e) }}</span>
+          }
           <p class="gauge-caption">
             @if (g.targetSec) {
               <b>Confiance</b> : {{ odds(e.probability!) }} de faire <b>{{ clock(g.targetSec) }}</b> ({{ pace(g.targetSec / g.distanceKm) }} /km)
+            } @else if (g.cutoffSec) {
+              <b>Confiance</b> : {{ odds(e.probability!) }} d'arriver avant la barrière de <b>{{ clock(g.cutoffSec) }}</b>
             } @else {
-              <b>Confiance</b> pour finir, d'après ta préparation
+              Ta <b>préparation</b> pour finir
             }
             <br /><span class="scen">{{ scenario(e) }}</span>
           </p>
           @if (e.withoutPlan; as w) {
-            <p class="plan-value">Sans le plan : <b>{{ w.index }}{{ g.targetSec ? ' %' : '/100' }}</b>
+            <p class="plan-value">Sans le plan : <b>{{ confidenceText(w) }}</b>&ngsp;
               <span class="muted">· si tu continues comme ces 4 dernières semaines</span></p>
           }
           @if (e.stretchProbability !== null) {
@@ -318,6 +326,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
               </p>
             }
             <p>Ton niveau le jour J est le chrono médian : une chance sur deux de faire mieux. Il part de ton niveau d'aujourd'hui (les modèles), projeté avec l'entraînement d'ici l'affûtage (ton plan, sinon ce que tu fais ces 4 dernières semaines ; l'allure d'entraînement y vient de la composition des séances, chacune à ton allure habituelle pour sa nature, pour qu'une séance de côtes ou un footing lent ne la fasse pas varier), puis ajusté (profil, fraîcheur, météo, préparation spécifique). La confiance est la probabilité de passer sous le chrono visé : loi log-normale centrée sur ce niveau. Viser pile ce chrono donne donc 50 %, un objectif « à ton niveau » qui demande une bonne journée. 70 % et plus : avec de la marge ; 30 à 70 % : à ton niveau ; 10 à 30 % : au-delà de ton niveau ; moins de 10 % : hors de portée.</p>
+            <p>Pour finir avec une barrière horaire, c'est la même loi : tes chances d'arriver avant elle. Ce calcul ignore les abandons (blessure, estomac, chute) et les barrières intermédiaires. Sans barrière, RunStat dit où en est ta préparation, sans pourcentage.</p>
           </details>
       }
 
@@ -358,7 +367,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
           par le modèle de Tanda (8 semaines avant l'affûtage face aux 8 dernières, ±5 % au plus) ; les autres critères forment la
           <b>préparation spécifique</b>, qui ralentit ton niveau de 4 % × ce qui manque (1 % à 75 %, rien quand tout est fait). Avec un plan qui va jusqu'à
           l'affûtage, c'est ce qu'il prévoit qui compte ; sans plan, ce que tu fais aujourd'hui (« si tu continues comme maintenant »).
-          Objectif « finir » : la confiance est la moyenne pondérée des critères, au début de l'affûtage.</p>
+          Objectif « finir » sans barrière horaire : le mot affiché vient de la moyenne pondérée des critères, au début de l'affûtage.</p>
         <p>Pendant l'affûtage, les critères sont mesurés à son début : la baisse voulue du volume et de l'intensité ne les fait pas baisser.</p>
         @if (g.targetSec) {
           <p>L'ambition pèse sur les cibles : exigence = (chrono probable ÷ chrono visé)⁵, entre 0,75 et 1,5
@@ -413,12 +422,12 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
           <ul class="levers">
             @for (l of e.levers; track l.label) {
               <li>
-                <span class="gain">+{{ l.gain }} pt{{ l.gain > 1 ? "s" : "" }}</span>
+                @if (e.probability !== null) { <span class="gain">+{{ l.gain }} pt{{ l.gain > 1 ? "s" : "" }}</span> } @else { <app-icon class="gain" name="trend" /> }
                 <div><b>{{ l.label }}</b><p class="muted">{{ l.detail }}</p></div>
               </li>
             }
           </ul>
-          <p class="muted small">Gain de confiance simulé pour chaque piste prise seule, d'ici le début de l'affûtage ({{ dayLabel(e.projection.taperStart) }}).</p>
+          <p class="muted small">{{ e.probability !== null ? 'Gain de confiance simulé' : 'Effet simulé, du plus utile au moins utile,' }} pour chaque piste prise seule, d'ici le début de l'affûtage ({{ dayLabel(e.projection.taperStart) }}).</p>
         } @else if (e.projection.scenario === 'taper' || e.daysLeft <= 0) {
           <p class="muted">Affûtage : l'entraînement est fait. Ce qui compte maintenant : sommeil, fraîcheur, et la stratégie de course.</p>
         } @else {
@@ -455,6 +464,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
     @media (prefers-reduced-motion: reduce) { .gauge .value { animation: none; } }
     .gauge-text { position: absolute; top: 0; height: 170px; display: grid; place-content: center; text-align: center; }
     .big { font-size: var(--fs-4xl); }
+    .word { font-size: var(--fs-3xl); color: var(--tone); }
     .big small { font-size: var(--fs-l); margin-left: 2px; }
     .verdict { font-weight: 600; color: var(--tone); }
     .gauge-caption { margin: 0; text-align: center; font-size: var(--fs-m); color: var(--text-secondary); }
@@ -561,6 +571,8 @@ export class GoalCardComponent {
   protected dayLabel = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
   protected readonly targetVerdict = targetVerdict;
   protected readonly odds = oddsWords;
+  protected readonly confidenceText = confidenceText;
+  protected readonly confidenceNote = confidenceNote;
   protected toneOf = (t: Tone) => TONE[t];
   protected lower = (s: string) => s.toLowerCase();
   protected signedGrade = (g: number) => `${g >= 0 ? '+' : '−'}${Math.abs(Math.round(g * 100))} %`;
@@ -652,7 +664,8 @@ export class GoalCardComponent {
 
   /** Densité log-normale du temps final, zone sous l'objectif colorée, modèles en points */
   private buildChart(e: GoalEvaluation): ChartConfiguration {
-    const target = e.goal.targetSec ?? null;
+    const target = e.goal.targetSec ?? e.goal.cutoffSec ?? null;
+    const limit = e.goal.targetSec ? 'Objectif' : 'Barrière';
     const lo = Math.min(e.low * 0.94, ...(target ? [target * 0.98] : []), ...e.models.map((m) => m.seconds * 0.98));
     const hi = Math.max(e.high * 1.06, ...(target ? [target * 1.02] : []), ...e.models.map((m) => m.seconds * 1.02));
     const pdf = (t: number) => Math.exp(-((Math.log(t / e.predicted) / e.sigma) ** 2) / 2) / (t * e.sigma * Math.sqrt(2 * Math.PI));
@@ -664,7 +677,7 @@ export class GoalCardComponent {
       data: {
         datasets: [
           {
-            label: target ? 'Sous l\'objectif' : 'Temps probable',
+            label: target ? 'À temps' : 'Temps probable',
             data: pts.map((p) => ({ x: p.x, y: !target || p.x <= target ? p.y : null })),
             borderColor: C.accent,
             backgroundColor: alpha(C.accent, 0.35),
@@ -684,7 +697,7 @@ export class GoalCardComponent {
                 pointRadius: 0,
                 tension: 0.3,
               }, {
-                label: 'Objectif',
+                label: limit,
                 data: [{ x: target, y: 0 }, { x: target, y: 1.08 }],
                 borderColor: C.text,
                 borderDash: [4, 4],
@@ -714,12 +727,12 @@ export class GoalCardComponent {
         plugins: {
           legend: { display: false },
           tooltip: {
-            filter: (i) => i.dataset.label === 'Modèles' || i.dataset.label === 'Objectif',
+            filter: (i) => i.dataset.label === 'Modèles' || i.dataset.label === limit,
             callbacks: {
               title: () => '',
               label: (c) => {
                 const raw = c.raw as { x: number; name?: string };
-                return raw.name ? ` ${raw.name} : ${clock(raw.x)}` : ` Objectif : ${clock(raw.x)}`;
+                return raw.name ? ` ${raw.name} : ${clock(raw.x)}` : ` ${limit} : ${clock(raw.x)}`;
               },
             },
           },

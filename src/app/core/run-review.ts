@@ -216,7 +216,8 @@ export interface RaceReview {
   /** « 10 km en 41:12 · 4:07 /km » */
   headline: string;
   timeSource: RaceReviewInput['timeSource'];
-  record: { text: string; best: boolean } | null;
+  /** `previousSec` : meilleur temps d'avant sur la distance, ou dernière fois sur le même parcours en trail ; null si première fois */
+  record: { text: string; best: boolean; previousSec: number | null } | null;
   level: string | null;
   predicted: { sec: number; gap: number; text: string } | null;
   /** Écart de la deuxième moitié à la première (allure ajustée à la pente en trail), positif = plus lente */
@@ -243,18 +244,18 @@ export function raceReview(i: RaceReviewInput): RaceReview {
   if (!i.trail && i.previous.length) {
     const best = i.previous.reduce((x, y) => (y.sec < x.sec ? y : x));
     if (i.sec < best.sec) {
-      record = { best: true, text: `Record sur la distance : ${clock(best.sec - i.sec)} de mieux que ${clock(best.sec)} (${monthYear(best.date)})` };
+      record = { best: true, previousSec: best.sec, text: `Record sur la distance : ${clock(best.sec - i.sec)} de mieux que ${clock(best.sec)} (${monthYear(best.date)})` };
     } else {
-      record = { best: false, text: `À ${clock(i.sec - best.sec)} de ton record (${clock(best.sec)}, ${monthYear(best.date)})` };
+      record = { best: false, previousSec: best.sec, text: `À ${clock(i.sec - best.sec)} de ton record (${clock(best.sec)}, ${monthYear(best.date)})` };
     }
   } else if (!i.trail) {
-    record = { best: true, text: 'Première course sur la distance : c\'est ton record' };
+    record = { best: true, previousSec: null, text: 'Première course sur la distance : c\'est ton record' };
   } else if (i.previous.length) {
     // Trail : face à la dernière fois sur le même parcours (les temps d'un parcours à l'autre ne se comparent pas)
     const last = i.previous.reduce((x, y) => (y.date > x.date ? y : x));
     const year = last.date.slice(0, 4);
     const faster = i.sec < last.sec;
-    record = { best: faster, text: `Même parcours en ${year} : ${clock(last.sec)}, ${clock(Math.abs(last.sec - i.sec))} ${faster ? 'de mieux cette fois' : 'de plus cette fois'}` };
+    record = { best: faster, previousSec: last.sec, text: `Même parcours en ${year} : ${clock(last.sec)}, ${clock(Math.abs(last.sec - i.sec))} ${faster ? 'de mieux cette fois' : 'de plus cette fois'}` };
   }
 
   // Face au niveau de la veille, les conditions mises à part

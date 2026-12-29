@@ -1,4 +1,4 @@
-import { clock, duration, parseDuration, parseKmList, roundPaceTicks } from './format';
+import { clock, duration, parseDuration, parseKmList, raceDuration, roundPaceTicks } from './format';
 
 describe('parseDuration', () => {
   it('lit les formats usuels', () => {
@@ -54,5 +54,16 @@ describe('roundPaceTicks', () => {
   });
   it('à la minute au-delà de 2 min 30 d’écart', () => {
     expect(roundPaceTicks(1000 / 600, 1000 / 240).map((t) => Math.round(1000 / t.value))).toEqual([240, 300, 360, 420, 480, 540, 600]);
+  });
+});
+
+describe('raceDuration', () => {
+  it('lit « 4:30 » en heures quand les minutes donneraient une allure impossible', () => {
+    expect(raceDuration('4:30', 24)).toBe(16200);
+    expect(raceDuration('42:30', 10)).toBe(2550);
+    expect(raceDuration('1:45', 21.1)).toBe(6300);
+    expect(raceDuration('1:45:00', 21.1)).toBe(6300);
+    expect(raceDuration('19:30', 5)).toBe(1170);
+    expect(raceDuration('n/a', 10)).toBeNull();
   });
 });

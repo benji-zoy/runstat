@@ -1,15 +1,17 @@
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { usePageTitle } from '../core/page-title';
 import { ScienceService } from '../core/science.service';
 import { EntriesService } from '../core/entries.service';
-import { GoalEvaluation } from '../core/goals';
+import { GoalEvaluation, confidenceNote, confidenceText } from '../core/goals';
 import { RaceDebrief } from '../core/debrief';
 import { clock, fixed, num, pace } from '../core/format';
 import { parseDay } from '../core/stats';
 import { GoalCardComponent, GoalPart } from '../sections/goal-card';
+import { RaceResultComponent } from '../sections/race-result';
+import { RaceResultInput } from '../core/race-result';
 import { RaceDebriefComponent } from '../sections/race-debrief';
 import { ConfidenceHistoryComponent } from '../sections/confidence-history';
 import { GoalFormComponent } from '../ui/forms/goal-form';
@@ -41,19 +43,32 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
  */
 @Component({
   selector: 'app-goal',
-  imports: [RouterLink, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent],
+  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent],
   template: `
-    <a class="back" routerLink="/courses"><app-icon name="back" />Courses</a>
+    @if (archived()) {
+      <a class="back" routerLink="/journal" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses passées</a>
+    } @else {
+      <a class="back" routerLink="/plan" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses</a>
+    }
     <app-goal-form #goalForm />
     <app-debrief-form #debriefForm />
     <app-ai-export-dialog #aiDialog />
 
     @if (ev(); as e) {
       @let g = e.goal;
+      @if (result(); as r) {
+        <app-race-result class="result" [of]="r" (details)="open('bilan', true)" />
+        <p class="lede after"><ng-container [ngTemplateOutlet]="facts" /></p>
+      } @else {
       <header class="page-head vt-hero">
         <div>
           <h1>{{ g.name }}</h1>
-          <p class="lede">
+          <p class="lede"><ng-container [ngTemplateOutlet]="facts" /></p>
+        </div>
+        <span class="countdown display">{{ archived() ? 'Terminé' : e.daysLeft > 0 ? 'J-' + e.daysLeft : 'Jour J' }}</span>
+      </header>
+      }
+      <ng-template #facts>
             {{ dateLabel(g.date) }}{{ g.startTime ? ' · départ ' + startLabel(g.startTime) : '' }} ·
             {{ num(g.distanceKm, g.distanceKm % 1 ? 1 : 0) }} km{{ g.elevGain ? ' · ' + num(g.elevGain) + ' m D+' + (g.elevLoss ? ' / ' + num(g.elevLoss) + ' m D−' : '') : '' }}
             @if (g.kind === 'trail') {
@@ -61,14 +76,14 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             }
             @if (g.targetSec) {
               · objectif {{ clock(g.targetSec) }}
+            } @else if (g.cutoffSec) {
+              · barrière horaire {{ clock(g.cutoffSec) }}
             }
-          </p>
-        </div>
-        <span class="countdown display">{{ archived() ? 'Terminé' : e.daysLeft > 0 ? 'J-' + e.daysLeft : 'Jour J' }}</span>
-      </header>
+      </ng-template>
 
       <div class="row-actions">
         @if (!archived()) {
+          <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a>
           <button type="button" class="btn small" (click)="aiDialog.open({ goal: e }, 'goal')"><app-icon name="chat" />En discuter avec une IA</button>
           <button type="button" class="btn small" (click)="open('preparation')"><app-icon name="list" />Plan d'entraînement</button>
         } @else if (debrief()) {
@@ -136,7 +151,8 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   `,
   styles: `
     :host { display: grid; gap: 1.1rem; }
-    .compare { justify-self: start; margin-bottom: 0.9rem; text-decoration: none; }
+    .compare { justify-self: start; margin-bottom: 0.9rem; }
+    a.btn { text-decoration: none; }
     .back {
       justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem;
       color: var(--accent-text); font-weight: 600; text-decoration: none;
@@ -155,6 +171,8 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
     .t-value { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); color: var(--text-primary); }
     .t-value.tone { color: var(--tone); }
     .t-note { font-size: var(--fs-s); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .result { margin-top: 1rem; }
+    .after { margin: 0; font-size: var(--fs-m); }
     .panel { display: grid; gap: 1rem; scroll-margin-top: 1rem; }
     .panel h2 { margin: 0; }
     .panel .sub { margin: 0.6rem 0 0; font-size: 1rem; }
@@ -204,12 +222,19 @@ export class GoalPage {
   /** Bilan du plan qui a préparé la course (prévu, fait, constats, efficacité des footings avant / après) */
   protected readonly prepReview = computed(() => (this.debrief() && this.ev() ? this.sci.goalPlanReview(this.ev()!.goal) : null));
 
+  /** Course passée avec sa sortie : ce que lit l'en-tête « résultat » */
+  protected readonly result = computed<RaceResultInput | null>(() => {
+    const e = this.ev(), d = this.debrief();
+    return e && d && this.archived()
+      ? { goal: e.goal, debrief: d, review: this.sci.raceReview(d.activity)?.review ?? null, prep: this.prepReview(), conditions: this.sci.conditions(d.activity) }
+      : null;
+  });
+
   protected readonly tiles = computed<PartTile[]>(() => {
     const e = this.ev();
     if (!e) return [];
     const g = e.goal;
     const archived = this.archived();
-    const chance = e.probability !== null;
     const out: PartTile[] = [];
     if (archived) {
       const d = this.debrief();
@@ -218,15 +243,14 @@ export class GoalPage {
         id: 'bilan',
         title: 'Bilan',
         value: d ? clock(d.official) : '–',
-        note: !d ? 'sortie non trouvée' : gap === null ? `prédit ${clock(e.predicted)}` : gap <= 0 ? 'objectif atteint' : `manqué de ${clock(gap)}`,
+        note: !d ? 'sortie non trouvée' : gap === null ? `prédit ${clock(e.predicted)}` : gap <= 0 ? 'objectif atteint' : `à ${clock(gap)} de l'objectif`,
       });
     }
-    const unit = g.targetSec ? ' %' : '/100';
     out.push({
       id: 'confiance',
       title: archived ? 'Confiance jusqu\'à la veille' : 'Évolution de la confiance',
-      value: `${e.index}${unit}`,
-      note: e.verdict.label.toLowerCase() + (e.withoutPlan ? ` · sans le plan ${e.withoutPlan.index}${unit}` : ''),
+      value: confidenceText(e),
+      note: confidenceNote(e).toLowerCase() + (e.withoutPlan ? ` · sans le plan ${confidenceText(e.withoutPlan).toLowerCase()}` : ''),
     });
     if (archived) {
       out.push({ id: 'chrono', title: 'Prédiction de la veille', value: clock(e.predicted), note: `8 chances sur 10 entre ${clock(e.low)} et ${clock(e.high)}` });
@@ -258,7 +282,7 @@ export class GoalPage {
       out.push({
         id: 'leviers',
         title: 'Leviers',
-        value: e.levers.length ? `+${e.levers[0].gain} pt${e.levers[0].gain > 1 ? 's' : ''}` : String(e.advice.length),
+        value: e.levers.length && e.probability !== null ? `+${e.levers[0].gain} pt${e.levers[0].gain > 1 ? 's' : ''}` : String(e.levers.length || e.advice.length),
         note: e.levers.length ? e.levers[0].label : e.advice[0],
       });
     }
@@ -274,7 +298,7 @@ export class GoalPage {
   protected readonly cardPart = computed(() => this.part() as GoalPart);
   protected readonly currentTitle = computed(() => this.tiles().find((t) => t.id === this.part())?.title ?? '');
 
-  protected open(id: Part): void {
+  protected open(id: Part, show = false): void {
     // L'adresse suit la partie ouverte, sans navigation du routeur (qui remonterait en haut de page)
     this.picked.set(id);
     const url = this.router.createUrlTree([], { relativeTo: this.route, queryParams: { partie: id }, queryParamsHandling: 'merge' });
@@ -282,7 +306,7 @@ export class GoalPage {
     // Sur téléphone, la partie ouverte est sous les cartes : la faire apparaître
     setTimeout(() => {
       const el = this.panel()?.nativeElement;
-      if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (el && (show || el.getBoundingClientRect().top > window.innerHeight * 0.6)) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
 

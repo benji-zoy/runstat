@@ -66,6 +66,15 @@ export function parseDuration(text: string): number | null {
   return null;
 }
 
+/**
+ * Durée d'une course saisie : « 4:30 » se lit min:s, sauf si cela donne moins de 2 min/km ; c'est alors h:min
+ * (4 h 30 pour 24 km, mais 42 min 30 s pour « 42:30 » sur 10 km).
+ */
+export function raceDuration(text: string, distanceKm: number | null): number | null {
+  const sec = parseDuration(text);
+  return sec !== null && distanceKm && /^\s*\d+\s*:\s*\d+\s*$/.test(text) && sec / distanceKm < 120 ? sec * 60 : sec;
+}
+
 /** « 6, 12, 18,5 » ou « 6 ; 12 » → [6, 12, 18.5] (virgule décimale collée aux chiffres) ; null si un élément est illisible */
 export function parseKmList(text: string): number[] | null {
   const parts = text.split(/[;\s]+|,(?!\d)/).filter(Boolean);

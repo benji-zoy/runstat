@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
-import { GoalEvaluation } from '../core/goals';
+import { GoalEvaluation, confidenceText, readinessVerdict } from '../core/goals';
 import { HistoryService } from '../core/history.service';
 import { clock } from '../core/format';
 import { indexTrend } from '../core/freshness';
@@ -23,11 +23,15 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short'
       <p class="muted loading">Calcul de la confiance semaine après semaine…</p>
     } @else if (points().length > 1) {
       <p class="summary">
-        @if (trend(); as t) {
-          <b [class.up]="t.diff > 0" [class.down]="t.diff < 0">{{ t.diff > 0 ? '+' : t.diff < 0 ? '−' : '±' }}{{ Math.abs(t.diff) }} pts</b>
-          en {{ t.weeks }} semaines (de {{ t.from }} à {{ t.to }}{{ unit() }}) ;
+        @if (!chance()) {
+          Préparation : {{ said(points()[0].index).toLowerCase() }} le {{ day(points()[0].date) }}, <b>{{ said(points().at(-1)!.index).toLowerCase() }}</b> maintenant
+        } @else {
+          @if (trend(); as t) {
+            <b [class.up]="t.diff > 0" [class.down]="t.diff < 0">{{ t.diff > 0 ? '+' : t.diff < 0 ? '−' : '±' }}{{ Math.abs(t.diff) }} pts</b>
+            en {{ t.weeks }} semaines (de {{ t.from }} à {{ t.to }} %) ;
+          }
+          depuis le {{ day(points()[0].date) }}, de {{ said(points()[0].index) }} à {{ said(points().at(-1)!.index) }}
         }
-        depuis le {{ day(points()[0].date) }}, de {{ Math.round(points()[0].index) }} à {{ Math.round(points().at(-1)!.index) }}{{ unit() }}
         · niveau projeté au jour J {{ clock(points()[0].predicted) }} → <b>{{ clock(points().at(-1)!.predicted) }}</b>
       </p>
       <app-chart [config]="chart()" style="--chart-h: 240px" />
@@ -55,8 +59,9 @@ export class ConfidenceHistoryComponent {
   protected readonly clock = clock;
   protected readonly Math = Math;
   protected day = (iso: string) => dayFmt.format(parseDay(iso));
-  /** Chances en % pour un chrono, préparation sur 100 pour « finir » */
-  protected readonly unit = computed(() => (this.ev().goal.targetSec ? ' %' : '/100'));
+  /** Chances en % (chrono visé, barrière horaire) ; « finir » sans barrière : la préparation, en mots */
+  protected readonly chance = computed(() => this.ev().probability !== null);
+  protected said = (index: number) => confidenceText({ index: Math.round(index), probability: this.ev().probability });
 
   /** null pendant le calcul */
   private readonly history = computed(() => this.hist.confidence(this.ev()));
@@ -71,7 +76,9 @@ export class ConfidenceHistoryComponent {
     const p = this.points();
     const xs = p.map((x) => parseDay(x.date).getTime());
     const times = p.map((x) => x.predicted);
-    const target = e.goal.targetSec ?? null;
+    const target = e.goal.targetSec ?? e.goal.cutoffSec ?? null;
+    const limit = e.goal.targetSec ? 'Objectif' : 'Barrière';
+    const chance = this.chance();
     const lo = Math.min(...times, ...(target ? [target] : [])), hi = Math.max(...times, ...(target ? [target] : []));
     const step = timeStep(Math.max(60, (hi - lo) * 1.3));
     return {
@@ -79,7 +86,7 @@ export class ConfidenceHistoryComponent {
       data: {
         datasets: [
           {
-            label: this.ev().goal.targetSec ? 'Confiance (%)' : 'Confiance (/100)',
+            label: chance ? 'Confiance (%)' : 'Préparation',
             data: p.map((x, i) => ({ x: xs[i], y: x.index, daysLeft: x.daysLeft })),
             borderColor: C.accent,
             backgroundColor: alpha(C.accent, 0.15),
@@ -102,7 +109,7 @@ export class ConfidenceHistoryComponent {
           },
           ...(target
             ? [{
-                label: 'Objectif',
+                label: limit,
                 yAxisID: 'y1',
                 data: [{ x: xs[0], y: target }, { x: xs.at(-1)!, y: target }],
                 borderColor: C.muted,
@@ -125,7 +132,10 @@ export class ConfidenceHistoryComponent {
             ticks: { callback: (v) => dayFmt.format(new Date(Number(v))), maxTicksLimit: 7 },
             grid: { display: false },
           },
-          y: { min: 0, max: 100, ticks: { stepSize: 25 } },
+          y: chance
+            ? { min: 0, max: 100, ticks: { stepSize: 25 } }
+            // Sans probabilité, pas de note : le mot au milieu de chaque palier de `readinessVerdict`
+            : { min: 0, max: 100, afterFit: (a) => { a.width = 96; }, afterBuildTicks: (a) => { a.ticks = [20, 50, 70, 90].map((value) => ({ value })); }, ticks: { callback: (v) => readinessVerdict(Number(v)).label } },
           // Plus rapide en haut, comme l'indice
           y1: {
             position: 'right',
@@ -139,7 +149,7 @@ export class ConfidenceHistoryComponent {
         plugins: {
           legend: { position: 'bottom' },
           tooltip: {
-            filter: (i) => i.dataset.label !== 'Objectif',
+            filter: (i) => i.dataset.label !== limit,
             callbacks: {
               title: (items) => {
                 const raw = items[0].raw as { x: number; daysLeft: number };
@@ -147,7 +157,7 @@ export class ConfidenceHistoryComponent {
               },
               label: (c) => c.dataset.yAxisID === 'y1'
                 ? ` Niveau : ${clock((c.raw as { y: number }).y)}`
-                : ` Confiance : ${(c.raw as { y: number }).y}${target ? ' %' : '/100'}`,
+                : ` ${chance ? 'Confiance' : 'Préparation'} : ${this.said((c.raw as { y: number }).y)}`,
             },
           },
         },

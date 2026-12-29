@@ -59,7 +59,7 @@ export function predictionPoint(acts: Activity[], types: Map<string, SessionType
 export interface ConfidencePoint {
   date: string;
   daysLeft: number;
-  /** Confiance (0-100) : chances de faire le chrono visé avec le niveau projeté au jour J, préparation projetée pour « finir » */
+  /** Confiance (0-100) : chances de faire le chrono visé (ou la barrière) avec le niveau projeté au jour J ; « finir » sans barrière : préparation projetée */
   index: number;
   /** Niveau projeté au jour J */
   predicted: number;

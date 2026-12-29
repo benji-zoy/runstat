@@ -6,7 +6,7 @@ import { ScienceService } from '../core/science.service';
 import { Activity, PlannedSession } from '../core/models';
 import { PLAN_KIND_LABELS } from '../core/plan';
 import { currentCycle } from '../core/cycle';
-import { confidenceText } from '../core/goals';
+import { confidenceNote, confidencePhrase, confidenceText } from '../core/goals';
 import { EntriesService } from '../core/entries.service';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 import { addDays, fastestOver, inRange, isoDay, maxBy, parseDay, startOfWeek, summarize, weekly } from '../core/stats';
@@ -98,9 +98,9 @@ const DAY_MS = 86_400_000;
           </div>
           <div class="race-stats">
             <div><span class="display v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">niveau le jour J</span></div>
-            <div><span class="display v"><span>{{ e.index }}</span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span><span class="muted small">confiance</span></div>
+            <div><span class="display v">{{ confidenceText(e) }}</span><span class="muted small">{{ e.goal.targetSec ? 'confiance' : confidenceNote(e) }}</span></div>
           </div>
-          <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+          @if (e.probability !== null) { <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div> }
         </a>
       } @else if (cycleNow(); as x) {
         <a class="card race" [routerLink]="['/cycles', x.c.id]">
@@ -321,6 +321,8 @@ export class TodayPage {
   protected readonly num = num;
   protected readonly fixed = fixed;
   protected readonly clock = clock;
+  protected readonly confidenceText = confidenceText;
+  protected readonly confidenceNote = confidenceNote;
   protected readonly pace = pace;
   protected readonly duration = duration;
   protected readonly year = this.today.getFullYear();
@@ -495,8 +497,7 @@ export class TodayPage {
     const g = this.nextGoal();
     if (g) {
       points.push(
-        `${g.goal.name} dans ${g.daysLeft} jour${g.daysLeft > 1 ? 's' : ''} : niveau ${clock(g.predicted)} le jour J, confiance ${confidenceText(g)}` +
-          (g.goal.targetSec ? ` pour ${clock(g.goal.targetSec)} (${g.verdict.label.toLowerCase()}).` : ` (${g.verdict.label.toLowerCase()}).`),
+        `${g.goal.name} dans ${g.daysLeft} jour${g.daysLeft > 1 ? 's' : ''} : niveau ${clock(g.predicted)} le jour J, ${confidencePhrase(g)}.`,
       );
     }
     const y = this.ytd();

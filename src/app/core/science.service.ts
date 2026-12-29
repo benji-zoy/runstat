@@ -6,7 +6,7 @@ import { Doses, QualityContext, SessionQualities, plannedQualities, sessionQuali
 import { PlanReview, planReview } from './plan-review';
 import { sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
-import { GoalEvaluation, consensus, evaluateGoal, goalContext, goalResult, planFollow, raceCategory, roadModels } from './goals';
+import { GoalContext, GoalEvaluation, consensus, evaluateGoal, goalContext, goalResult, planFollow, raceCategory, roadModels } from './goals';
 import { RaceReview, RunReview, SessionPurpose, previousHardOf, raceReview, runReview, sessionPurpose } from './run-review';
 import { ffaGrade } from './ffa';
 import { worldPct } from './friend-card';
@@ -155,13 +155,20 @@ export class ScienceService {
 
   /** Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer) */
   evaluate(g: Goal, plan?: TrainingPlan | null): GoalEvaluation | null {
+    const x = this.goalInputs(g, plan);
+    return x && evaluateGoal(x.goal, x.ctx, this.today, this.store.activities());
+  }
+
+  /** Ce que lit l'évaluation d'un objectif : « Et si… ? » le garde d'un réglage à l'autre (rien n'y dépend du chrono visé) */
+  goalInputs(g: Goal, plan?: TrainingPlan | null): { goal: Goal; ctx: GoalContext } | null {
     const d = this.store.data();
     if (!d) return null;
     const acts = this.store.activities();
     const goals = d.goals ?? [];
     const goal = plan === undefined ? g : { ...g, plan: plan ?? undefined };
     const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
-    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? []))), this.today, acts);
+    const ctx = goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? [])));
+    return { goal, ctx };
   }
 
   private readonly evaluations = new Map<string, Signal<GoalEvaluation | null>>();

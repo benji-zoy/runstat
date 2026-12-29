@@ -2,7 +2,7 @@ import { Activity, Athlete, Goal } from './models';
 import {
   chance, consensus, csTime, daySd, freshnessPct, goalContext, normalCdf, raceCategory, trailModels, TRAIL_EXPONENT, trailExponent, trailTime,
   evaluateGoal, ultraModel, targetVerdict, readinessVerdict, oddsWords, projectedTsb, goalCalendar,
-  planFollow, PlanFollow, goalResult,
+  planFollow, PlanFollow, goalResult, confidenceNote, confidencePhrase, confidenceText, evaluateWhatIf, goalAim, plannedKmPerWeek,
 } from './goals';
 import { PlannedCalendar, PlannedSession } from './models';
 import { classifyAll, kmEffortOf } from './science';
@@ -190,6 +190,27 @@ describe('évaluation', () => {
     // Sans plan : « si tu continues comme maintenant », critères tels qu'aujourd'hui
     expect(f.projection.scenario).toBe('trend');
     expect(f.readinessProjected).toBeCloseTo(f.readinessScore, 9);
+    // Sans barrière : un mot, jamais une note
+    expect(confidenceText(f)).toBe(f.verdict.label);
+    expect(confidenceNote(f)).toBe('Sans barrière');
+    expect(confidencePhrase(f)).not.toMatch(/\d/);
+    expect(goalAim(finish)).toBe('finir');
+
+    // Barrière horaire : la même loi que le chrono, jugée sur le même niveau
+    const at = (cutoffSec: number) => {
+      const g = { ...finish, cutoffSec };
+      return evaluateGoal(g, goalContext(g, acts, types, ath, today, {}, null), today, acts)!;
+    };
+    const c = at(4 * 3600);
+    expect(c.predicted).toBeCloseTo(f.predicted, 6);
+    expect(c.probability).toBeCloseTo(chance(4 * 3600, f.predicted, f.sigma), 9);
+    expect(c.index).toBe(Math.round(c.probability! * 100));
+    expect(c.verdict.label).toBe('Finir à temps');
+    expect(c.targetVerdict).toBeNull();
+    expect(confidenceText(c)).toBe(`${c.index} %`);
+    expect(goalAim(c.goal)).toBe('finir avant 4:00:00');
+    expect(at(2 * 3600).index).toBeLessThan(c.index);
+    expect(at(2 * 3600).verdict.tone).toBe('serious');
   });
 });
 
@@ -412,6 +433,30 @@ describe('confiance projetée au jour J', () => {
     // Volume déjà au-dessus de la cible (≈ 36 km/sem pour un semi) : pas de levier de volume ; les autres font gagner un point au moins
     expect(trend.levers.some((l) => l.label.startsWith('Monter vers'))).toBe(false);
     expect(trend.levers.every((l) => l.gain >= 1)).toBe(true);
+  });
+
+  it('« Et si… ? » : les mêmes réglages redonnent l’évaluation, plus de volume et d’assiduité la font monter', () => {
+    const today = new Date(2026, 11, 20);
+    const acts = base.filter((a) => a.date <= iso(today));
+    const sessions: PlannedSession[] = [];
+    for (let i = 1; i < 56; i++) {
+      if (i % 7 !== 3) sessions.push({ date: iso(day('2026-12-20T12:00:00', i)), name: 'Footing', distanceKm: 9, durationSec: 2700, load: 70 });
+    }
+    const cal: PlannedCalendar = { source: 'import', fetchedAt: today.toISOString(), from: iso(today), to: race, sessions };
+    for (const planned of [null, cal]) {
+      const ctx = goalContext(semi, acts, classifyAll(acts, ath), ath, today, {}, null, planned, planned && { done: 4, due: 5, factor: 0.8 });
+      const e = evaluateGoal(semi, ctx, today, acts)!;
+      const km = plannedKmPerWeek(e)!;
+      const sim = (w: Parameters<typeof evaluateWhatIf>[4], g = semi) => evaluateWhatIf(g, ctx, today, e, w)!;
+      expect(sim({ kmPerWeek: km, ...(planned ? { follow: 0.8 } : {}) }).predicted).toBeCloseTo(e.predicted, 6);
+      expect(sim({ kmPerWeek: km * 1.3 }).predicted).toBeLessThan(e.predicted);
+      expect(sim({ kmPerWeek: km * 0.6 }).predicted).toBeGreaterThan(e.predicted);
+      expect(sim({}, { ...semi, targetSec: 6000 }).index).toBeGreaterThan(e.index);
+      if (planned) {
+        expect(sim({ follow: 1 }).predicted).toBeLessThan(e.predicted);
+        expect(sim({ follow: 0.6 }).predicted).toBeGreaterThan(e.predicted);
+      }
+    }
   });
 
   describe('allure à venir par composition des séances', () => {

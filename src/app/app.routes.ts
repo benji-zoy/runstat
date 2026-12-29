@@ -146,6 +146,7 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/journal').then((m) => m.JournalPage),
   },
   { path: 'courses', pathMatch: 'full', redirectTo: coursesUrl },
+  { path: 'courses/:id/et-si', title: 'Et si… ? · RunStat', loadComponent: () => import('./pages/what-if').then((m) => m.WhatIfPage) },
   { path: 'courses/:id', title: 'Course · RunStat', loadComponent: () => import('./pages/goal').then((m) => m.GoalPage) },
   { path: 'cycles/:id', title: 'Cycle · RunStat', loadComponent: () => import('./pages/cycle').then((m) => m.CyclePage) },
   { path: 'comprendre', title: 'Comprendre · RunStat', loadComponent: () => import('./pages/understand').then((m) => m.UnderstandPage) },
