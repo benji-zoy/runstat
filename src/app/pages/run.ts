@@ -57,14 +57,31 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
       } @else {
         <app-session-qualities [activity]="a" />
       }
+      @if (isRace() && !a.result && entries.available()) {
+        <div class="declare">
+          <span class="muted">Ajoute ton temps officiel et ton classement.</span>
+          <button type="button" class="btn small" (click)="resultForm.open(a)"><app-icon name="plus" />Saisir le résultat</button>
+        </div>
+      }
+      <app-result-form #resultForm />
+
+      <div class="rows">
+        @if (hasFeeling(a.journal)) {
+          <details class="fold-row">
+            <summary>Ton ressenti<span class="muted">{{ a.journal?.rpe ? a.journal?.rpe + ' sur 10' : feelingText(a.journal) || 'noté' }}</span><app-icon name="plus" /></summary>
+            <div class="unfold">
+              @if (feelingText(a.journal); as f) { <p>{{ f }}</p> }
+              @if (a.journal?.note; as n) { <p class="muted">{{ n }}</p> }
+              @if (entries.available()) { <a class="btn small" [routerLink]="['/sortie', a.id, 'ressenti']"><app-icon name="edit" />Modifier</a> }
+            </div>
+          </details>
+        } @else if (entries.available()) {
+          <a class="row-link" [routerLink]="['/sortie', a.id, 'ressenti']">Ton ressenti<span class="muted">C'était comment ?</span><app-icon name="arrow" /></a>
+        }
       @if (a.result; as r) {
-        <section class="card official">
-          <div class="o-head">
-            <span class="label">Course officielle{{ r.pending ? ' · classement à compléter' : '' }}</span>
-            @if (entries.available()) {
-              <button type="button" class="btn small" (click)="resultForm.open(a)"><app-icon name="edit" />Modifier</button>
-            }
-          </div>
+        <details class="fold-row">
+          <summary>Course officielle<span class="muted">{{ r.pending ? 'classement à compléter' : r.rank ? num(r.rank) + (r.finishers ? ' / ' + num(r.finishers) : '') : r.event }}</span><app-icon name="plus" /></summary>
+          <div class="official">
           <b class="event">{{ r.event }}@if (r.course) {<span class="muted"> · {{ r.course }}</span>}</b>
           <div class="figures">
             @if (r.distanceKm) {
@@ -90,35 +107,15 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
             @if (r.source) {
               <a [href]="r.source" target="_blank" rel="noopener">Résultats officiels ↗</a>
             }
+            @if (entries.available()) {
+              <button type="button" class="btn small" (click)="resultForm.open(a)"><app-icon name="edit" />Modifier</button>
+            }
             <a routerLink="/comprendre/classements">Niveau FFA et classements <app-icon name="arrow" /></a>
           </div>
-        </section>
-      } @else if (isRace() && entries.available()) {
-        <div class="declare">
-          <span class="muted">Ajoute ton temps officiel et ton classement.</span>
-          <button type="button" class="btn small" (click)="resultForm.open(a)"><app-icon name="plus" />Saisir le résultat</button>
-        </div>
-      }
-      <app-result-form #resultForm />
-      <app-share-trace [activity]="a" />
-
-      @if (entries.available() || hasFeeling(a.journal)) {
-        <section class="card feeling">
-          <div>
-            <span class="label muted">Ton ressenti</span>
-            @if (hasFeeling(a.journal)) {
-              <p>@if (a.journal?.rpe; as n) {<b>{{ n }}</b> sur 10{{ feelingText(a.journal) ? ' · ' : '' }}}{{ feelingText(a.journal) }}</p>
-              @if (a.journal?.note; as n) { <p class="muted">{{ n }}</p> }
-            } @else {
-              <p class="muted">C'était comment ?</p>
-            }
           </div>
-          @if (entries.available()) {
-            <a class="btn" [routerLink]="['/sortie', a.id, 'ressenti']">{{ hasFeeling(a.journal) ? 'Modifier' : 'Ajouter' }}</a>
-          }
-        </section>
+        </details>
       }
-
+        <app-share-trace [activity]="a" />
       @if (planInfo(); as pi) {
         @if (pi.session; as ps) {
           <app-plan-result [session]="ps" [activity]="a">
@@ -129,17 +126,18 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
             }
           </app-plan-result>
         } @else {
-          <section class="card feeling">
+          <details class="fold-row">
+            <summary>Prévu et réalisé<span class="muted">hors plan</span><app-icon name="plus" /></summary>
+            <div class="unfold">
             <p class="muted">Sortie non prévue par ton plan.</p>
             @if (entries.available()) {
               <button type="button" class="btn small" (click)="linkDialog.openRun(a.id)"><app-icon name="link" />Associer à une séance</button>
             }
-          </section>
+            </div>
+          </details>
         }
         <app-link-dialog #linkDialog />
       }
-
-      <div>
         <app-activity-detail [activity]="a" />
         <app-run-shoe [run]="a" />
       </div>
@@ -151,7 +149,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
         }
         <button type="button" class="btn" (click)="aiDialog.open({ run: a })"><app-icon name="chat" />Avis d'une IA</button>
         @if (!a.result && !isRace() && entries.available()) {
-          <button type="button" class="btn" (click)="resultForm.open(a)"><app-icon name="flag" />Déclarer une course officielle</button>
+          <button type="button" class="btn" (click)="resultForm.open(a)"><app-icon name="flag" />Déclarer une course</button>
         }
       </div>
     } @else {
@@ -162,7 +160,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     }
   `,
   styles: `
-    :host { display: grid; gap: 1.25rem; }
+    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
     .back {
       justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem;
       padding: 0 0.4rem 0 0; border: none; background: none; color: var(--accent-text); font: 600 0.95rem var(--font-body); cursor: pointer;
@@ -184,15 +182,12 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     .run-name { margin: 0; font-weight: 600; }
     .when { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
     .link { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; color: var(--accent-text); font-size: var(--fs-m); font-weight: 600; text-decoration: none; --icon: 0.95rem; }
-    .feeling { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-    .feeling > div { display: grid; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
-    .feeling p { margin: 0; font-size: var(--fs-m); }
-    .feeling b { font: 600 var(--fs-l) var(--font-mono); }
-    .feeling .label.muted { color: var(--text-muted); }
-    .feeling .btn { flex: none; min-height: 44px; text-decoration: none; }
+    .unfold { display: grid; gap: 0.6rem; justify-items: start; font-size: var(--fs-m); overflow-wrap: anywhere; }
+    .unfold p { margin: 0; }
+    .row-link { display: flex; align-items: center; gap: 0.75rem; min-height: 50px; border-top: 1px solid var(--border); color: inherit; font-weight: 600; text-decoration: none; --icon: 1rem; }
+    .row-link .muted { margin-left: auto; font-size: var(--fs-s); font-weight: 400; }
+    .row-link app-icon { color: var(--text-muted); }
     .official { display: grid; gap: 0.6rem; }
-    .o-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .event { font-size: var(--fs-base); }
     .figures small { font-size: var(--fs-m); color: var(--text-muted); }
     .note { margin: 0; font-size: var(--fs-m); }

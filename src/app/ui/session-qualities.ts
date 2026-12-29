@@ -45,6 +45,14 @@ function fraction(r: number): string {
           }
         </div>
         <h2>{{ v.title ?? v.purpose.label }}</h2>
+        @if (v.point; as f) {
+          <p class="summary fix"><app-icon name="warning" />{{ f.text }}</p>
+        } @else {
+          <p class="summary">{{ v.purpose.text }}</p>
+        }
+        <details class="fold-row first">
+        <summary>Pourquoi ce verdict<span class="muted">{{ v.count }}</span><app-icon name="plus" /></summary>
+        <div class="why">
         <p class="summary">{{ v.purpose.text }}</p>
         @if (v.gauges; as g) {
           <div class="gauges">
@@ -54,7 +62,7 @@ function fraction(r: number): string {
               <span class="g-v">{{ b.value }}<span class="sr-only">{{ b.ok ? ' dans la cible' : ' hors cible' }}</span></span>
             }
           </div>
-          <p class="muted note">Zone claire : la cible, {{ g.target }}@if (g.more) { . Et {{ g.more }} autre{{ g.more > 1 ? 's' : '' }}, plus bas dans « Répétitions ». }</p>
+          <p class="muted note">Zone claire : la cible, {{ g.target }}@if (g.more) { . Et {{ g.more }} autre{{ g.more > 1 ? 's' : '' }}, dans « Prévu et réalisé ». }</p>
         }
         @if (v.review; as r) {
           <app-findings [keep]="r.keep" [fix]="r.fix" />
@@ -62,6 +70,8 @@ function fraction(r: number): string {
         @if (v.apport; as ap) {
           <p class="summary"><b>Pour {{ ap.goal }}.</b> {{ ap.text }}</p>
         }
+        </div>
+        </details>
         <details class="fold-row">
         <summary>Ce que cette sortie a travaillé<span class="muted">{{ v.estimated ? 'estimé, sans fichier FIT' : v.main }}</span><app-icon name="plus" /></summary>
         <ul>
@@ -126,6 +136,8 @@ function fraction(r: number): string {
     .gauge .dot.off { background: var(--amber); }
     .note { margin: 0; font-size: var(--fs-s); }
     .note a { color: var(--accent-text); }
+    .fix { display: flex; align-items: center; gap: 0.4rem; color: var(--amber); font-weight: 600; --icon: 1.05rem; }
+    .why { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.7rem; }
     .fold-row { margin-bottom: -0.6rem; }
     .fold-row .method { margin-top: 0.8rem; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
@@ -157,8 +169,9 @@ export class SessionQualitiesComponent {
     const global = session?.completion?.global ?? null;
     const all = blockGauges(session?.completion?.checks, this.sci.athlete().hrMax);
     const main = rows.reduce((x, y) => (this.ratio(y) > this.ratio(x) ? y : x));
+    const title = verdictTitle(apport?.kind ?? null, global, review);
     return {
-      title: verdictTitle(apport?.kind ?? null, global, review),
+      title,
       plan: global !== null ? { global, color: scoreColor(global) } : null,
       gauges: all && { ...all, rows: all.rows.slice(0, MAX_GAUGES), more: Math.max(0, all.rows.length - MAX_GAUGES) },
       main: QUALITY_INFO[main.quality].label.toLowerCase(),
@@ -169,6 +182,8 @@ export class SessionQualitiesComponent {
       reference: this.sci.thresholdLabel(),
       apport,
       review,
+      point: title?.includes('à corriger') ? review?.fix[0] : null,
+      count: [review?.keep.length && `${review.keep.length} à garder`, review?.fix.length && `${review.fix.length} à corriger`].filter(Boolean).join(' · '),
     };
   });
 

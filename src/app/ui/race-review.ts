@@ -26,15 +26,18 @@ const SOURCE = { officiel: 'temps officiel', puce: 'temps puce', montre: 'temps 
           @if (v.r.predicted; as p) { <li>{{ p.text }}</li> }
           @if (v.r.level) { <li>{{ v.r.level }}</li> }
         </ul>
+        @if (v.goal; as g) {
+          <a class="more" [routerLink]="['/courses', g.id]" [queryParams]="{ partie: 'bilan' }">Bilan complet de {{ g.name }} : km par km, face au plan <app-icon name="arrow" /></a>
+        }
+        <details class="fold-row">
+          <summary>Le détail du bilan<span class="muted">gestion, effort, récupération</span><app-icon name="plus" /></summary>
+          <div class="why">
         <app-findings [keep]="v.r.keep" [fix]="v.r.fix" />
         @if (v.r.effort) {
           <p class="small"><b>Effort de la course</b> : {{ v.r.effort }}. Il compte dans tes qualités, à part de l'entraînement
             (une course teste ce que tu as construit).</p>
         }
         <p class="small">{{ v.r.recovery }}.</p>
-        @if (v.goal; as g) {
-          <a class="more" [routerLink]="['/courses', g.id]" [queryParams]="{ partie: 'bilan' }">Bilan complet de {{ g.name }} : km par km, face au plan <app-icon name="arrow" /></a>
-        }
         <details class="method">
           <summary>Méthode</summary>
           <p>Temps : officiel s'il est saisi, sinon le temps puce du bilan, sinon la montre. Record : face à tes courses d'avant sur la
@@ -44,11 +47,15 @@ const SOURCE = { officiel: 'temps officiel', puce: 'temps puce', montre: 'temps 
             de 8 % jusqu'à 3 h, 15 % jusqu'à 8 h, 20 % au-delà (la fatigue, la nuit et le terrain ralentissent même les meilleurs).
             Dérive de la FC : sur route seulement. Récupération : 7 jours jusqu'à 12 km, 10 jusqu'à 25, 21 jusqu'à 45, davantage en ultra.</p>
         </details>
+          </div>
+        </details>
       </section>
     }
   `,
   styles: `
     .card { display: grid; gap: 0.6rem; }
+    .why { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.7rem; }
+    .fold-row { margin-bottom: -0.6rem; }
     .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
     .time { font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 1.5rem; }

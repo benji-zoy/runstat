@@ -25,11 +25,12 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
   template: `
     @let s = session();
     <app-blocks-dialog #blocksDlg />
-    <section class="card">
+    <details class="fold-row">
+      <summary>Prévu et réalisé<span class="muted">{{ hint() }}</span><app-icon name="plus" /></summary>
+      <div class="body">
       <div>
-        <span class="label">Prévu et réalisé{{ s.origin === 'manual' ? ' · choisie par toi' : s.confidence === 'doubt' ? ' · à confirmer' : '' }}</span>
         <h2>{{ s.name }}</h2>
-        <p class="muted small note">{{ plannedText() }}</p>
+        <p class="muted small note">{{ plannedText() }}{{ s.origin === 'manual' ? ' · associée par toi' : '' }}</p>
       </div>
       @if (s.completion && (s.state === 'done' || s.state === 'adapted')) {
         @let c = s.completion;
@@ -111,11 +112,12 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
 
 
       <ng-content />
-    </section>
+      </div>
+    </details>
   `,
   styles: `
     :host { display: block; }
-    .card { display: grid; gap: 0.8rem; }
+    .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
     h2 { margin: 0.15rem 0; font-size: var(--fs-l); overflow-wrap: anywhere; }
     .done { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1.1rem; }
     .parts { display: grid; gap: 0.3rem; font-size: var(--fs-m); }
@@ -126,7 +128,6 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     .bar { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-bottom: 0.25rem; }
     .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent-fill); }
     .bar i.warn { background: var(--amber); }
-    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
     .run { display: grid; gap: 0.1rem; color: inherit; text-decoration: none; min-height: 44px; align-content: center; }
     .note { margin: 0; }
     .hint { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; color: var(--accent-text); }
@@ -171,6 +172,13 @@ export class PlanResultComponent {
     return [moved, p?.distanceKm && `${num(p.distanceKm, p.distanceKm % 1 ? 1 : 0)} km`, p?.durationSec && duration(p.durationSec), p?.steps].filter(Boolean).join(' · ');
   });
   protected readonly stateText = computed(() => STATE_LABELS[this.session().state]);
+  /** Dit sans déplier s'il y a quelque chose à vérifier */
+  protected readonly hint = computed(() => {
+    const s = this.session();
+    if (s.confidence === 'doubt') return 'association à confirmer';
+    if (this.canFix() && this.slots()?.suggestions.length) return 'un bloc à vérifier';
+    return s.completion?.global != null ? `${s.completion.global} %` : this.stateText();
+  });
   protected hits = (checks: BlockCheck[]) => `${checks.filter((c) => c.status === 'ok').length} sur ${checks.length} dans la cible`;
   /** Déroulé réalisé (fit.blocks des sorties rapprochées) */
   private readonly done = computed(() => doneSteps(this.runs(), this.sci.loadRates().easyPace));
