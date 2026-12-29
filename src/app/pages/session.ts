@@ -175,6 +175,9 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
 
       @if (entries.available()) {
         <div class="row-actions">
+          @if (s.kind !== 'strength' && s.kind !== 'other' && !s.runs.length && (s.state === 'upcoming' || s.state === 'late')) {
+            <a class="btn primary" [routerLink]="link()">Ajuster</a>
+          }
           @if (target(); as t) {
             <button type="button" class="btn" (click)="editor.open(t, s.key)"><app-icon name="edit" />Modifier</button>
             @if (!s.runs.length && s.state !== 'done') {
@@ -188,8 +191,6 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
           } @else {
             @if (s.state === 'skipped') {
               <button type="button" class="btn" (click)="auto()">Annuler « sautée »</button>
-            } @else if (!s.runs.length && s.state !== 'missed') {
-              <button type="button" class="btn" (click)="skip()">Je la saute</button>
             }
             <button type="button" class="btn" (click)="links.openSession(s.key)"><app-icon name="link" />{{ s.runs.length ? 'Changer l’association' : 'Associer une sortie' }}</button>
           }
@@ -473,15 +474,10 @@ export class SessionPage {
     void this.router.navigate(link ?? ['/plan'], { replaceUrl: true });
   }
 
+  protected readonly link = computed(() => ['/seance', this.params()?.get('date'), this.params()?.get('n'), 'ajuster']);
+
   protected back(): void {
     this.location.back();
-  }
-
-  protected async skip(): Promise<void> {
-    const s = this.session();
-    if (!s) return;
-    const reason = prompt('Pourquoi la sauter ? (facultatif : fatigue, gêne, malade…)')?.trim().slice(0, 120);
-    await this.save(withLink(this.data.data()?.planLinks, { session: s.key, skipped: true, ...(reason ? { reason } : {}), at: new Date().toISOString() }));
   }
 
   protected async auto(): Promise<void> {

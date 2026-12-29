@@ -156,6 +156,7 @@ export const routes: Routes = [
   },
   { path: 'sortie/:id', title: 'Sortie · RunStat', loadComponent: () => import('./pages/run').then((m) => m.RunPage) },
   { path: 'seance/:date/:n', title: 'Séance · RunStat', loadComponent: () => import('./pages/session').then((m) => m.SessionPage) },
+  { path: 'seance/:date/:n/ajuster', title: 'Ajuster une séance · RunStat', loadComponent: () => import('./pages/adjust').then((m) => m.AdjustPage) },
   { path: 'comparer/:id', title: 'Comparer · RunStat', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
   { path: 'club', title: 'Club · RunStat', data: { part: 'fil' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
   { path: 'club/amis', title: 'Amis · RunStat', loadComponent: () => import('./pages/friends').then((m) => m.FriendsPage) },

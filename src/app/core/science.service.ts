@@ -4,7 +4,7 @@ import { PeriodService } from './period.service';
 import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, kmEffort, personalExponentFromRaces, raceDistance, references } from './science';
 import { Doses, QualityContext, SessionQualities, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
 import { PlanReview, planReview } from './plan-review';
-import { sessionKey } from '../../engine/plan/links';
+import { type PlanLink, sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
 import { GoalEvaluation, consensus, evaluateGoal, goalContext, goalResult, planFollow, raceCategory, roadModels } from './goals';
 import { RaceReview, RunReview, SessionPurpose, previousHardOf, raceReview, runReview, sessionPurpose } from './run-review';
@@ -145,23 +145,28 @@ export class ScienceService {
     .map((s) => ({ date: s.date, dose: strengthDose(s.name) })));
 
   /** Rapprochement séances prévues ↔ sorties faites (src/engine/plan/match.ts) ; null sans plan */
-  readonly planMatch = computed<PlanMatch | null>(() => {
+  readonly planMatch = computed<PlanMatch | null>(() => this.matchWith(this.store.data()?.planLinks?.links ?? []));
+  private matchWith(links: PlanLink[]): PlanMatch | null {
     const cal = this.planCalendar();
-    if (!cal.length) return null;
-    return matchPlan(cal, this.matchRuns(), this.store.data()?.planLinks?.links ?? [], isoDay(this.today), this.athlete().hrMax);
-  });
+    return cal.length ? matchPlan(cal, this.matchRuns(), links, isoDay(this.today), this.athlete().hrMax) : null;
+  }
   /** État de chaque séance, par clé */
   readonly planStates = computed(() => new Map<string, SessionState>((this.planMatch()?.sessions ?? []).map((m) => [m.key, m.state])));
 
-  /** Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer) */
-  evaluate(g: Goal, plan?: TrainingPlan | null): GoalEvaluation | null {
-    const d = this.store.data();
+  /**
+   * Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer), `d` les objectifs,
+   * cycles et liens du plan (« Ajuster » une séance). Une séance sautée ne compte plus dans ce que le calendrier promet.
+   */
+  evaluate(g: Goal, plan?: TrainingPlan | null, d = this.store.data()): GoalEvaluation | null {
     if (!d) return null;
     const acts = this.store.activities();
     const goals = d.goals ?? [];
     const goal = plan === undefined ? g : { ...g, plan: plan ?? undefined };
-    const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
-    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? []))), this.today, acts);
+    const all = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
+    const skipped = new Set(d.planLinks?.links.filter((l) => l.skipped).map((l) => l.session));
+    const planned = all && { ...all, sessions: all.sessions.filter((s) => !skipped.has(sessionKey(s.date, s.name))) };
+    const match = d.planLinks === this.store.data()?.planLinks ? this.planMatch() : this.matchWith(d.planLinks?.links ?? []);
+    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(match, this.today), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? []))), this.today, acts);
   }
 
   private readonly evaluations = new Map<string, Signal<GoalEvaluation | null>>();

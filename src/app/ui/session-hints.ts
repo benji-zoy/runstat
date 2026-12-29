@@ -12,13 +12,14 @@ import { IconComponent } from './icon';
       <span class="hint"><app-icon name="shoe" /><span class="sr-only">Paire conseillée : </span>{{ s.name }}{{ s.worn ? ' (à remplacer)' : '' }}</span>
     }
     @if (weather(); as w) {
-      <span class="hint" [class.warn]="w.warn"><app-icon [name]="w.icon" />{{ w.text }}@if (w.better) { . {{ w.better }} }</span>
+      <span class="hint" [class.warn]="w.warn"><app-icon [name]="w.icon" />{{ w.text }}{{ w.better ? '. ' + w.better : '' }}</span>
     }
   `,
   styles: `
     :host { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; }
     :host:empty { display: none; }
-    .hint { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-s); color: var(--text-secondary); }
+    .hint { display: inline-flex; align-items: flex-start; gap: 0.35rem; font-size: var(--fs-s); color: var(--text-secondary); }
+    app-icon { flex: none; margin-top: 0.1em; }
     .hint.warn { color: var(--warning); }
   `,
 })
