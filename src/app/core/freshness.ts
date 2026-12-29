@@ -185,3 +185,6 @@ export function indexTrend(indexes: number[], weeks: number): { from: number; to
   const to = Math.round(indexes.at(-1)!);
   return { from, to, diff: to - from, weeks };
 }
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acwr } from './science';
-import { STALE_DAYS, acwrReading, dataAge, daysBetween, indexTrend, isFrozen, knownUntil, staleCause } from './freshness';
+import { LOW_READINESS, STALE_DAYS, acwrReading, dataAge, dayVerdict, daysBetween, indexTrend, isFrozen, knownUntil, staleCause } from './freshness';
 
 const today = new Date(2026, 10, 11);
 
@@ -64,6 +64,31 @@ describe('staleCause', () => {
   it('clé Garmin : dans les réglages ; réseau local : par l’adresse Tailscale', () => {
     expect(staleCause({ ...base, source: 'Garmin', byKey: true, reauth: true }).repair).toBe('settings');
     expect(staleCause({ ...base, reauth: true, readOnly: true }).repair).toBe('tailnet');
+  });
+});
+
+describe('dayVerdict', () => {
+  const base = { age: dataAge(today, today), freshLabel: 'Neutre', freshTone: 'neutral' as const, freshText: 'Équilibre.', parts: ['fraîcheur +2 (neutre)'] };
+  it('rassure quand rien ne la contredit', () => {
+    expect(dayVerdict(base)?.title).toContain('séance normale');
+  });
+  it('ne dit pas « séance normale » avec une préparation basse', () => {
+    const v = dayVerdict({ ...base, readiness: LOW_READINESS - 1 })!;
+    expect(v.title).toBe('Journée à prendre en douceur');
+  });
+  it('ne dit pas « séance normale » en désentraînement', () => {
+    const v = dayVerdict({ ...base, freshLabel: 'Désentraînement', freshTone: 'warning' })!;
+    expect(v.title).not.toContain('séance normale');
+    expect(v.stale).toBe(false);
+  });
+  it("ne donne aucun conseil au-delà de 3 jours et date la donnée", () => {
+    const v = dayVerdict({ ...base, age: dataAge(new Date(2026, 9, 24), today) })!;
+    expect(v.stale).toBe(true);
+    expect(v.title).toMatch(/^Dernières données au 24 oct.* synchronise/);
+    expect(v.line).not.toContain('Privilégie');
+  });
+  it('sans donnée, pas de verdict', () => {
+    expect(dayVerdict({ ...base, parts: [] })).toBeNull();
   });
 });
 
