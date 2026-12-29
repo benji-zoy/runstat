@@ -18,11 +18,14 @@ import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, PlannedSession, TrainingPlan } from './models';
 import { goalPlanned, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
-import { MatchRun, PlanMatch, SessionState, matchPlan } from '../../engine/plan/match';
+import { MatchRun, PlanMatch, SessionState, kindOf, matchPlan } from '../../engine/plan/match';
 import { addDays, isoDay, parseDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
 import { CycleBilan } from './ai/exports';
 import { ConditionsReport, conditionsCost, personalCoefficients } from './conditions';
+import { isFrozen, knownUntil } from './freshness';
+import { DayLight, dayLight } from './light';
+import { SyncService } from './sync.service';
 import { ShoeHint, recommendShoe } from './shoes';
 import { SessionWeather, sessionWeather } from './session-weather';
 import { startHour } from './insights';
@@ -35,6 +38,22 @@ const DEFAULT_ATHLETE: Athlete = { hrMax: 190, hrRest: 55, sex: 'M', weightKg: 7
 export class ScienceService {
   private readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
+  private readonly sync = inject(SyncService);
+
+  /** Jour jusqu'où les données sont connues : dernière synchro réussie, sinon instantané (core/freshness.ts) */
+  private readonly known = computed(() => {
+    const s = this.sync.status()?.state;
+    return knownUntil({
+      lastSuccess: s?.[this.sources().activities]?.lastSuccess ?? s?.stravaArchive?.importedAt,
+      generatedAt: this.store.generatedAt(),
+      lastRun: this.store.activities().at(-1)?.date,
+      today: this.today,
+    });
+  });
+  /** Plus de trois jours sans synchro réussie : les calculs sont figés à `asOf` */
+  readonly frozen = computed(() => isFrozen(this.known(), this.today));
+  /** Jour auquel la forme et la confiance sont calculées : aujourd'hui, sauf données en retard */
+  readonly asOf = computed(() => (this.frozen() ? parseDay(this.known()) : this.today));
 
   readonly athlete = computed(() => this.store.data()?.athlete ?? DEFAULT_ATHLETE);
   /** Sources de l'instance et ce qu'elles fournissent (core/sources.ts) */
@@ -67,11 +86,11 @@ export class ScienceService {
     return out;
   });
 
-  readonly references = computed(() => references(this.store.activities(), this.types(), this.today));
-  readonly exponent = computed(() => personalExponentFromRaces(this.store.activities(), this.types(), this.athlete(), this.today));
+  readonly references = computed(() => references(this.store.activities(), this.types(), this.asOf()));
+  readonly exponent = computed(() => personalExponentFromRaces(this.store.activities(), this.types(), this.athlete(), this.asOf()));
 
   /** Meilleurs efforts FIT ajustés à la pente sur 16 semaines (fenêtre de Smyth & Muniz-Pumares) */
-  readonly recentEfforts = computed(() => bestEfforts(this.store.activities(), this.today, 112));
+  readonly recentEfforts = computed(() => bestEfforts(this.store.activities(), this.asOf(), 112));
   readonly criticalSpeed = computed(() =>
     criticalSpeed([...this.recentEfforts().entries()].map(([dist, e]) => ({ dist, time: e.time }))),
   );
@@ -84,7 +103,7 @@ export class ScienceService {
       athlete: this.athlete(),
       types: this.types(),
       health: this.store.data()?.health ?? null,
-      today: this.today,
+      today: this.asOf(),
       corosVo2max: this.store.data()?.fitness?.vo2max ?? null,
     }),
   );
@@ -96,7 +115,7 @@ export class ScienceService {
   }
 
   /** Charge par minute de tes séances récentes : charge estimée des séances du plan importé */
-  readonly loadRates = computed(() => loadRates(this.store.activities(), this.types(), this.today));
+  readonly loadRates = computed(() => loadRates(this.store.activities(), this.types(), this.asOf()));
 
   /** Séances prévues à venir (plans importés prioritaires, calendrier COROS), renfo compris */
   readonly upcomingPlanned = computed(() => {
@@ -148,10 +167,24 @@ export class ScienceService {
   readonly planMatch = computed<PlanMatch | null>(() => {
     const cal = this.planCalendar();
     if (!cal.length) return null;
-    return matchPlan(cal, this.matchRuns(), this.store.data()?.planLinks?.links ?? [], isoDay(this.today), this.athlete().hrMax);
+    return matchPlan(cal, this.matchRuns(), this.store.data()?.planLinks?.links ?? [], isoDay(this.today), this.athlete().hrMax, isoDay(this.asOf()));
   });
   /** État de chaque séance, par clé */
   readonly planStates = computed(() => new Map<string, SessionState>((this.planMatch()?.sessions ?? []).map((m) => [m.key, m.state])));
+
+  /** Feu du jour (core/light.ts), pour la première séance prévue aujourd'hui ; null sans données, ou données en retard */
+  readonly light = computed<DayLight | null>(() => {
+    if (this.frozen()) return null;
+    const today = isoDay(this.today);
+    const kinds = this.upcomingPlanned().filter((s) => s.date === today).map(kindOf);
+    return dayLight({
+      today: this.today,
+      kind: kinds.find((k) => k !== 'strength') ?? kinds[0] ?? null,
+      health: this.store.data()?.health ?? null,
+      acts: this.store.activities(),
+      types: this.types(),
+    });
+  });
 
   /** Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer) */
   evaluate(g: Goal, plan?: TrainingPlan | null): GoalEvaluation | null {
@@ -160,8 +193,11 @@ export class ScienceService {
     const acts = this.store.activities();
     const goals = d.goals ?? [];
     const goal = plan === undefined ? g : { ...g, plan: plan ?? undefined };
-    const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), this.today, d.cycles ?? []);
-    return evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), this.today, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), this.today), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? []))), this.today, acts);
+    const at = this.asOf();
+    const planned = goalPlanned(goal, goals.map((x) => (x.id === g.id ? goal : x)), d.planned, this.loadRates(), at, d.cycles ?? []);
+    const e = evaluateGoal(goal, goalContext(goal, acts, this.types(), this.athlete(), at, d.fitness?.predictions ?? {}, d.health, planned, planFollow(this.planMatch(), at), d.fitness?.thresholdPace ?? null, this.strengthDone(), strengthOf(planOf(goal, goals, d.cycles ?? []))), at, acts);
+    // Confiance figée à la dernière synchro, mais les jours restants sont ceux d'aujourd'hui
+    return e && at !== this.today ? { ...e, daysLeft: Math.round((parseDay(goal.date).getTime() - this.today.getTime()) / 86_400_000) } : e;
   }
 
   private readonly evaluations = new Map<string, Signal<GoalEvaluation | null>>();
@@ -232,7 +268,7 @@ export class ScienceService {
 
   /** Suivi d'un cycle : prévu face à fait, charge, EF, VDOT */
   cycleTracking(c: Cycle): CycleTracking {
-    return cycleTracking(c, this.store.data()?.goals ?? [], this.store.activities(), this.types(), this.loadRates(), this.today, this.planStates());
+    return cycleTracking(c, this.store.data()?.goals ?? [], this.store.activities(), this.types(), this.loadRates(), this.asOf(), this.planStates());
   }
 
   cycleState(c: Cycle): CycleState {
@@ -388,10 +424,10 @@ export class ScienceService {
   /** Doses prévues d'une séance du calendrier : d'après ses étapes, sinon les doses types de tes séances des 120 derniers jours */
   private readonly plannedRates = computed(() => {
     const acts = this.store.activities();
-    const since = isoDay(new Date(this.today.getTime() - 120 * 86_400_000));
+    const since = isoDay(new Date(this.asOf().getTime() - 120 * 86_400_000));
     const base = this.qualityBase();
     const sessions = acts.filter((a) => a.date >= since).map((a) => ({ activity: a, doses: dosesOf(sessionQualities(a, { ...base, goal: null })) }));
-    return { rates: typicalRates(sessions, this.types()), easy: paceTable(acts, this.types(), this.today)?.easy ?? 360 };
+    return { rates: typicalRates(sessions, this.types()), easy: paceTable(acts, this.types(), this.asOf())?.easy ?? 360 };
   });
 
   /**
@@ -434,19 +470,19 @@ export class ScienceService {
   readonly qualityLoad = computed((): { goal: Goal | null; report: QualityReport; sessions: DatedDoses[]; at: string } | null => {
     const acts = this.store.activities();
     if (!acts.length) return null;
-    const at = isoDay(this.today);
+    const at = isoDay(this.asOf());
     const e = this.firstUpcoming();
     const goal = e?.goal ?? null;
     const target: Goal = goal ?? { id: 'repere-10km', name: '10 km', date: at, distanceKm: 10, kind: 'road' };
-    const easy = paceTable(acts, this.types(), this.today)?.easy ?? 360;
+    const easy = paceTable(acts, this.types(), this.asOf())?.easy ?? 360;
     const demand = raceDemand(target, raceCategory(target), e?.demand.factor ?? 1, easy);
     let specific: QualityContext['goal'] = null;
     const sec = goal?.targetSec ?? e?.predicted ?? null;
     if (!goal) {
-      const ten = predictionPoint(acts, this.types(), this.athlete(), this.today).times['10k'];
+      const ten = predictionPoint(acts, this.types(), this.athlete(), this.asOf()).times['10k'];
       if (ten) specific = { name: 'un 10 km', paceSec: ten / 10, trail: false };
     } else if (sec) specific = { name: goal.name, paceSec: sec / (goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm), trail: goal.kind === 'trail' };
-    const from = isoDay(new Date(this.today.getTime() - 200 * 86_400_000));
+    const from = isoDay(new Date(this.asOf().getTime() - 200 * 86_400_000));
     const ctx = { ...this.qualityBase(), goal: specific };
     const sessions = acts
       .filter((a) => a.date >= from && a.date.slice(0, 10) <= at)

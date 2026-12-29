@@ -17,6 +17,7 @@ export const STATE_LABELS: Record<SessionState, string> = {
   late: 'À rattraper',
   missed: 'Manquée',
   skipped: 'Sautée',
+  unsynced: 'Pas encore synchronisée',
 };
 
 /** Couleur d'une note de complétion : vert dès 80, jaune dès 50, sinon orange */
@@ -314,6 +315,8 @@ export interface LightInput {
   readiness?: number | null;
   /** Sommeil moyen des 7 dernières nuits (min) */
   sleepAvg?: number | null;
+  /** Signaux du ressenti des derniers jours (core/light.ts) */
+  notes?: { strong: string[]; weak: string[] } | null;
 }
 
 export interface SessionLight {
@@ -358,8 +361,8 @@ const PLAN_B: Partial<Record<PlanKind, Record<'orange' | 'red', string>>> = {
  * la fraîcheur seule décide (et c'est dit).
  */
 export function sessionLight(i: LightInput): SessionLight {
-  const strong: string[] = [];
-  const weak: string[] = [];
+  const strong: string[] = [...(i.notes?.strong ?? [])];
+  const weak: string[] = [...(i.notes?.weak ?? [])];
   if (i.hrv === 'critical') strong.push('VFC nettement sous ta base');
   else if (i.hrv === 'warning') weak.push('VFC sous ta base');
   if (i.rhr === 'critical') strong.push('FC de repos nettement en hausse');

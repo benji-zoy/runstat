@@ -1,520 +1,578 @@
-import { Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { DataService } from '../core/data.service';
-import { PeriodService } from '../core/period.service';
-import { ScienceService } from '../core/science.service';
-import { Activity, PlannedSession } from '../core/models';
-import { PLAN_KIND_LABELS } from '../core/plan';
-import { currentCycle } from '../core/cycle';
-import { confidenceText } from '../core/goals';
-import { EntriesService } from '../core/entries.service';
-import { PlanWizardComponent } from '../ui/forms/plan-wizard';
-import { addDays, fastestOver, inRange, isoDay, maxBy, parseDay, startOfWeek, summarize, weekly } from '../core/stats';
-import { freshnessState, pmc, yearProjection } from '../core/insights';
-import { healthNow, hrvStatus, readinessFor, rhrStatus } from '../core/health';
-import { clock, day, duration, fixed, km, num, pace } from '../core/format';
-import { dataAge, dayVerdict } from '../core/freshness';
-import { Brief, BriefComponent } from '../ui/brief';
-import { IconComponent } from '../ui/icon';
-import { ConditionsCardComponent } from '../ui/conditions-card';
-import { CountUpDirective } from '../ui/count-up';
-import { MorphDirective, MotionService, SignatureDirective } from '../ui/motion';
-import { RingComponent } from '../ui/ring';
-import { planWeek, sessionLink } from '../core/plan-view';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { sessionKey } from '../../engine/plan/links';
-import { weekOf } from '../../engine/plan/match';
+import { SessionMatch, weekOf } from '../../engine/plan/match';
+import { plannedWork } from '../../engine/plan/structure';
+import { currentCycle } from '../core/cycle';
+import { DataService } from '../core/data.service';
+import { EntriesService } from '../core/entries.service';
+import { clock, day, duration, km, num, pace } from '../core/format';
+import { daysBetween } from '../core/freshness';
+import { FriendsService } from '../core/friends.service';
+import { confidenceText } from '../core/goals';
+import { PlannedSession } from '../core/models';
+import { PeriodService } from '../core/period.service';
+import { alignSteps } from '../core/plan-slots';
+import { doneSteps, isRunning, planWeek, planWeekNumber, planWeekStarts, plannedBlocks, sessionLink } from '../core/plan-view';
+import { PwaService } from '../core/pwa.service';
+import { yearRecords } from '../core/recap-stats';
+import { ScienceService } from '../core/science.service';
+import { addDays, inRange, isoDay, parseDay, startOfWeek, summarize } from '../core/stats';
+import { blocksVerdict, dayRef, friendRun, frozenAt, isoWeek, mainRuns, momentOf, nextDay, nextWeekTitle, untilDay, weekTitle, yearInReview } from '../core/today-view';
+import { TodayOverviewComponent } from '../sections/today-overview';
+import { PlanWizardComponent } from '../ui/forms/plan-wizard';
+import { errorList } from '../ui/forms/form-dialog';
+import { IconComponent } from '../ui/icon';
+import { MorphDirective } from '../ui/motion';
+import { PlanBlocksComponent } from '../ui/plan-blocks';
+import { SessionHintsComponent } from '../ui/session-hints';
+import { StaleBannerComponent } from '../ui/stale-banner';
+import { WeekStripComponent, weekDays } from '../ui/week-strip';
 
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-const runDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-const DAY_MS = 86_400_000;
+const raceDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-/** Aujourd'hui : où j'en suis. Le résumé du jour, la prochaine course, la forme, l'année et les dernières sorties. */
+/**
+ * Aujourd'hui suit le moment : la séance et son feu avant de courir, le verdict et le ressenti après, le bilan le dimanche, et
+ * une seule chose à réparer quand la synchro est en panne (core/today-view.ts, `momentOf`). Les chiffres de fond restent dessous.
+ */
 @Component({
   selector: 'app-today',
-  imports: [RouterLink, BriefComponent, IconComponent, ConditionsCardComponent, CountUpDirective, MorphDirective, SignatureDirective, PlanWizardComponent, RingComponent],
+  imports: [
+    RouterLink, IconComponent, MorphDirective, PlanWizardComponent, PlanBlocksComponent, SessionHintsComponent, StaleBannerComponent,
+    TodayOverviewComponent, WeekStripComponent,
+  ],
   template: `
     <header class="page-head lanes">
-      <h1>{{ title() }}</h1>
-      <p class="lede">{{ lede() }}</p>
+      <h1>{{ title }}</h1>
+      @if (lede(); as l) { <p class="lede">{{ l }}</p> }
     </header>
-
-    <app-brief [brief]="brief()" />
     <app-plan-wizard #wizard />
 
-    @if (agenda(); as ag) {
-      <section class="card session" [class.done]="ag.done.length > 0">
-        <div class="label head"><h2>{{ ag.done.length ? 'Faite aujourd’hui' : 'Séance du jour' }}</h2>
-          @if (planLink(); as link) { <a class="go" [routerLink]="link" [queryParams]="{ partie: 'preparation' }">Mon plan <app-icon name="arrow" /></a> }
-        </div>
-        @if (ag.done.length) {
-          @for (a of ag.done; track a.id) {
-            <a class="today-run" [routerLink]="['/sortie', a.id]">
-              <app-icon name="check" />
-              <b>{{ a.name || 'Sortie' }}</b>
-              <span class="muted">{{ num(a.distanceKm, 1) }} km · {{ clock(a.durationSec) }} · {{ pace(a.durationSec / a.distanceKm) }} /km{{ a.avgHr ? ' · ' + a.avgHr + ' bpm' : '' }}</span>
-            </a>
-          }
-          @if (linkedTo(ag.done); as linked) {
-            <span class="muted small">Séance du plan : {{ linked }}</span>
-          } @else if (ag.today.length) {
-            <span class="muted small">Prévu : {{ names(ag.today) }}</span>
-          }
-        } @else if (ag.today.length) {
-          @for (s of ag.today; track $index) {
-            <a class="planned" [routerLink]="sessionRoute(s)">
-              <span class="kind" [attr.data-kind]="s.kind">{{ kindLabel(s) }}</span>
-              <b class="p-name">{{ s.name }}</b>
-              <span class="muted">{{ sessionLine(s) }}</span>
-              @if (s.steps) { <code class="steps">{{ s.steps }}</code> }
-            </a>
-          }
-        } @else {
-          <p class="rest">Repos prévu aujourd'hui.</p>
-        }
-        @if (weekRings(); as wr) {
-          <a class="week-rings" routerLink="/plan" aria-label="Semaine du plan">
-            <app-ring [value]="wr.sessions.value" [max]="wr.sessions.max" [center]="wr.sessions.value + '/' + wr.sessions.max" label="Séances" [size]="56" />
-            <app-ring [value]="wr.km.value" [max]="wr.km.max" label="km" [sub]="'sur ' + wr.km.max" [size]="56" />
-            <app-ring [value]="wr.quality.value" [max]="wr.quality.max" label="min qualité" [sub]="'sur ' + wr.quality.max" [size]="56" />
-          </a>
-        }
-        <span class="tomorrow muted small">Demain : {{ ag.tomorrow.length ? names(ag.tomorrow) + (sessionLine(ag.tomorrow[0]) ? ' (' + sessionLine(ag.tomorrow[0]) + ')' : '') : 'repos' }}</span>
-      </section>
+    @if (moment() === 'stale') {
+      @if (pwa.online()) { <app-stale-banner class="top" /> }
+    } @else if (review(); as y) {
+      <a class="year top" routerLink="/album">
+        <span><b>Ton année {{ y.year }} est prête</b><span>{{ y.line }}</span></span><app-icon name="arrow" />
+      </a>
     }
 
-    <div class="row">
-      @if (nextGoal(); as e) {
-        <a class="card race" [routerLink]="['/courses', e.goal.id]" [appMorph]="'goal:' + e.goal.id">
-          <div class="label head"><h2>Prochaine course</h2> <span class="go">Plan de course <app-icon name="arrow" /></span></div>
-          <div class="race-id">
-            <span class="display days">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
-            <div>
-              <b class="name">{{ e.goal.name }}</b>
-              <span class="muted small">
-                {{ fmtDay(e.goal.date) }} · {{ num(e.goal.distanceKm, e.goal.distanceKm % 1 ? 1 : 0) }} km
-                @if (e.goal.elevGain) { · {{ num(e.goal.elevGain) }} m D+ }
-              </span>
-            </div>
-          </div>
-          <div class="race-stats">
-            <div><span class="display v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">niveau le jour J</span></div>
-            <div><span class="display v"><span>{{ e.index }}</span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span><span class="muted small">confiance</span></div>
-          </div>
-          <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-        </a>
-      } @else if (cycleNow(); as x) {
-        <a class="card race" [routerLink]="['/cycles', x.c.id]">
-          <div class="label head"><h2>{{ x.st.status === 'active' ? 'Cycle en cours' : 'Cycle à venir' }}</h2> <span class="go">Suivi <app-icon name="arrow" /></span></div>
-          <div class="race-id">
-            <span class="display days">{{ x.st.status === 'active' ? 'S' + x.st.week : 'J-' + x.wait }}</span>
-            <div>
-              <b class="name">{{ x.c.name }}</b>
-              <span class="muted small">{{ x.st.status === 'active' ? 'semaine ' + x.st.week + ' sur ' + x.c.weeks : 'commence le ' + fmtDay(x.c.start) }} · jusqu'au {{ fmtDay(x.st.end) }}</span>
-            </div>
-          </div>
-          <div class="race-stats">
-            <div><span class="display v">{{ x.t.doneToDate }}<small> / {{ x.t.plannedToDate }}</small></span><span class="muted small">séances faites</span></div>
-            <div><span class="display v">{{ num(x.t.doneKmToDate) }}<small> km</small></span><span class="muted small">courus</span></div>
-          </div>
-          <div class="progress" aria-hidden="true"><span [style.width.%]="x.t.plannedToDate ? (x.t.doneToDate / x.t.plannedToDate) * 100 : 0"></span></div>
-        </a>
-      } @else if (entries.available()) {
-        <section class="card race">
-          <h2 class="label head">Pas de course prévue</h2>
-          <p class="muted">Prépare un cycle d'entraînement sans course : reprendre, endurance, vitesse, entretien ou trail, de 4 à 16 semaines, avec un test chronométré à la fin si tu veux.</p>
-          <div class="cta">
-            <button type="button" class="btn primary" (click)="wizard.openCycle(null)"><app-icon name="training" />Préparer un cycle</button>
-            <a class="btn" routerLink="/courses">Ajouter une course</a>
-          </div>
-        </section>
-      }
-
-      <a class="card vitals" [class.stale]="age()?.stale" [routerLink]="health() ? '/comprendre/recuperation' : '/comprendre/charge'">
-        <div class="label head"><h2>Forme du jour</h2>
-          @if (health(); as h) { <span class="muted src">{{ sci.healthLabel() }} · {{ age()?.label ?? shortDay(h.date) }}</span> }
-        </div>
-        @if (age()?.stale) { <span class="muted small stale-note">Données de {{ age()!.days }} jours : synchronise pour les valeurs du jour.</span> }
-        <div class="grid4">
-          @if (readiness(); as r) {
-            <div class="vital"><span class="display v"><span>{{ r.score }}</span><small>/100</small></span><span class="muted small">préparation{{ r.estimated ? ' estimée' : '' }}</span></div>
+    <div class="now" [class.after]="moment() === 'after'">
+      <div class="col">
+        @switch (moment()) {
+          @case ('after') {
+            @if (done(); as d) {
+              <section class="card">
+                <div class="head"><h2 class="kicker">{{ d.kicker }}</h2>
+                  @if (d.pill; as p) { <span class="pill" [attr.data-tone]="p.tone">@if (p.tone === 'good') { <app-icon name="check" /> }{{ p.text }}</span> }
+                </div>
+                <p class="display title">{{ d.title }}</p>
+                <dl class="figures">
+                  <div><dd>{{ d.km }}</dd><dt>km</dt></div>
+                  <div><dd>{{ d.time }}</dd><dt>temps</dt></div>
+                  <div><dd>{{ d.pace }}</dd><dt>{{ d.paceLabel }}</dt></div>
+                </dl>
+                @if (d.slots; as slots) { <app-plan-blocks [slots]="slots" [bare]="true" /> }
+                @if (d.text) { <p class="text">{{ d.text }}</p> }
+                <a class="go start" [routerLink]="['/sortie', d.id]">Voir la sortie <app-icon name="arrow" /></a>
+              </section>
+            }
           }
-          @if (health()?.hrv?.avg7; as hrv) {
-            <div class="vital">
-              <span class="display v"><span>{{ num(hrv) }}</span><small> ms</small></span>
-              @if (hrvState(); as s) { <span class="pill" [attr.data-tone]="s.tone">VFC {{ s.label.toLowerCase() }}</span> }
-            </div>
+          @case ('sunday') {
+            @if (weekReview(); as w) {
+              <section class="card">
+                <h2 class="kicker">Bilan de la semaine</h2>
+                <p class="display title">{{ w.title }}</p>
+                <app-week-strip [days]="days()" />
+                <dl class="figures">
+                  <div><dd>{{ w.rings.km.value }} km</dd><dt>sur {{ w.rings.km.max }} prévus</dt></div>
+                  <div><dd>{{ w.time }}</dd><dt>de course</dt></div>
+                  <div><dd>{{ w.rings.sessions.value }} / {{ w.rings.sessions.max }}</dd><dt>séances</dt></div>
+                </dl>
+                @if (w.findings.length) {
+                  <ul class="findings">
+                    @for (f of w.findings; track f.text) {
+                      <li [class.fix]="f.fix"><app-icon [name]="f.fix ? 'info' : 'check'" /><div><b>{{ f.text }}</b><span>{{ f.proof }}</span></div></li>
+                    }
+                  </ul>
+                }
+              </section>
+            }
           }
-          @if (health()?.rhr?.avg7; as rhr) {
-            <div class="vital">
-              <span class="display v"><span>{{ fixed(rhr, 1) }}</span><small> bpm</small></span>
-              @if (rhrState(); as s) { <span class="pill" [attr.data-tone]="s.tone">{{ s.label }} vs base</span> }
-            </div>
-          }
-          @if (pmcNow(); as n) {
-            <div class="vital">
-              <span class="display v">{{ (n.tsb > 0 ? '+' : '') + num(n.tsb) }}</span>
-              <span class="pill" [attr.data-tone]="fresh().tone">fraîcheur {{ fresh().label.toLowerCase() }}</span>
-            </div>
-          }
-        </div>
-      </a>
-    </div>
-
-    <section class="section">
-      <h2>{{ year }} <small>depuis le 1er janvier</small></h2>
-      <a class="kpis" routerLink="/journal" [queryParams]="{ section: 'volume', vue: null, date: null }">
-        <div class="kpi hero">
-          <span class="display v"><span [appCountUp]="num(ytd().km)"></span><small>km</small></span>
-          @if (ytdDiff(); as d) {
-            <span class="delta" [class.down]="d < 0">{{ d >= 0 ? '+' : '−' }}{{ km(Math.abs(d)) }} sur {{ year - 1 }} à la même date</span>
-          }
-          @if (projection(); as p) {
-            <span class="muted small">fin d'année vers {{ km(p.projected) }}</span>
-          }
-        </div>
-        <div class="kpi"><span class="label">Sorties</span><span class="display v" [appCountUp]="'' + ytd().count"></span></div>
-        <div class="kpi"><span class="label">Temps</span><span class="display v" [appCountUp]="duration(ytd().sec)"></span></div>
-        <div class="kpi"><span class="label">Dénivelé +</span><span class="display v"><span [appCountUp]="num(ytd().elev)"></span><small> m</small></span></div>
-        <div class="kpi"><span class="label">Cette semaine</span><span class="display v"><span [appCountUp]="num(week().km, 1)"></span><small> km</small></span>
-          <span class="muted small">{{ week().count }} sortie{{ week().count > 1 ? 's' : '' }}</span>
-        </div>
-      </a>
-    </section>
-
-    <div class="row row2">
-      <section class="card runs">
-        <div class="label head"><h2>Dernières sorties</h2> <a class="go" routerLink="/journal">Journal <app-icon name="arrow" /></a></div>
-        @for (a of latest(); track a.id) {
-          <a class="run" [routerLink]="['/sortie', a.id]" [appMorph]="'run:' + a.id" [class.fresh]="motion.fresh().has(a.id)">
-            <span class="run-date muted">{{ fmtDate(a.date) }}</span>
-            <span class="run-name">{{ a.name || 'Sortie' }}</span>
-            <span class="run-stat"><b>{{ num(a.distanceKm, 1) }}</b> km</span>
-            <span class="run-stat muted">{{ clock(a.durationSec) }}</span>
-            <span class="run-stat muted">{{ pace(a.durationSec / a.distanceKm) }}</span>
-          </a>
-          @if ($first && hasConditions()) {
-            <div class="last-cond">
-              <span class="label">Coût des conditions</span>
-              <app-conditions [activity]="a" [compact]="true" />
-            </div>
-          }
-        } @empty {
-          <p class="muted">Aucune sortie pour l'instant.</p>
-        }
-      </section>
-
-      <section class="card highlights">
-        <div class="label head"><h2>Moments forts {{ year }}</h2> <a class="go" routerLink="/comprendre/records">Records <app-icon name="arrow" /></a></div>
-        @for (h of highlights(); track h.label) {
-          @if (h.recent) {
-            <div class="hl" [appSignature]="'hl:' + h.label + ':' + h.value">
-              <span class="label">{{ h.label }} <span class="new">nouveau</span></span>
-              <span class="display v">{{ h.value }}</span>
-              <span class="muted small">{{ h.detail }}</span>
-            </div>
-          } @else {
-          <div class="hl">
-            <span class="label">{{ h.label }}</span>
-            <span class="display v">{{ h.value }}</span>
-            <span class="muted small">{{ h.detail }}</span>
-          </div>
+          @default {
+            <section class="card">
+              @if (moment() === 'stale') {
+                <!-- La forme d'aujourd'hui n'est pas connue : pas de feu -->
+              } @else if (sci.light(); as l) {
+                <div class="light" [attr.data-color]="l.color"><i aria-hidden="true"></i><div><b>{{ l.label }}</b><span>{{ l.reason }}</span></div></div>
+              }
+              @for (s of todo(); track s.key; let first = $first) {
+                <div class="session" [class.more]="!first">
+                  <h2 class="kicker">{{ first ? 'Séance du jour' : 'Aussi aujourd’hui' }}</h2>
+                  <p class="display title">{{ s.p.name }}</p>
+                  @if (s.line) { <p class="line">{{ s.line }}</p> }
+                  @if (s.slots; as slots) { <app-plan-blocks [slots]="slots" [bare]="true" /> }
+                  <app-session-hints [session]="s.p" />
+                  @if (first && moment() !== 'stale') {
+                    <div class="actions">
+                      @if (s.link) { <a class="btn primary" [routerLink]="s.link">Voir la séance</a> }
+                      @if (s.link && s.p.imported && entries.available()) { <a class="btn" [routerLink]="[...s.link, 'ajuster']"><app-icon name="edit" />Ajuster</a> }
+                    </div>
+                  }
+                </div>
+              } @empty {
+                <div class="session">
+                  <h2 class="kicker">Aujourd’hui</h2>
+                  <p class="display title">{{ hasPlan() ? (early() ? 'Séance déjà faite' : 'Repos') : 'Rien de prévu' }}</p>
+                  @if (next(); as n) {
+                    <p class="line">{{ n.text }}</p>
+                    <app-session-hints [session]="n.p" />
+                  } @else if (!hasPlan()) {
+                    <p class="line">Cours à l’envie : ta sortie apparaîtra ici.</p>
+                  }
+                </div>
+              }
+              @if (moment() === 'stale') {
+                <div class="light" data-color="none"><i aria-hidden="true"></i><div><span>Pas de feu aujourd’hui : ta forme n’est connue que {{ until() }}.</span></div></div>
+              }
+              @for (a of ranToday(); track a.id) {
+                <a class="go start" [routerLink]="['/sortie', a.id]">Déjà couru aujourd’hui : {{ num(a.distanceKm, 1) }} km <app-icon name="arrow" /></a>
+              }
+            </section>
           }
         }
-      </section>
+
+        @if (feeling(); as f) {
+          <section class="card feeling">
+            @if (f.rpe) {
+              <div class="head"><h2>Ressenti {{ f.rpe }}/10</h2><a class="go" [routerLink]="['/sortie', f.id, 'ressenti']">Compléter <app-icon name="arrow" /></a></div>
+            } @else {
+              <h2 id="feel">Et toi, c’était comment ?</h2>
+              <p class="muted small">Effort ressenti, de 1 (très facile) à 10 (maximal)</p>
+              <div class="scale" role="group" aria-labelledby="feel">
+                @for (n of SCALE; track n) { <button type="button" [disabled]="entries.saving()" [attr.aria-label]="n + ' sur 10'" (click)="rate(f.id, n)">{{ n }}</button> }
+              </div>
+            }
+            @if (error()) { <p class="error small" role="alert">{{ error() }}</p> }
+          </section>
+        }
+
+        @if (moment() === 'after' && hasPlan()) {
+          <section class="card tomorrow">
+            <h2 class="label">Demain</h2>
+            <div class="head">
+              <div>
+                <b class="strong">{{ tomorrow().title }}</b>
+                @if (tomorrow().line) { <p class="line">{{ tomorrow().line }}</p> }
+              </div>
+              @if (tomorrow().rest) { <app-icon name="moon" /> }
+            </div>
+            @if (next(); as n) { <app-session-hints [session]="n.p" /> }
+          </section>
+        }
+        @if (moment() === 'sunday') {
+          @if (nextWeek(); as w) {
+            <section class="card">
+              <div class="head"><h2 class="label">Semaine prochaine</h2><a class="go" routerLink="/plan">Voir le plan <app-icon name="arrow" /></a></div>
+              <b class="strong">{{ w.title }}</b>
+              @if (w.line) { <p class="line">{{ w.line }}</p> }
+            </section>
+          }
+        }
+      </div>
+
+      <div class="col side">
+        @if (nextGoal(); as e) {
+          <section class="card race" [class.frozen]="sci.frozen()">
+            <div class="head"><h2 class="label">Prochaine course</h2><a class="go" [routerLink]="['/courses', e.goal.id]" [queryParams]="{ partie: 'strategie' }">Stratégie <app-icon name="arrow" /></a></div>
+            <a class="race-id" [routerLink]="['/courses', e.goal.id]" [appMorph]="'goal:' + e.goal.id">
+              <span class="display days">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
+              <span class="who"><b>{{ e.goal.name }}</b>
+                <span class="muted small">{{ fmtRace(e.goal.date) }} · {{ e.goal.targetSec ? 'objectif ' + clock(e.goal.targetSec) : 'niveau probable ' + clock(e.predicted) }}</span></span>
+            </a>
+            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+            <div class="head small"><span class="muted"><b>{{ confidence(e) }}</b> de confiance</span>
+              @if (sci.frozen()) { <span class="muted strong-s">{{ frozenAt(sci.asOf()) }}</span> } @else { <span class="strong-s" [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</span> }
+            </div>
+          </section>
+        } @else if (cycleNow(); as x) {
+          <section class="card race">
+            <div class="head"><h2 class="label">{{ x.st.status === 'active' ? 'Cycle en cours' : 'Cycle à venir' }}</h2><a class="go" [routerLink]="['/cycles', x.c.id]">Suivi <app-icon name="arrow" /></a></div>
+            <a class="race-id" [routerLink]="['/cycles', x.c.id]">
+              <span class="display days">{{ x.st.status === 'active' ? 'S' + x.st.week : 'J-' + x.wait }}</span>
+              <span class="who"><b>{{ x.c.name }}</b>
+                <span class="muted small">{{ x.st.status === 'active' ? 'semaine ' + x.st.week + ' sur ' + x.c.weeks : 'commence le ' + fmtDay(x.c.start) }} · jusqu’au {{ fmtDay(x.st.end) }}</span></span>
+            </a>
+            <div class="progress" aria-hidden="true"><span [style.width.%]="x.t.plannedToDate ? (x.t.doneToDate / x.t.plannedToDate) * 100 : 0"></span></div>
+            <span class="muted small"><b>{{ x.t.doneToDate }}</b> séance{{ x.t.doneToDate > 1 ? 's' : '' }} sur {{ x.t.plannedToDate }} · {{ num(x.t.doneKmToDate) }} km</span>
+          </section>
+        } @else if (entries.available()) {
+          <section class="card race">
+            <h2 class="label">Pas de course prévue</h2>
+            <p class="line">Prépare un cycle sans course, de 4 à 16 semaines : reprendre, endurance, vitesse, entretien ou trail.</p>
+            <div class="actions">
+              <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="training" />Préparer un cycle</button>
+              <a class="btn" routerLink="/courses">Ajouter une course</a>
+            </div>
+          </section>
+        }
+
+        @if (moment() !== 'sunday') {
+          <section class="card week">
+            <div class="head"><h2 class="label">Ma semaine</h2>
+              @if (hasPlan()) { <a class="go" routerLink="/plan">Mon plan <app-icon name="arrow" /></a> } @else { <a class="go" routerLink="/journal">Journal <app-icon name="arrow" /></a> }
+            </div>
+            <app-week-strip [days]="days()" />
+            @if (!sci.frozen()) { <p class="muted small">{{ weekLine() }}</p> }
+          </section>
+        }
+
+        @if (friend(); as f) {
+          <section class="card friend">
+            <span class="avatar" aria-hidden="true">{{ f.name[0].toUpperCase() }}</span>
+            <p><b>{{ f.name }}</b> {{ f.text }}.</p>
+            <button type="button" [attr.aria-pressed]="cheered()" (click)="cheer()"><app-icon name="heart" />{{ cheered() ? 'Encouragé' : 'Encourager' }}</button>
+          </section>
+        }
+      </div>
     </div>
+
+    <app-today-overview />
   `,
   styles: `
     :host { display: block; }
-    .row { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); margin-top: 1rem; }
-    .row2 { margin-top: 2.5rem; grid-template-columns: minmax(0, 3fr) minmax(min(100%, 280px), 2fr); }
-    @media (max-width: 860px) { .row2 { grid-template-columns: minmax(0, 1fr); margin-top: 2rem; } }
-    a.card { color: inherit; text-decoration: none; }
+    p, dl, dd, ul { margin: 0; padding: 0; }
+    .top { display: block; margin-top: 1rem; }
+    .now, .col { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+    .now { margin-top: 1rem; }
+    /* Téléphone : la semaine d'abord, la course ensuite ; après la séance, les amis passent devant */
+    .week { order: 1; }
+    .race { order: 2; }
+    .friend { order: 3; }
+    .after .friend { order: 0; }
+    @media (min-width: 900px) {
+      .now { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+      .race { order: 0; }
+      .after .friend { order: 3; }
+    }
     .card { display: grid; gap: 0.9rem; align-content: start; }
-    .head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-    .head h2, h2.head { font: 600 var(--fs-xs) var(--font-body); letter-spacing: 0.08em; color: inherit; }
-    .go { display: inline-flex; align-items: center; min-height: 24px; gap: 0.25rem; color: var(--accent); text-transform: none; letter-spacing: 0; font-size: var(--fs-s); text-decoration: none; }
-    .src { text-transform: none; letter-spacing: 0; font-weight: 400; }
-    .v { font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }
-    .v small { font-family: var(--font-body); font-size: max(0.4em, var(--fs-xs)); font-weight: 600; color: var(--text-secondary); margin-left: 0.1em; }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+    .kicker { font: 700 var(--fs-xs)/1.3 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-text); }
+    h2.label { font: 600 var(--fs-xs)/1.3 var(--font-body); letter-spacing: 0.08em; }
+    .title { font-size: var(--fs-2xl); line-height: 1.1; overflow-wrap: anywhere; }
+    .line, .text { font-size: var(--fs-m); color: var(--text-secondary); }
     .small { font-size: var(--fs-s); }
+    .strong { font-size: var(--fs-base); }
+    .small b { color: var(--text-primary); }
+    .go { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 24px; font-size: var(--fs-m); font-weight: 600; color: var(--accent-text); text-decoration: none; }
+    .go.start { justify-self: start; min-height: 32px; }
 
-    .session { margin-top: 1rem; gap: 0.55rem; }
-    .today-run { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; color: inherit; text-decoration: none; font-size: var(--fs-base); }
-    .today-run app-icon { color: var(--good-text); align-self: center; }
-    .planned { display: grid; gap: 0.2rem; color: inherit; text-decoration: none; }
-    .week-rings { display: flex; justify-content: space-around; gap: 0.4rem; padding: 0.4rem 0 0.2rem; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
-    .p-name { font-size: var(--fs-l); }
-    .kind { justify-self: start; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
-    .kind[data-kind='quality'], .kind[data-kind='race'] { color: var(--accent-text); }
-    .steps { font: var(--fs-xs)/1.4 var(--font-mono); color: var(--text-secondary); overflow-wrap: anywhere; }
-    .rest { margin: 0; font-weight: 600; }
-    .tomorrow { border-top: 1px solid var(--border); padding-top: 0.5rem; }
+    .year { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; border-radius: var(--radius); background: var(--accent-fill); color: var(--on-accent); text-decoration: none; }
+    .year > span { display: grid; font-size: var(--fs-s); }
+    .year b { font-size: var(--fs-base); }
 
-    .cta { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .race-id { display: flex; align-items: center; gap: 1rem; }
-    .days { font-size: var(--fs-4xl); color: var(--accent); }
-    .race-id > div { display: grid; gap: 0.15rem; min-width: 0; }
-    .name { font-size: var(--fs-l); }
-    .race-stats { display: flex; gap: 2rem; flex-wrap: wrap; }
-    .race-stats > div, .vital { display: grid; gap: 0.25rem; align-content: start; }
+    .light { display: flex; align-items: center; gap: 0.8rem; padding: 0.75rem 0.9rem; border-radius: var(--radius); --lamp: var(--text-muted); background: color-mix(in srgb, var(--lamp) 13%, var(--surface-1)); }
+    .light[data-color='green'] { --lamp: var(--good); }
+    .light[data-color='orange'] { --lamp: var(--amber); }
+    .light[data-color='red'] { --lamp: var(--critical); }
+    .light i { flex: none; width: 24px; height: 24px; border: 4px solid color-mix(in srgb, var(--surface-1) 75%, transparent); border-radius: 50%; background: var(--lamp); }
+    .light div { display: grid; gap: 0.1rem; }
+    .light span { font-size: var(--fs-s); color: var(--text-secondary); }
 
-    .vitals.stale .grid4 { opacity: 0.55; }
-    .vitals.stale .grid4 .v, .vitals.stale .pill { color: var(--text-muted); }
-    .vitals.stale .pill { background: var(--surface-2); }
-    .grid4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
-    .pill { justify-self: start; font-size: var(--fs-xs); font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+    .session { display: grid; gap: 0.6rem; }
+    .session.more { padding-top: 0.9rem; border-top: 1px solid var(--border); }
+    .session.more .title { font-size: var(--fs-l); }
+    .session .title { margin-top: -0.35rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.3rem; }
+    .actions .btn { min-height: 46px; justify-content: center; text-decoration: none; }
+    @media (max-width: 600px) { .actions .primary { flex: 1; } }
+
+    .pill { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.65rem; border-radius: 999px; font-size: var(--fs-xs); font-weight: 700; background: var(--surface-2); color: var(--text-secondary); white-space: nowrap; }
     .pill[data-tone='good'] { color: var(--good-text); background: color-mix(in srgb, var(--good) 14%, transparent); }
     .pill[data-tone='warning'] { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
-    .pill[data-tone='critical'] { color: var(--critical-text); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+    .figures { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0.75rem; }
+    .figures div { display: grid; gap: 0.15rem; }
+    .figures dd { font: 700 var(--fs-xl)/1.1 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .figures dt { grid-row: 2; font-size: var(--fs-s); color: var(--text-muted); }
+    .findings { display: grid; gap: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--border); list-style: none; }
+    .findings li { display: flex; gap: 0.75rem; color: var(--good-text); }
+    .findings li.fix { color: var(--amber); }
+    .findings app-icon { box-sizing: border-box; width: 30px; height: 30px; padding: 7px; border-radius: 50%; background: var(--surface-2); }
+    .findings div { display: grid; gap: 0.1rem; color: var(--text-primary); font-size: var(--fs-m); }
+    .findings span { font-size: var(--fs-s); color: var(--text-secondary); }
 
-    .kpis {
-      display: grid; grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr)); color: inherit; text-decoration: none;
-      background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
-      box-shadow: inset 0 1px 0 var(--edge), var(--shadow);
-    }
-    .kpi { display: grid; gap: 0.3rem; align-content: start; padding: 1rem 1.1rem; box-shadow: -1px -1px 0 var(--border); }
-    .kpi.hero .v { font-size: var(--fs-4xl); }
-    .kpi.hero .v small { color: var(--accent); font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: max(0.45em, var(--fs-xs)); }
-    .kpi .v { font-size: var(--fs-2xl); }
-    .delta { font-size: var(--fs-s); font-weight: 600; color: var(--good-text); }
-    .delta.down { color: var(--serious); }
-    @media (max-width: 760px) {
-      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .kpi.hero { grid-column: 1 / -1; }
-    }
+    .feeling { gap: 0.4rem; }
+    .feeling h2 { font: 700 var(--fs-base)/1.35 var(--font-body); }
+    .scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 0.3rem; margin-top: 0.4rem; }
+    .scale button { min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-s); background: var(--surface-2); color: var(--text-primary); font: 700 var(--fs-m) var(--font-mono); cursor: pointer; }
+    .scale button:hover { border-color: var(--accent); }
+    .error { color: var(--critical-text); }
+    .tomorrow { gap: 0.5rem; }
+    .tomorrow app-icon { color: var(--text-muted); --icon: 1.4rem; }
 
-    .runs { gap: 0; }
-    .runs .head { margin-bottom: 0.4rem; }
-    .run {
-      display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 4.8rem 4.6rem 3.4rem; gap: 0.75rem; align-items: baseline;
-      padding: 0.6rem 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums;
-      color: inherit; text-decoration: none; min-height: 44px;
-    }
-    .run { margin: 0 -0.6rem; padding-inline: 0.6rem; border-radius: var(--radius-s); transition: background-color var(--dur-moyen) var(--ease-arrivee); }
-    .run:hover { background: var(--surface-2); }
-    .run:hover .run-name { color: var(--accent-text); }
-    .run-date { font-size: var(--fs-s); }
-    .run-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .run-stat { text-align: right; }
-    @media (max-width: 600px) {
-      .run { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 0.1rem; column-gap: 0.6rem; }
-      .run-date { grid-column: 1 / -1; font-size: var(--fs-s); }
-      .run-stat:last-child { display: none; }
-    }
-    .last-cond { display: grid; gap: 0.35rem; padding: 0 0 0.7rem; }
-    .highlights { gap: 1rem; }
-    .hl { display: grid; gap: 0.15rem; }
-    .hl.signature { margin: -0.5rem -0.6rem; padding: 0.5rem 0.6rem 0.6rem; border-radius: var(--radius-s); }
-    .new { margin-left: 0.3rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); letter-spacing: 0.04em; font-size: var(--fs-xs); }
-    .hl .v { font-size: var(--fs-2xl); }
+    .race-id { display: flex; align-items: center; gap: 0.9rem; color: inherit; text-decoration: none; }
+    .days { font-size: var(--fs-3xl); color: var(--accent); white-space: nowrap; }
+    .who { display: grid; gap: 0.15rem; min-width: 0; }
+    .strong-s { font-weight: 700; }
+    .strong-s[data-tone='good'] { color: var(--good-text); }
+    .strong-s[data-tone='warning'] { color: var(--warning); }
+    .strong-s[data-tone='critical'] { color: var(--critical-text); }
+    .frozen .days { color: var(--text-muted); }
+    .frozen .progress > span { background: var(--text-muted); }
+
+    .friend { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; }
+    .friend p { flex: 1; min-width: 0; font-size: var(--fs-m); color: var(--text-secondary); }
+    .friend p b { color: var(--text-primary); }
+    .avatar { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-weight: 700; color: var(--space-club); background: color-mix(in srgb, var(--space-club) 18%, transparent); }
+    .friend button { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 46px; padding: 0 0.9rem; border: 0; border-radius: 9px; font: 600 var(--fs-m) var(--font-body); color: var(--text-primary); background: color-mix(in srgb, var(--space-club) 22%, transparent); cursor: pointer; }
+    .friend button app-icon { color: var(--space-club); }
+    .friend button[aria-pressed='true'] { background: var(--space-club); color: var(--on-space-club); }
+    .friend button[aria-pressed='true'] app-icon { color: inherit; }
   `,
 })
 export class TodayPage {
   private readonly store = inject(DataService);
   protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
+  protected readonly friends = inject(FriendsService);
+  protected readonly pwa = inject(PwaService);
+  private readonly router = inject(Router);
   private readonly today = inject(PeriodService).today;
-  protected readonly motion = inject(MotionService);
+  private readonly iso = isoDay(this.today);
+  private readonly monday = weekOf(this.iso);
 
-  protected readonly Math = Math;
-  protected readonly km = km;
+  protected readonly SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   protected readonly num = num;
-  protected readonly fixed = fixed;
   protected readonly clock = clock;
-  protected readonly pace = pace;
-  protected readonly duration = duration;
-  protected readonly year = this.today.getFullYear();
-  protected fmtDate = (iso: string) => runDate.format(parseDay(iso));
+  protected readonly frozenAt = frozenAt;
+  protected readonly confidence = confidenceText;
+  protected readonly title = capital(longDate.format(this.today));
   protected fmtDay = (iso: string) => day(parseDay(iso));
-  protected shortDay = (d: Date) => day(d);
+  protected fmtRace = (iso: string) => capital(raceDate.format(parseDay(iso)));
 
   private readonly acts = this.store.activities;
+  protected readonly error = signal<string | null>(null);
 
-  protected readonly title = computed(() => {
-    const t = longDate.format(this.today);
-    return t.charAt(0).toUpperCase() + t.slice(1);
-  });
+  constructor() {
+    // Cartes des amis : une fois, discrètement
+    effect(() => {
+      if (!this.friends.available()) return;
+      untracked(() => {
+        if (!this.friends.cards()) void this.friends.loadCards();
+        if (!this.friends.reactions()) void this.friends.loadReactions();
+      });
+    });
+  }
 
-  private readonly lastRun = computed(() => this.acts().at(-1) ?? null);
-  /** Rapport des conditions de la dernière sortie (absent sur tapis) */
-  protected readonly hasConditions = computed(() => {
-    const a = this.lastRun();
-    return a ? this.sci.conditions(a) !== null : false;
+  // --- Moment -------------------------------------------------------------
+
+  private readonly soon = isoDay(addDays(this.today, 7));
+  /** Plan en cours : des séances cette semaine ou dans les sept jours (un plan qui commence dans un mois ne dit rien d'aujourd'hui) */
+  protected readonly hasPlan = computed(() => (this.sci.planMatch()?.sessions ?? []).some((s) => s.date >= this.monday && s.date <= this.soon));
+  protected readonly ranToday = computed(() => this.acts().filter((a) => a.date.slice(0, 10) === this.iso));
+  /** Séance réalisée par une sortie du jour */
+  private readonly doneMatch = computed<SessionMatch | null>(() => {
+    const ids = new Set(this.ranToday().map((a) => a.id));
+    return (this.sci.planMatch()?.sessions ?? []).find((s) => s.runs.some((id) => ids.has(id))) ?? null;
   });
+  private readonly doneRuns = computed(() => mainRuns(this.ranToday(), this.doneMatch(), this.acts()));
+  private readonly week = computed(() => this.weekAt(this.monday));
+
+  protected readonly moment = computed(() => momentOf({
+    frozen: this.sci.frozen(),
+    sunday: this.today.getDay() === 0,
+    ran: this.ranToday().length > 0,
+    linked: this.doneMatch() !== null,
+    race: this.doneRuns().some((a) => this.sci.types().get(a.id) === 'race'),
+    left: this.todo().some((s) => s.p.kind !== 'strength' && s.p.kind !== 'other'),
+    planned: !!this.week()?.rings.sessions.max,
+  }));
 
   protected readonly lede = computed(() => {
-    const wk = isoWeek(this.today);
-    const last = this.lastRun();
-    if (!last) return `Semaine ${wk}`;
-    const ago = Math.round((this.today.getTime() - parseDay(last.date).getTime()) / DAY_MS);
-    const when = ago === 0 ? "aujourd'hui" : ago === 1 ? 'hier' : `il y a ${ago} jours`;
-    return `Semaine ${wk} · dernière sortie ${when} : ${last.name || 'sortie'}, ${km(last.distanceKm)}`;
+    const n = this.next();
+    switch (this.moment()) {
+      case 'stale': return null;
+      case 'sunday': return 'Ta semaine est finie : le bilan.';
+      case 'after': return `${this.doneMatch() ? 'Séance' : this.sci.types().get(this.doneRuns()[0]?.id) === 'race' ? 'Course' : 'Sortie'} faite. ${n ? `Récupère, la prochaine est ${nextDay(n.p.date, this.today)}.` : 'Récupère bien.'}`;
+    }
+    const m = this.sci.planMatch();
+    const starts = m ? planWeekStarts(m) : [];
+    const i = starts.indexOf(this.monday);
+    const w = i >= 0 ? planWeekNumber(starts, i) : null;
+    const e = this.nextGoal();
+    const last = this.acts().at(-1);
+    return [
+      w ? `Semaine ${w.n} sur ${w.of}` : `Semaine ${isoWeek(this.today)}`,
+      e ? `${e.goal.name} ${e.daysLeft ? `dans ${e.daysLeft} jour${e.daysLeft > 1 ? 's' : ''}` : 'aujourd’hui'}`
+        : last ? `dernière sortie ${dayRef(parseDay(last.date), daysBetween(parseDay(last.date), this.today) <= 6)}, ${km(last.distanceKm)}` : null,
+    ].filter(Boolean).join(' · ');
   });
 
-  // Séance du jour : plan importé prioritaire, sinon calendrier COROS ; une fois faite, résumé de la sortie
-  protected readonly agenda = computed(() => {
-    const planned = this.sci.upcomingPlanned();
-    const today = isoDay(this.today);
-    const tomorrow = isoDay(addDays(this.today, 1));
-    const done = this.acts().filter((a) => a.date === today);
-    // La course d'abord, le renfo ensuite
-    const order = (list: PlannedSession[]) => [...list].sort((a, b) => Number(a.kind === 'strength') - Number(b.kind === 'strength'));
-    const todays = order(planned.filter((s) => s.date === today));
-    const next = order(planned.filter((s) => s.date === tomorrow));
-    // Rien de prévu nulle part : pas de carte (sauf une sortie faite alors qu'un plan existe)
-    if (!planned.length) return null;
-    return { done, today: todays, tomorrow: next };
-  });
-  /** Fiche d'une séance prévue (rapprochement du plan) */
-  protected sessionRoute = (s: PlannedSession) => {
+  // --- Avant la séance ----------------------------------------------------
+
+  /** Séances du jour pas encore faites, la course d'abord, le renfo ensuite */
+  protected readonly todo = computed(() => {
     const m = this.sci.planMatch();
-    return m ? sessionLink(m, sessionKey(s.date, s.name)) : null;
-  };
-  /** Anneaux de la semaine du plan (séances, km, minutes de qualité), si la semaine a des séances */
-  protected readonly weekRings = computed(() => {
+    const states = this.sci.planStates();
+    const { easyPace } = this.sci.loadRates();
+    return this.sci.upcomingPlanned()
+      .map((p) => ({ p, key: sessionKey(p.date, p.name) }))
+      .filter(({ p, key }) => p.date === this.iso && (states.get(key) ?? 'upcoming') === 'upcoming')
+      .sort((a, b) => Number(a.p.kind === 'strength') - Number(b.p.kind === 'strength'))
+      .map(({ p, key }) => {
+        const blocks = plannedBlocks(p, easyPace, this.sci.athlete().hrMax);
+        const target = plannedWork(p.steps)?.find((w) => w.pace)?.pace;
+        return {
+          p, key,
+          link: m ? sessionLink(m, key) : null,
+          slots: blocks && blocks.length > 1 ? alignSteps(blocks, null, []) : null,
+          line: [what(p), target ? `blocs à ${target[0] === target[1] ? pace(target[0]) : `${pace(target[0])}-${pace(target[1])}`} /km` : null].filter(Boolean).join(' · '),
+        };
+      });
+  });
+  /** Séance d'aujourd'hui faite un autre jour de la semaine */
+  protected readonly early = computed(() => (this.sci.planMatch()?.sessions ?? [])
+    .some((s) => s.date === this.iso && isRunning(s) && (s.state === 'done' || s.state === 'adapted')));
+
+  /** Prochaine séance de course, de demain à dans sept jours */
+  protected readonly next = computed(() => {
+    const states = this.sci.planStates();
+    const p = this.sci.upcomingPlanned()
+      .filter((s) => s.date > this.iso && s.date <= this.soon && s.kind !== 'strength' && s.kind !== 'other' && (states.get(sessionKey(s.date, s.name)) ?? 'upcoming') === 'upcoming')
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    return p ? { p, text: `${capital(nextDay(p.date, this.today))} : ${short(p)}` } : null;
+  });
+
+  protected readonly until = computed(() => untilDay(this.sci.asOf(), daysBetween(this.sci.asOf(), this.today) <= 6));
+
+  // --- Après la séance ----------------------------------------------------
+
+  protected readonly done = computed(() => {
+    const runs = this.doneRuns();
+    const a = [...runs].sort((x, y) => y.distanceKm - x.distanceKm)[0];
+    if (!a) return null;
+    const match = this.doneMatch();
+    const dist = runs.reduce((t, r) => t + r.distanceKm, 0);
+    const sec = runs.reduce((t, r) => t + r.durationSec, 0);
+    const steps = doneSteps(runs, this.sci.loadRates().easyPace);
+    const base = {
+      id: a.id, km: num(dist, 1), time: clock(sec), pace: pace(sec / dist), paceLabel: 'allure /km',
+      slots: steps && steps.length > 1 ? alignSteps(steps, null, []) : null,
+    };
+    const race = this.sci.raceReview(a)?.review;
+    if (race) {
+      const pill = race.record?.best ? { text: 'Record', tone: 'good' } : null;
+      return { ...base, slots: null, kicker: 'Course', pill, title: race.headline, text: race.record?.text ?? race.predicted?.text ?? race.recovery };
+    }
+    const blocks = blocksVerdict(match);
+    const review = this.sci.runReview(a);
+    const off = review?.fix.some((f) => f.id === 'easy-fast' || f.id === 'reps-fast' || f.id === 'plan');
+    const best = off ? review!.fix[0] : (review?.keep[0] ?? review?.fix[0]);
+    const global = match?.completion?.global;
+    const pill = !match ? (this.hasPlan() ? { text: 'Non prévue', tone: 'neutral' } : null)
+      : off || (global != null && global < 80) ? { text: 'Adaptée', tone: 'warning' }
+      : global != null ? { text: 'Dans la cible', tone: 'good' } : null;
+    return {
+      ...base, pill,
+      ...(blocks ? { pace: pace(blocks.pace), paceLabel: 'allure des blocs' } : {}),
+      kicker: this.sci.purpose(a).label,
+      title: blocks?.title ?? best?.text ?? 'Sortie faite',
+      text: blocks?.last ?? (best ? `${capital(best.proof)}.` : this.sci.purpose(a).text),
+    };
+  });
+
+  /** Sortie du jour à noter, ou déjà notée */
+  protected readonly feeling = computed(() => {
+    const a = this.moment() === 'stale' || !this.entries.available() ? null : this.ranToday().find((x) => this.doneRuns().includes(x)) ?? this.ranToday()[0];
+    return a ? { id: a.id, rpe: a.journal?.rpe ?? null } : null;
+  });
+  protected async rate(id: string, rpe: number): Promise<void> {
+    this.error.set(null);
+    try {
+      await this.entries.saveRunNote(id, { rpe });
+      await this.router.navigate(['/sortie', id, 'ressenti']);
+    } catch (e) {
+      this.error.set(errorList(e)[0]);
+    }
+  }
+
+  protected readonly tomorrow = computed(() => {
+    const date = isoDay(addDays(this.today, 1));
+    const list = this.sci.upcomingPlanned().filter((s) => s.date === date);
+    const run = list.find((s) => s.kind !== 'strength') ?? list[0];
+    return run ? { title: run.name, line: what(run), rest: false } : { title: 'Repos', line: this.next()?.text ?? '', rest: true };
+  });
+
+  // --- Semaine ------------------------------------------------------------
+
+  private weekAt(start: string) {
     const m = this.sci.planMatch();
     if (!m) return null;
-    const start = weekOf(isoDay(this.today));
-    const w = planWeek(m, start, new Map(this.sci.planCalendar().map((p) => [sessionKey(p.date, p.name), p])), this.acts(), this.sci.loadRates().easyPace);
-    return w.rings.sessions.max ? w.rings : null;
-  });
-  /** Fiche de l'objectif dont le plan est suivi */
-  protected readonly planLink = computed(() => {
-    const e = this.sci.firstUpcoming((g) => !!g.plan?.sessions.length);
-    return e ? ['/courses', e.goal.id] : null;
-  });
-  protected names = (list: PlannedSession[]) => list.map((s) => s.name).join(' + ');
-  /** Séances du plan que les sorties du jour réalisent, d'après le rapprochement (même vue que Journal › Plan) */
-  protected linkedTo(done: Activity[]): string {
-    const ids = new Set(done.map((a) => a.id));
-    const today = isoDay(this.today);
-    return (this.sci.planMatch()?.sessions ?? [])
-      .filter((s) => s.runs.some((id) => ids.has(id)))
-      .map((s) => (s.date === today ? s.name : `${s.name} (prévue ${this.fmtDate(s.date)})`))
-      .join(' + ');
+    return planWeek(m, start, new Map(this.sci.planCalendar().map((p) => [sessionKey(p.date, p.name), p])), this.acts(), this.sci.loadRates().easyPace);
   }
-  protected kindLabel = (s: PlannedSession) => (s.kind ? PLAN_KIND_LABELS[s.kind] : 'Calendrier COROS');
-  protected sessionLine = (s: PlannedSession) =>
-    [s.durationSec ? duration(s.durationSec) : null, s.distanceKm ? `${num(s.distanceKm, 1)} km` : null, s.phase ?? null].filter(Boolean).join(' · ');
+  private readonly weekSum = computed(() => summarize(inRange(this.acts(), startOfWeek(this.today), addDays(this.today, 1))));
+  protected readonly days = computed(() => weekDays(this.sci.planMatch(), new Set(this.acts().map((a) => a.date.slice(0, 10))), this.iso, isoDay(this.sci.asOf())));
+  protected readonly weekLine = computed(() => {
+    const r = this.week()?.rings;
+    const s = this.weekSum();
+    return r?.sessions.max
+      ? `${r.sessions.value} séance${r.sessions.value > 1 ? 's' : ''} sur ${r.sessions.max} · ${r.km.value} km sur ${r.km.max}`
+      : `${s.count} sortie${s.count > 1 ? 's' : ''} · ${km(s.km)}`;
+  });
 
+  protected readonly weekReview = computed(() => {
+    const w = this.week();
+    const r = this.sci.planReview(this.monday, this.iso);
+    if (!w) return null;
+    const { rings } = w;
+    const fix = (r?.fix ?? []).map((f) => ({ ...f, fix: true }));
+    const keep = (r?.keep ?? []).map((f) => ({ ...f, fix: false }));
+    return {
+      rings, time: duration(this.weekSum().sec), title: weekTitle(rings.sessions.value, rings.sessions.max),
+      // Trois constats, dont un à corriger s'il y en a
+      findings: [...keep.slice(0, fix.length ? 2 : 3), ...fix].slice(0, 3),
+    };
+  });
+  protected readonly nextWeek = computed(() => {
+    const w = this.weekAt(isoDay(addDays(parseDay(this.monday), 7)));
+    if (!w?.rings.sessions.max) return null;
+    const keys = w.sessions.filter((s) => s.isKey).slice(0, 3).map((s) => s.name);
+    return {
+      title: nextWeekTitle({ km: w.rings.km.max, sessions: w.rings.sessions.max }, this.week()?.rings.km.max ?? 0),
+      line: [w.phase, ...keys].filter(Boolean).join(' · '),
+    };
+  });
+
+  // --- Course, amis, année ------------------------------------------------
+
+  /** Prochaine vraie course (le test de fin d'un cycle s'affiche dans la carte du cycle) */
+  protected readonly nextGoal = computed(() => this.sci.firstUpcoming((g) => !g.cycle));
   /** Sans course à venir : le cycle en cours (ou le prochain) */
   protected readonly cycleNow = computed(() => {
     const c = currentCycle(this.sci.cycles(), this.store.data()?.goals ?? [], this.today);
-    if (!c) return null;
-    const st = this.sci.cycleState(c);
-    return { c, st, t: this.sci.cycleTracking(c), wait: Math.max(0, Math.round((parseDay(c.start).getTime() - this.today.getTime()) / DAY_MS)) };
+    return c ? { c, st: this.sci.cycleState(c), t: this.sci.cycleTracking(c), wait: daysBetween(this.today, parseDay(c.start)) } : null;
   });
 
-  // Prochaine course
-  /** Prochaine vraie course (le test de fin d'un cycle s'affiche dans la carte du cycle) */
-  protected readonly nextGoal = computed(() => this.sci.firstUpcoming((g) => !g.cycle));
+  protected readonly friend = computed(() => (this.friends.available() ? friendRun(this.friends.cards(), this.today) : null));
+  /** Encouragement posé sur la semaine de l'ami, comme dans le Fil du Club */
+  private readonly cheerItem = computed(() => `week:${weekOf(this.friend()?.date ?? this.iso)}`);
+  protected readonly cheered = computed(() => !!this.friends.reactions()?.given.some((g) => g.to === this.friend()?.id && g.item === this.cheerItem()));
+  protected cheer(): void {
+    void this.friends.react(this.friend()!.id, this.cheerItem(), this.cheered() ? null : 'heart');
+  }
 
-  // Forme du jour
-  protected readonly health = computed(() => {
-    const h = this.store.data()?.health;
-    return h ? healthNow(h) : null;
-  });
-  /** Préparation : score de la source, sinon estimée (l'API Google Health ne la fournit pas) */
-  protected readonly readiness = computed(() => {
-    const h = this.store.data()?.health, now = this.health();
-    return h && now ? readinessFor(h, now.date) : null;
-  });
-  /** Âge de la donnée de santé (sans santé : de l'instantané) */
-  protected readonly age = computed(() => {
-    const h = this.health();
-    if (h) return dataAge(h.date, this.today);
-    const g = this.store.generatedAt();
-    return g ? dataAge(new Date(g), this.today) : null;
-  });
-  protected readonly hrvState = computed(() => hrvStatus(this.health()?.hrv));
-  protected readonly rhrState = computed(() => rhrStatus(this.health()?.rhr));
-  protected readonly pmcNow = computed(() => pmc(this.acts(), this.today).at(-1) ?? null);
-  protected readonly fresh = computed(() => freshnessState(this.pmcNow()?.tsb ?? 0));
-
-  // Année en cours
-  private readonly yearStart = new Date(this.year, 0, 1);
-  protected readonly ytd = computed(() => summarize(inRange(this.acts(), this.yearStart, addDays(this.today, 1))));
-  protected readonly ytdDiff = computed(() => {
-    const prev = summarize(inRange(this.acts(), new Date(this.year - 1, 0, 1), addDays(new Date(this.year - 1, this.today.getMonth(), this.today.getDate()), 1)));
-    return prev.count ? this.ytd().km - prev.km : null;
-  });
-  protected readonly projection = computed(() => yearProjection(this.acts(), this.today));
-  protected readonly week = computed(() => summarize(inRange(this.acts(), startOfWeek(this.today), addDays(this.today, 1))));
-
-  protected readonly latest = computed(() => [...this.acts()].reverse().slice(0, 5));
-
-  /** Trois moments forts de l'année : la plus longue sortie, la meilleure allure sur la plus longue distance courue, la plus grosse semaine */
-  protected readonly highlights = computed(() => {
-    const acts = inRange(this.acts(), this.yearStart, addDays(this.today, 1));
-    if (!acts.length) return [];
-    const describe = (a: Activity) => `${a.name || 'Sortie'} · ${day(parseDay(a.date))}`;
-    // Battu ces 7 derniers jours : moment signature (joué une fois)
-    const recent = (d: Date) => this.today.getTime() - d.getTime() < 7 * DAY_MS;
-    const out: { label: string; value: string; detail: string; recent: boolean }[] = [];
-    const longest = maxBy(acts, (a) => a.distanceKm)!;
-    out.push({ label: 'Plus longue sortie', value: km(longest.distanceKm), detail: describe(longest), recent: recent(parseDay(longest.date)) });
-    for (const [label, min] of [['semi', 21.0975], ['10 km', 10], ['5 km', 5]] as const) {
-      const a = fastestOver(acts, min);
-      if (a) {
-        out.push({ label: `Meilleure allure ≥ ${label}`, value: `${pace(a.durationSec / a.distanceKm)} /km`, detail: describe(a), recent: recent(parseDay(a.date)) });
-        break;
-      }
-    }
-    const weeks = weekly(acts, this.today, isoWeek(this.today) + 1).filter((w) => w.count);
-    const best = maxBy(weeks, (w) => w.km);
-    if (best) out.push({ label: 'Plus grosse semaine', value: km(best.km), detail: `semaine du ${day(best.start)} · ${best.count} sorties`, recent: recent(best.start) && best.start <= this.today });
-    return out;
-  });
-
-  protected readonly brief = computed<Brief | null>(() => {
-    const points: string[] = [];
-    const n = this.pmcNow();
-    const hrv = this.hrvState();
-    const parts: string[] = [];
-    if (n) parts.push(`fraîcheur ${n.tsb > 0 ? '+' : ''}${num(n.tsb)} (${this.fresh().label.toLowerCase()})`);
-    if (hrv) parts.push(`VFC ${hrv.label.toLowerCase()}`);
-    const rhr = this.rhrState();
-    if (rhr && rhr.tone !== 'good') parts.push(`FC de repos ${rhr.label}`);
-    let title = 'Ta journée';
-    let stale = false;
-    const v = dayVerdict({
-      age: this.age(),
-      freshLabel: this.fresh().label,
-      freshTone: this.fresh().tone,
-      freshText: this.fresh().text,
-      hrvTone: hrv?.tone,
-      rhrTone: rhr?.tone,
-      readiness: this.readiness()?.score ?? null,
-      parts,
-    });
-    if (v) {
-      title = v.title;
-      stale = v.stale;
-      points.push(v.line);
-    }
-    const g = this.nextGoal();
-    if (g) {
-      points.push(
-        `${g.goal.name} dans ${g.daysLeft} jour${g.daysLeft > 1 ? 's' : ''} : niveau ${clock(g.predicted)} le jour J, confiance ${confidenceText(g)}` +
-          (g.goal.targetSec ? ` pour ${clock(g.goal.targetSec)} (${g.verdict.label.toLowerCase()}).` : ` (${g.verdict.label.toLowerCase()}).`),
-      );
-    }
-    const y = this.ytd();
-    const d = this.ytdDiff();
-    points.push(
-      `${this.year} : ${km(y.km)}` +
-        (d !== null ? `, ${d >= 0 ? `${km(d)} d'avance` : `${km(-d)} de retard`} sur ${this.year - 1} à la même date` : '') +
-        `, fin d'année vers ${km(this.projection().projected)}.`,
-    );
-    return { title, points, stale };
+  protected readonly review = computed(() => {
+    const year = yearInReview(this.today);
+    if (year === null) return null;
+    const s = summarize(inRange(this.acts(), new Date(year, 0, 1), new Date(year + 1, 0, 1)));
+    if (!s.count) return null;
+    const records = yearRecords(this.acts(), year).filter((r) => r.pr).length;
+    return { year, line: [km(Math.round(s.km)), `${s.count} sorties`, records ? `${records} record${records > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') };
   });
 }
 
-/** Numéro de semaine ISO 8601 */
-function isoWeek(d: Date): number {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const dayNum = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  return Math.ceil(((t.getTime() - yearStart.getTime()) / DAY_MS + 1) / 7);
-}
+/** « 58 min · 10,7 km » */
+const what = (p: PlannedSession) => [p.durationSec ? duration(p.durationSec) : null, p.distanceKm ? `${num(p.distanceKm, 1)} km` : null].filter(Boolean).join(' · ');
+/** « Footing · 45 min », sans répéter une durée déjà dans le nom */
+const short = (p: PlannedSession) => (/\d/.test(p.name) || !p.durationSec ? p.name : `${p.name}, ${duration(p.durationSec)}`);
