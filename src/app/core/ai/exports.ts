@@ -19,7 +19,7 @@ import { currentWeekly } from '../plan';
 import { PlanKind, PlanSession, TrainingPlan } from '../../../engine/plan/plan';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace, signedPct } from './md';
 import {
-  AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, healthSection, keySessions, levelSection, runRow, similarRuns,
+  AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, feelingSection, healthSection, keySessions, levelSection, runRow, similarRuns,
   followSection, qualityLevelsSection, runQualitiesSection, runReviewSection, thresholds, trainingSection, typeLabel, weeks,
 } from './context';
 
@@ -178,13 +178,14 @@ const GENERIC = new Set(['course', 'seuil', 'sortie', 'sortie longue', 'footing'
 
 /**
  * Les textes repris des calculs (notes des modèles, conseils, leçons) citent parfois une sortie par son nom libre, qui
- * peut contenir un prénom ou un lieu : il est remplacé par « une sortie », sauf pour les courses (nom d'épreuve).
+ * peut contenir un prénom ou un lieu : il est remplacé par « une sortie », sauf pour les courses (nom d'épreuve ; pas une
+ * sortie passée « course » à la main, dont le nom reste libre).
  */
 export function scrubNames(text: string, input: AiInput): string {
   const names = new Set<string>();
   for (const a of input.acts) {
     const name = a.name?.trim();
-    if (!name || name.length < 5 || a.result || input.types.get(a.id) === 'race' || GENERIC.has(name.toLowerCase())) continue;
+    if (!name || name.length < 5 || a.result || (input.types.get(a.id) === 'race' && a.journal?.type !== 'race') || GENERIC.has(name.toLowerCase())) continue;
     names.add(name);
   }
   // Les plus longs d'abord : « Boucle du parc 2 » avant « Boucle du parc »
@@ -416,6 +417,7 @@ export function runExport(a: Activity, input: AiInput, opts: AiOptions, conditio
   doc.h(2, 'La sortie');
   runFacts(doc, a, input);
   officialResult(doc, a);
+  feelingSection(doc, a, opts);
   lapsSection(doc, a, opts);
   intensitySection(doc, a, input);
   durabilitySection(doc, a);
@@ -858,7 +860,8 @@ export function debriefExport(e: GoalEvaluation, d: RaceDebrief, input: AiInput,
   ]);
   doc.use('prediction', 'vdot');
   officialResult(doc, a);
-  if (g.debrief?.notes?.length) doc.h(3, 'Mon ressenti').list(g.debrief.notes.map(inline));
+  if (g.debrief?.notes?.length) doc.h(3, 'Mes notes sur la course').list(g.debrief.notes.map(inline));
+  feelingSection(doc, a, opts);
 
   if (opts.detail === 'full' && d.kms.length) {
     doc.h(3, 'Kilomètre par kilomètre face au plan de la veille');

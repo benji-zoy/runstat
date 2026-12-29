@@ -173,7 +173,7 @@ export function runnerCard({ acts: all, types, sex, chip, today, ctx }: RunnerCa
     : !before.length ? 'first'
     : km > Math.max(...byYear.values()) ? 'record' : null;
 
-  const perfs = racePerformances(acts.filter((a) => types.get(a.id) === 'race' || a.result), sex, chip);
+  const perfs = racePerformances(acts.filter((a) => types.get(a.id) === 'race'), sex, chip);
   const ffa = perfs.map((p) => p.grade.level).sort((a, b) => levelRank(a) - levelRank(b))[0] ?? null;
   return {
     year,

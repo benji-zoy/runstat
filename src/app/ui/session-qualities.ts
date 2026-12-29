@@ -1,9 +1,13 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Activity } from '../core/models';
 import { ScienceService } from '../core/science.service';
 import { QUALITY_INFO, Quality, QualityDose } from '../core/qualities';
 import { num } from '../core/format';
+import { BAND, blockGauges, verdictTitle } from '../core/run-review';
+import { scoreColor, sessionLink } from '../core/plan-view';
 import { FindingsComponent } from './findings';
+import { IconComponent } from './icon';
 
 /** Qualité en toutes lettres, avec son article, et « acquis » accordé */
 const THE: Record<Quality, string> = {
@@ -16,6 +20,8 @@ const ACQUIRED: Record<Quality, string> = {
 /** Apport d'une sortie pour la course : séance clé dès 20 % de ce que la course demande en une semaine, utile dès 8 % */
 export const KEY_SHARE = 0.2;
 export const USEFUL_SHARE = 0.08;
+/** Jauges de blocs affichées au plus : au-delà, la fiche de la séance donne le tableau entier */
+const MAX_GAUGES = 10;
 
 /** Part de la semaine type en mots : « la moitié », « un tiers »… */
 function fraction(r: number): string {
@@ -23,25 +29,42 @@ function fraction(r: number): string {
     : r >= 0.3 ? 'un tiers de' : r >= 0.2 ? 'un quart de' : r >= 0.1 ? 'un dixième de' : 'une petite part de';
 }
 
-/** « Ce que cette sortie a travaillé » : une barre par qualité, avec ce qui la justifie (docs/spec-qualites.md, lot 1) */
+/**
+ * Verdict d'une sortie d'entraînement : réussie ou non, blocs face à la cible, à garder, à corriger, apport pour la course ;
+ * puis, replié, « Ce que cette sortie a travaillé », une barre par qualité (docs/spec-qualites.md, lot 1)
+ */
 @Component({
   selector: 'app-session-qualities',
-  imports: [FindingsComponent],
+  imports: [FindingsComponent, IconComponent, RouterLink],
   template: `
     @if (view(); as v) {
       <section class="card">
-        <span class="label">Ce que cette sortie a travaillé{{ v.estimated ? ' · estimé, sans fichier FIT' : '' }}</span>
-        <p class="summary"><b>{{ v.purpose.label }}.</b> {{ v.purpose.text }}</p>
-        @if (v.apport; as ap) {
-          <div class="apport">
-            <span class="tag" [class]="ap.kind">{{ ap.word }}</span>
-            <span class="muted">pour {{ ap.goal }}</span>
-            <p>{{ ap.text }}</p>
+        <div class="top">
+          <span class="label">Verdict</span>
+          @if (v.plan; as p) {
+            <a class="score" [attr.data-color]="p.color" [routerLink]="p.route">{{ p.global }} % du plan</a>
+          }
+        </div>
+        <h2>{{ v.title ?? v.purpose.label }}</h2>
+        <p class="summary">{{ v.purpose.text }}</p>
+        @if (v.gauges; as g) {
+          <div class="gauges">
+            @for (b of g.rows; track b.n) {
+              <span class="g-name">Bloc {{ b.n }}</span>
+              <span class="gauge" aria-hidden="true"><i class="band" [style.left.%]="band[0]" [style.right.%]="100 - band[1]"></i><i class="dot" [class.off]="!b.ok" [style.left.%]="b.pos"></i></span>
+              <span class="g-v">{{ b.value }}<span class="sr-only">{{ b.ok ? ' dans la cible' : ' hors cible' }}</span></span>
+            }
           </div>
+          <p class="muted note">Zone claire : la cible, {{ g.target }}@if (g.more) { . Et {{ g.more }} autre{{ g.more > 1 ? 's' : '' }} : <a [routerLink]="v.route">voir la séance</a> }</p>
         }
         @if (v.review; as r) {
           <app-findings [keep]="r.keep" [fix]="r.fix" />
         }
+        @if (v.apport; as ap) {
+          <p class="summary"><b>Pour {{ ap.goal }}.</b> {{ ap.text }}</p>
+        }
+        <details class="fold-row">
+        <summary>Ce que cette sortie a travaillé<span class="muted">{{ v.estimated ? 'estimé, sans fichier FIT' : v.main }}</span><app-icon name="plus" /></summary>
         <ul>
           @for (d of v.rows; track d.quality) {
             <li>
@@ -81,7 +104,8 @@ function fraction(r: number): string {
             dose tenue chaque semaine).</p>
           <p>À garder, à corriger : face à la séance prévue si elle est liée au plan (note, blocs dans la cible), footing sous ta FC
             LT1, dernier bloc face aux premiers, fin d'une sortie longue et dérive de la FC à allure égale, séance dure au lendemain
-            d'une autre hors du plan.</p>
+            d'une autre hors du plan. Le titre du verdict dit l'apport pour la course, puis le premier de ces points.</p>
+        </details>
         </details>
       </section>
     }
@@ -90,13 +114,21 @@ function fraction(r: number): string {
     .card { display: grid; gap: 0.6rem; }
     .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .summary { margin: 0; }
-    .apport { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; padding: 0.6rem 0.75rem; border-radius: var(--radius-s); background: var(--surface-2); }
-    .apport p { margin: 0; flex-basis: 100%; font-size: 0.92rem; }
-    .tag { font: 700 var(--fs-xs) var(--font-body, inherit); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.15rem 0.5rem; border-radius: 999px; }
-    .tag.key { background: var(--accent-fill); color: var(--on-accent); }
-    .tag.useful { border: 1px solid var(--accent); color: var(--accent-text); }
-    .tag.keep { border: 1px solid var(--border); color: var(--text-muted); }
-    app-findings { display: block; padding-bottom: 0.7rem; border-bottom: 1px solid var(--border); }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; min-height: 28px; }
+    .score { padding: 0.25rem 0.7rem; border-radius: 999px; font-size: var(--fs-s); font-weight: 600; text-decoration: none; color: var(--good-text); background: color-mix(in srgb, var(--good) 14%, transparent); }
+    .score:not([data-color='green']) { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+    .gauges { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.4rem 0.8rem; font-size: var(--fs-m); }
+    .g-name { color: var(--text-secondary); }
+    .g-v { font: 600 var(--fs-m) var(--font-mono); text-align: right; }
+    .gauge { position: relative; height: 1.4rem; border-radius: 6px; background: var(--surface-2); }
+    .gauge i { position: absolute; }
+    .gauge .band { top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--accent-fill) 24%, transparent); }
+    .gauge .dot { top: 50%; width: 0.75rem; height: 0.75rem; margin: -0.375rem 0 0 -0.375rem; border-radius: 50%; background: var(--accent); }
+    .gauge .dot.off { background: var(--amber); }
+    .note { margin: 0; font-size: var(--fs-s); }
+    .note a { color: var(--accent-text); }
+    .fold-row { margin-bottom: -0.6rem; }
+    .fold-row .method { margin-top: 0.8rem; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
     li { display: grid; grid-template-columns: minmax(7.5rem, 10rem) 1fr auto; align-items: center; gap: 0.15rem 0.75rem; }
     li small { grid-column: 1 / -1; font-size: 0.8rem; }
@@ -111,6 +143,7 @@ export class SessionQualitiesComponent {
   private readonly sci = inject(ScienceService);
   readonly activity = input.required<Activity>();
   protected readonly info = QUALITY_INFO;
+  protected readonly band = BAND;
 
   protected readonly view = computed(() => {
     const a = this.activity();
@@ -118,19 +151,32 @@ export class SessionQualitiesComponent {
     // Descente : seulement en trail ; le reste dès qu'il y a une dose
     const rows = q.doses.filter((d) => d.dose >= (d.quality === 'economy' ? 0.5 : 1) && (d.quality !== 'descent' || a.kind === 'trail'));
     if (!rows.length) return null;
+    const apport = this.apport(a);
+    const review = this.sci.runReview(a);
+    const plan = this.sci.planMatch();
+    const session = plan?.sessions.find((s) => s.runs.includes(a.id)) ?? null;
+    const global = session?.completion?.global ?? null;
+    const route = plan && session ? sessionLink(plan, session.key) : null;
+    const all = blockGauges(session?.completion?.checks, this.sci.athlete().hrMax);
+    const main = rows.reduce((x, y) => (this.ratio(y) > this.ratio(x) ? y : x));
     return {
+      title: verdictTitle(apport?.kind ?? null, global, review),
+      plan: global !== null ? { global, route, color: scoreColor(global) } : null,
+      route,
+      gauges: all && { ...all, rows: all.rows.slice(0, MAX_GAUGES), more: Math.max(0, all.rows.length - MAX_GAUGES) },
+      main: QUALITY_INFO[main.quality].label.toLowerCase(),
       rows,
       ...this.sci.hrLimits(),
       estimated: q.estimated,
       purpose: this.sci.purpose(a),
       reference: this.sci.thresholdLabel(),
-      apport: this.apport(a),
-      review: this.sci.runReview(a),
+      apport,
+      review,
     };
   });
 
   /**
-   * « Séance clé pour 10 km du Lac — Elle fait avancer le seuil, ta qualité la plus en retard pour cette course (39 % du niveau
+   * « Pour 10 km du Lac. Elle fait avancer le seuil, ta qualité la plus en retard pour cette course (39 % du niveau
    * visé) : 24 min, les deux tiers de ce qu'il te faut par semaine (35 min). »
    */
   private apport(a: Activity) {
@@ -150,11 +196,10 @@ export class SessionQualitiesComponent {
           : it.level < 0.6 ? `Elle fait avancer ${THE[q]}, encore en retard pour cette course (${lvl} % du niveau visé)`
             : `Elle fait surtout avancer ${THE[q]} (${lvl} % du niveau visé)`;
     const share = r.c.share;
-    const kind = share >= KEY_SHARE ? 'key' : share >= USEFUL_SHARE ? 'useful' : 'keep';
+    const kind = share >= KEY_SHARE ? 'key' as const : share >= USEFUL_SHARE ? 'useful' as const : 'keep' as const;
     return {
       goal: r.goal.name,
       kind,
-      word: kind === 'key' ? 'Séance clé' : kind === 'useful' ? 'Utile' : 'Entretien',
       text: `${lead} : ${Math.round(top.dose)} min, ${fraction(top.dose / top.weekly)} ce qu'il te faut par semaine (${Math.round(top.weekly)} min).`,
     };
   }

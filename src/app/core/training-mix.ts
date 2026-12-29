@@ -28,7 +28,7 @@ export function classOfRun(a: Activity, type: SessionType | undefined): PaceClas
   if (type === 'interval' || type === 'tempo') return 'quality';
   // Une sortie porte souvent le nom de la séance prévue (« Côte 8 × 120 m », « Sortie longue courte ») : sans FIT,
   // le nom reconnaît mieux la qualité que la FC moyenne, diluée par les récupérations
-  const named = inferKind(a.name);
+  const named = a.journal?.type ? null : inferKind(a.name);
   if (named === 'quality') return 'quality';
   if (type === 'long' || named === 'long') return 'long';
   return 'easy';

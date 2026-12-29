@@ -23,6 +23,9 @@ describe('tracé partagé : seule une course déclarée', () => {
     expect(declaredRace(withResult, [], acts)).toEqual({ event: withResult.result!.event, officialSec: withResult.result!.officialSec ?? null });
     const pending = { ...withResult, result: { ...withResult.result!, pending: true, officialSec: null } };
     expect(declaredRace(pending, [], acts)?.officialSec).toBeNull();
+    // Corrigée à la main en séance : plus une course ; le type « course » seul ne la déclare pas
+    expect(declaredRace({ ...withResult, journal: { type: 'tempo' } }, [], acts)).toBeNull();
+    expect(declaredRace({ ...acts[0], result: undefined, journal: { type: 'race' } }, [], acts)).toBeNull();
   });
 
   it('la sortie d’un objectif passé est déclarée, avec son temps puce', () => {

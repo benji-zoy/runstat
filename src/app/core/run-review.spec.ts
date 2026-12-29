@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SessionMatch } from '../../engine/plan/match';
 import { Activity } from './models';
 import { Quality, SessionQualities } from './qualities';
-import { blockFade, halves, raceReview, runReview, sessionPurpose, splitLimit } from './run-review';
+import { BAND, blockFade, blockGauges, halves, raceReview, runReview, sessionPurpose, splitLimit, verdictTitle } from './run-review';
 
 const act = (extra: Partial<Activity> = {}): Activity => ({
   id: 'a', sportType: 100, kind: 'road', date: '2026-12-15', name: 'Sortie', start: null, durationSec: 3600, distanceKm: 10, avgHr: 150,
@@ -66,6 +66,45 @@ describe('séance devinée', () => {
     const strides = [0, 1, 2, 3].map((k) => [k * 200, 100, 20, 5, 160, k * 80]);
     expect(sessionPurpose(easyFit([2800, 100, 0], strides), 'interval', q({ economy: 2 })).label).toBe('Footing avec accélérations');
     expect(sessionPurpose(act(), 'easy', q()).label).toBe('Footing');
+  });
+
+  it('type corrigé à la main : il l\'emporte sur le nom et sur les doses', () => {
+    const fixed = (type: 'easy' | 'long' | 'interval') => act({ name: 'Côtes 6 × 1 min', journal: { type } });
+    expect(sessionPurpose(fixed('easy'), 'easy', q({ threshold: 24 })).label).toBe('Footing');
+    expect(sessionPurpose(fixed('long'), 'long', q()).label).toBe('Sortie longue');
+    expect(sessionPurpose(fixed('interval'), 'interval', q({}, 'repeats')).label).toBe('Séance de côtes');
+  });
+});
+
+describe('verdict', () => {
+  const f = (...ids: string[]) => ids.map((id) => ({ id })) as never;
+
+  it('apport, puis tenue de la séance', () => {
+    expect(verdictTitle('key', 96, { keep: f('plan'), fix: f() })).toBe('Séance clé, réussie');
+    expect(verdictTitle('key', 96, { keep: f(), fix: f('reps-fast') })).toBe('Séance clé, trop rapide');
+    expect(verdictTitle('useful', 60, { keep: f(), fix: f() })).toBe('Séance utile, en dessous du prévu');
+    expect(verdictTitle('keep', null, { keep: f(), fix: f('hard-row') })).toBe('Sortie d\'entretien, avec un point à corriger');
+    expect(verdictTitle('keep', null, { keep: f(), fix: f() })).toBe('Sortie d\'entretien');
+    expect(verdictTitle(null, null, { keep: f('easy-fast'), fix: f() })).toBe('Sortie réussie');
+    expect(verdictTitle(null, null, null)).toBeNull();
+  });
+
+  it('jauges : la cible au centre, un bloc manqué ou sans cible écarté', () => {
+    const c = (planned: object, done: object | null, extra: object = {}) => ({ planned, done, status: 'ok', ...extra }) as never;
+    const g = blockGauges([
+      c({ pace: [250, 260] }, { pace: 250, m: 1000 }), c({ pace: [250, 260] }, { pace: 260, m: 1000 }),
+      c({ pace: [250, 260] }, { pace: 200, m: 1000 }, { status: 'fast' }), c({ pace: [250, 260] }, null), c({}, { pace: 300, m: 1000 }),
+    ], 190)!;
+    expect(g.rows.map((r) => r.n)).toEqual([1, 2, 3]);
+    expect(g.rows[0].pos).toBeCloseTo(BAND[0]);
+    expect(g.rows[1].pos).toBeCloseTo(BAND[1]);
+    expect(g.rows[2]).toMatchObject({ pos: 3, ok: false, value: '3:20' });
+    expect(g.target).toBe('4:10 à 4:20 /km');
+    // Allure visée en un seul chiffre : au milieu de la zone ; en zone 5, la FC max sert de plafond
+    expect(blockGauges([c({ pace: [250, 250] }, { pace: 250, m: 1000 })], 190)!.rows[0].pos).toBeCloseTo(50);
+    expect(blockGauges([c({ zone: 5 }, { pace: 220, m: 800 }, { hr: { bpm: 180, by: 'peak' } })], 190)!.target).toMatch(/ à 190 bpm$/);
+    expect(blockGauges([c({}, { pace: 300, m: 1000 })], 190)).toBeNull();
+    expect(blockGauges(null, 190)).toBeNull();
   });
 });
 

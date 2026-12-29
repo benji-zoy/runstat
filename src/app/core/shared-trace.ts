@@ -13,6 +13,8 @@ export interface DeclaredRace {
  * ouvre le partage du tracé avec les amis.
  */
 export function declaredRace(a: Activity, goals: Goal[], acts: Activity[]): DeclaredRace | null {
+  // Type corrigé à la main : ce n'était pas une course
+  if (a.journal?.type && a.journal.type !== 'race') return null;
   if (a.result) return { event: a.result.event || a.name, officialSec: a.result.officialSec ?? null };
   for (const g of goals) {
     if (goalResult(g, acts)?.id === a.id) return { event: g.name, officialSec: g.debrief?.chipSec ?? null };

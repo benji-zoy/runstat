@@ -54,7 +54,7 @@ export function buildFriendCard(input: CardInput, updatedAt: string): FriendCard
 }
 
 function records({ acts, types, sex, chip, predicted, today, birthday }: CardInput): CardRecords {
-  const races = acts.filter((a) => types.get(a.id) === 'race' || a.result);
+  const races = acts.filter((a) => types.get(a.id) === 'race');
   const perfs = racePerformances(races, sex, chip);
   const best = new Map<number, (typeof perfs)[number]>();
   for (const p of perfs) if (!best.get(p.distM) || p.sec < best.get(p.distM)!.sec) best.set(p.distM, p);
@@ -133,7 +133,7 @@ export function career({ acts, types, sex, chip, today }: CardInput): CardCareer
     const tot = inYear.reduce((t, a) => ({ km: t.km + a.distanceKm, min: t.min + a.durationSec / 60, dplus: t.dplus + (a.elevGain ?? 0) }), { km: 0, min: 0, dplus: 0 });
     const efforts = bestEfforts(inYear, parseDay(to <= todayIso ? to : todayIso), null, false);
     const best = new Map<number, number>();
-    for (const p of racePerformances(inYear.filter((a) => types.get(a.id) === 'race' || a.result), sex, chip)) {
+    for (const p of racePerformances(inYear.filter((a) => types.get(a.id) === 'race'), sex, chip)) {
       if (!best.has(p.distM) || p.sec < best.get(p.distM)!) best.set(p.distM, p.sec);
     }
     const y: CardCareerYear = {

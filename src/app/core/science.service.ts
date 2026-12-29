@@ -41,8 +41,8 @@ export class ScienceService {
   readonly sources = computed(() => sourcesOf(this.store.data()));
   readonly caps = computed(() => CAPABILITIES[this.sources().activities]);
   readonly healthLabel = computed(() => HEALTH_LABELS[this.sources().health]);
-  /** Types de séance ; la sortie d'un objectif passé est une course, quel que soit son nom */
-  readonly types = computed<Map<string, SessionType>>(() => {
+  /** Types reconnus, avant toute correction ; la sortie d'un objectif passé est une course, quel que soit son nom */
+  readonly detectedTypes = computed<Map<string, SessionType>>(() => {
     const acts = this.store.activities();
     const types = classifyAll(acts, this.athlete());
     for (const g of this.store.data()?.goals ?? []) {
@@ -51,8 +51,12 @@ export class ScienceService {
     }
     // Une sortie déclarée course officielle (classement saisi, même à compléter), ou marquée « course » dans Strava, est une course
     for (const a of acts) if (a.result || a.race) types.set(a.id, 'race');
-    // Le type corrigé par l'athlète l'emporte sur toute détection
-    for (const a of acts) if (a.journal?.type) types.set(a.id, a.journal.type);
+    return types;
+  });
+  /** Types de séance : le type corrigé par l'athlète l'emporte sur toute détection */
+  readonly types = computed<Map<string, SessionType>>(() => {
+    const types = new Map(this.detectedTypes());
+    for (const a of this.store.activities()) if (a.journal?.type) types.set(a.id, a.journal.type);
     return types;
   });
 

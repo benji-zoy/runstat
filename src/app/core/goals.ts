@@ -475,7 +475,7 @@ const isTrail = isTrailRun;
 const ULTRA_STOPS = 0.05;
 
 const ageLabel = (days: number) => (days < 60 ? `il y a ${days} j` : `il y a ${Math.round(days / 30.4)} mois`);
-const isRaceLike = (a: Activity, ctx: GoalContext) => ctx.types.get(a.id) === 'race' || /trail (des|de|du)/i.test(a.name);
+const isRaceLike = (a: Activity, ctx: GoalContext) => ctx.types.get(a.id) === 'race' || (!a.journal?.type && /trail (des|de|du)/i.test(a.name));
 const notQuality = (a: Activity, ctx: GoalContext) => !['interval', 'tempo'].includes(ctx.types.get(a.id) ?? '');
 
 /** Usure : perte d'efficacité par heure (médiane des sorties régulières de ≥ 1 h 30 sur 16 semaines), 1,5 à 4 %/h */

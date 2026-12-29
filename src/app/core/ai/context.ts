@@ -11,6 +11,7 @@ import {
 import { freshnessState, pmc } from '../insights';
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from '../health';
 import { addDays, isoDay, parseDay, startOfWeek } from '../stats';
+import { feelingText, hasFeeling } from '../feeling';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace } from './md';
 import type { PlanMatch } from '../../../engine/plan/match';
 
@@ -166,7 +167,7 @@ export type AiDetail = 'summary' | 'full';
 
 export interface AiOptions {
   detail: AiDetail;
-  /** Joindre la santé (sommeil, VFC, FC de repos, poids) */
+  /** Joindre la santé (sommeil, VFC, FC de repos, poids, ressenti) */
   health: boolean;
   /** Question libre de la personne, ajoutée à la consigne */
   question?: string;
@@ -300,7 +301,19 @@ export function trainingSection(doc: MdDoc, input: AiInput, opts: AiOptions, ref
   if (recent.length) {
     doc.h(3, `Sorties des ${opts.detail === 'full' ? 4 : 2} dernières semaines`).use('allure');
     doc.table(RUN_HEAD, recent.map((a) => runRow(a, types)));
+    // Sans les notes libres : elles sont dans l'export de leur sortie
+    const felt = opts.health ? recent.filter((a) => feelingOf(a)) : [];
+    if (felt.length) doc.p('Ressenti après ces sorties :').list(felt.map((a) => `${dayLabel(a.date)} : ${feelingOf(a)}`));
   }
+}
+
+/** « effort 7 / 10 · dur · jambes lourdes » ; null sans ressenti (hors note libre) */
+const feelingOf = (a: Activity) => [a.journal?.rpe ? `effort ${a.journal.rpe} / 10` : null, feelingText(a.journal)].filter(Boolean).join(' · ') || null;
+
+/** Ressenti d'une sortie, saisi par la personne : effort, jambes, douleur, note libre. Donnée de santé, seulement si elle est partagée */
+export function feelingSection(doc: MdDoc, a: Activity, opts: AiOptions): void {
+  if (!opts.health || !hasFeeling(a.journal)) return;
+  doc.h(3, 'Mon ressenti').list([feelingOf(a), a.journal!.note ? `Ma note : ${inline(a.journal!.note)}` : null]);
 }
 
 /** Séances clés (fractionné, tempo, sorties longues, courses) des `weeksBack` dernières semaines */
