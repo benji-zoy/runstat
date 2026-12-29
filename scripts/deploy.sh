@@ -40,7 +40,7 @@ done
 ssh_opts="ssh -o ControlMaster=auto -o ControlPath=/tmp/runstat-deploy-%r@%h -o ControlPersist=60"
 sync="rsync -rltp --chmod=a+rX --exclude=.DS_Store"
 
-$sync -e "$ssh_opts" deploy/docker-compose.yml "$dest/" || exit 1
+# Jamais deploy/docker-compose.yml : Container Manager lit celui du NAS, qui porte les vraies adresses et le secret du relais
 # Copies « fichier 2.ext » / « fichier 3 » d'iCloud et du Finder (conflits de synchro, tout chiffre) : jamais envoyées, et retirées
 # du NAS (nginx chargerait sinon « default 2.conf » avant default.conf)
 # Configuration nginx (un dossier, monté sur /etc/nginx/conf.d) : relue au redémarrage du conteneur runstat

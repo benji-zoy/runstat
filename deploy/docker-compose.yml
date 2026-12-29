@@ -1,6 +1,7 @@
-# Projet Container Manager (Synology) : dossier /docker/runstat sur le NAS. Container Manager garde sa propre copie de ce
-# fichier : tout changement est à recopier dans Projet › runstat › YAML, puis Arrêter › Nettoyer › Construire.
-# Valeurs réelles (adresse locale du NAS, hôte ts.net, secret du relais) seulement dans cette copie : le dépôt est public.
+# Projet Container Manager (Synology) : dossier /docker/runstat sur le NAS. Ceci est un modèle, jamais
+# copié par `npm run deploy` : tout changement est à reporter dans Projet › runstat › YAML (le docker-compose.yml du NAS), sans
+# toucher aux valeurs réelles, puis Arrêter › Nettoyer › Construire.
+# Valeurs réelles (adresse locale du NAS, hôte ts.net, secret du relais) seulement sur le NAS : le dépôt est public.
 # RUNSTAT_PROXY_SECRET : même valeur dans les deux services, tirée une fois (openssl rand -hex 32), jamais publiée. nginx la pose
 # sur chaque requête relayée, runstat-sync refuse toute requête qui ne la porte pas (hôte du NAS ou autre conteneur qui
 # joindrait directement 172.28.0.x:8787-8789 en se faisant passer pour un login Tailscale).
