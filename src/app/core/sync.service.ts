@@ -135,7 +135,7 @@ export class SyncService {
       stravaOrigin: null,
     };
   });
-  readonly available = computed(() => (LOCAL_MODE ? this.device.anyConnected() : this.remote() !== null));
+  readonly available = computed(() => !this.store.demo() && (LOCAL_MODE ? this.device.anyConnected() : this.remote() !== null));
   /** Synchro et saisie possibles : jamais par le réseau local d'une instance à comptes (lecture seule, sans authentification) */
   readonly writable = computed(() => this.available() && (LOCAL_MODE || !this.me.lanLocked()));
   /** Run du NAS, ou synchro et calculs sur l'appareil (mode local-first) */

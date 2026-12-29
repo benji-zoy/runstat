@@ -15,6 +15,7 @@ describe('EntriesService (NAS)', () => {
   let followed: number;
   const available = signal(true);
   const data = signal<any>(null);
+  const demo = signal(false);
 
   const json = (body: unknown, init: ResponseInit = {}) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, ...init });
   const service = () => TestBed.inject(EntriesService);
@@ -24,6 +25,7 @@ describe('EntriesService (NAS)', () => {
     followed = 0;
     available.set(true);
     data.set(null);
+    demo.set(false);
     respond = () => json({ saved: {} });
     vi.stubGlobal(
       'fetch',
@@ -34,7 +36,7 @@ describe('EntriesService (NAS)', () => {
     );
     TestBed.configureTestingModule({
       providers: [
-        { provide: DataService, useValue: { data, activities: () => data()?.activities ?? [], reload: async () => undefined } },
+        { provide: DataService, useValue: { demo, data, activities: () => data()?.activities ?? [], reload: async () => undefined } },
         { provide: SyncService, useValue: { available, writable: available, follow: async () => void followed++, followImport: async () => void followed++ } },
         { provide: LocalService, useValue: {} },
         { provide: DeviceSyncService, useValue: {} },
@@ -50,6 +52,13 @@ describe('EntriesService (NAS)', () => {
     expect(s.available()).toBe(false);
     expect(s.saving()).toBe(false);
     expect(s.uploading()).toBeNull();
+  });
+
+  it('données d’exemple : saisie fermée, rien n’est envoyé', async () => {
+    demo.set(true);
+    expect(service().available()).toBe(false);
+    await expect(service().saveGoals([])).rejects.toBeInstanceOf(EntryError);
+    expect(calls).toHaveLength(0);
   });
 
   describe('objectifs', () => {

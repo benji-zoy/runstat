@@ -202,6 +202,7 @@ export class DeviceSyncService {
 
   /** Synchro des sources choisies, puis reconstruction ; une seule à la fois pour tous les onglets */
   async syncNow(): Promise<string> {
+    if (this.data.demo()) return 'Données d’exemple : pas de synchro';
     if (this.running()) return 'Synchro déjà en cours';
     const done = await withLock('runstat-sources', async () => {
       this.running.set(true);

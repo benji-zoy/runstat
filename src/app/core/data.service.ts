@@ -16,6 +16,12 @@ export class DataService {
   /** Compte sans données pour l'instant (nouveau compte hébergé : réglages et sources à renseigner, puis synchro) */
   readonly empty = signal(false);
   private upgradeChecked = false;
+  /**
+   * Données d'exemple à la place des miennes : fichiers de la zone snapshot, en mémoire seulement (core/engine.worker.ts). Tant
+   * qu'elles sont affichées, ni saisie, ni synchro, ni rechargement ; on en sort en rechargeant la page (`leaveDemo`).
+   */
+  private readonly demoFiles = signal<Map<string, Uint8Array> | null>(null);
+  readonly demo = computed(() => this.demoFiles() !== null);
 
   /** Toutes les sorties, triées de la plus ancienne à la plus récente */
   readonly activities = computed(() => this.data()?.activities ?? []);
@@ -32,7 +38,37 @@ export class DataService {
     this.load();
   }
 
+  async openDemo(): Promise<void> {
+    const worker = new Worker(new URL('./engine.worker', import.meta.url), { type: 'module' });
+    try {
+      const files = await new Promise<Map<string, Uint8Array>>((resolve, reject) => {
+        worker.onmessage = ({ data }) => (data.ok ? resolve(data.result) : reject(new Error(data.error)));
+        worker.onerror = (e) => reject(new Error(e.message));
+        worker.postMessage({ id: 0, type: 'demo' });
+      });
+      const json = (path: string) => JSON.parse(new TextDecoder().decode(files.get(path)));
+      this.demoFiles.set(files);
+      this.routes.set(json('routes.json'));
+      this.generatedAt.set(null);
+      this.error.set(null);
+      this.data.set(json('coros.json'));
+    } finally {
+      worker.terminate();
+    }
+  }
+
+  /** Fichier des données d'exemple (chronologies) ; undefined hors exemple */
+  demoFile(path: string): Uint8Array | null | undefined {
+    const files = this.demoFiles();
+    return files ? (files.get(path) ?? null) : undefined;
+  }
+
+  leaveDemo(): void {
+    location.assign(document.baseURI);
+  }
+
   loadRoutes(): void {
+    if (this.demo()) return;
     if (this.routesLoading) return;
     this.routesLoading = true;
     (LOCAL_MODE ? this.local.routes() : fetch('data/routes.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})))
@@ -55,6 +91,8 @@ export class DataService {
 
   /** Nouvelles données : les sorties qui n'existaient pas encore sont signalées (surbrillance dans les listes) */
   private setData(d: CorosData, text?: string): void {
+    // Chargement encore en cours quand l'exemple s'est ouvert
+    if (this.demo()) return;
     // Rien de changé (hors date de génération) : ni nouveau signal, ni calculs relancés, ni historiques invalidés
     this.generatedAt.set(d.generatedAt ?? null);
     const fp = fingerprintOf(text ?? JSON.stringify(d));
@@ -70,6 +108,7 @@ export class DataService {
   }
 
   async load(): Promise<void> {
+    if (this.demo()) return;
     if (LOCAL_MODE) {
       // Appli publique : snapshot calculé sur l'appareil ; aucun encore = compte vide (écran de bienvenue)
       try {

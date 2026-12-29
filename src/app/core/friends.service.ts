@@ -67,7 +67,8 @@ export class FriendsService {
   private readonly today = inject(PeriodService).today;
 
   readonly mode = computed<'nas' | 'account' | null>(() =>
-    LOCAL_MODE
+    // Données d'exemple : rien n'est publié à mes amis
+    this.store.demo() ? null : LOCAL_MODE
       ? this.account.state()?.token ? 'account' : null
       : // Réseau local (zone lan, sans authentification) : le Club est réservé à l'adresse Tailscale
         this.meService.me()?.multi && !this.meService.lanLocked() ? 'nas' : null,

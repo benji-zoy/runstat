@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { monthWindow } from '../../engine/social/challenge';
 import { describeItem, formatProgress, standings, succeeded } from '../core/challenges';
 import { FriendTraces, FriendWithCard, FriendsService } from '../core/friends.service';
+import { DataService } from '../core/data.service';
 import { MeService } from '../core/me.service';
 import { PeriodService } from '../core/period.service';
 import { ProfileService } from '../core/profile.service';
@@ -23,7 +24,9 @@ import { IconComponent, IconName } from '../ui/icon';
       <div>
         <p class="lead">Les amis passent par un serveur RunStat (le NAS d’un proche) : chacun y a son compte, et ce que vous
           partagez y est gardé.</p>
-        @if (local) {
+        @if (store.demo()) {
+          <p class="muted small">Le Club n’est pas ouvert avec les données d’exemple : quitte-les pour retrouver tes amis.</p>
+        } @else if (local) {
           <p class="muted small">Ouvre ton compte depuis <a routerLink="/moi">Moi</a> › Compte et sauvegarde (lien d’invitation
             reçu du propriétaire du NAS), puis reviens ici.</p>
         } @else if (me.lanLocked()) {
@@ -44,6 +47,7 @@ import { IconComponent, IconName } from '../ui/icon';
 export class ClubUnavailableComponent {
   protected readonly local = LOCAL_MODE;
   protected readonly me = inject(MeService);
+  protected readonly store = inject(DataService);
 }
 
 interface FeedItem {

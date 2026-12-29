@@ -9,15 +9,14 @@ import { PwaService } from './core/pwa.service';
 import { day } from './core/format';
 import { CAPABILITIES, sourcesOf } from './core/sources';
 import { levelFor } from './core/badges';
-import { TAB_PARAMS, Tab } from './app.routes';
+import { TAB_PARAMS, Tab, spaceOfUrl } from './app.routes';
+import { WelcomeComponent } from './pages/welcome';
 import { SpaceService } from './core/space.service';
 import { SpaceSwitchComponent } from './ui/space-switch';
 import { FriendsService } from './core/friends.service';
 import { IconComponent } from './ui/icon';
 import { AccountService } from './core/account.service';
-import { MeService } from './core/me.service';
 import { ProfileService } from './core/profile.service';
-import { EntriesService } from './core/entries.service';
 import { LocalService } from './core/local.service';
 import { LOCAL_MODE } from './core/runtime';
 import { ShellForm, ShellService } from './core/shell.service';
@@ -32,7 +31,7 @@ const FORM_LOADERS: Record<ShellForm, () => Promise<Type<{ open(): unknown }>>> 
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, SpaceSwitchComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, SpaceSwitchComponent, WelcomeComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -41,8 +40,6 @@ export class App {
   protected readonly theme = inject(ThemeService);
   protected readonly sync = inject(SyncService);
   protected readonly pwa = inject(PwaService);
-  protected readonly me = inject(MeService);
-  protected readonly entries = inject(EntriesService);
   protected readonly localService = inject(LocalService);
   protected readonly account = inject(AccountService);
   /** Appli publique (local-first) : données sur l'appareil */
@@ -57,7 +54,13 @@ export class App {
       localStorage.setItem('runstat-ios-hint', '1');
     } catch {}
   }
-  protected readonly empty = this.store.empty;
+  protected readonly demo = this.store.demo;
+  protected leaveDemo(): void {
+    this.store.leaveDemo();
+  }
+  private readonly trainingPage = signal(true);
+  /** Accueil guidé : compte sans données, ou reconstruit sans aucune sortie (sources choisies, synchro pas encore faite) */
+  protected readonly welcome = computed(() => !this.demo() && (this.store.empty() || (this.trainingPage() && this.data()?.activities.length === 0)));
   protected readonly data = this.store.data;
   protected readonly error = this.store.error;
   /** Espace courant (Entraînement ou Club) : ses onglets, son accent */
@@ -100,7 +103,11 @@ export class App {
     const router = inject(Router);
     router.events
       .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())
-      .subscribe((e) => this.standalone.set(/^\/(rejoindre|connexion|confidentialite)\b/.test((e as NavigationEnd).urlAfterRedirects)));
+      .subscribe((e) => {
+        const url = (e as NavigationEnd).urlAfterRedirects;
+        this.standalone.set(/^\/(rejoindre|connexion|confidentialite)\b/.test(url));
+        this.trainingPage.set(spaceOfUrl(url) === 'training');
+      });
     router.events
       // À chaque navigation : le retour d'une connexion faite sur l'appareil arrive après /connexion/<source>
       .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())
@@ -124,7 +131,7 @@ export class App {
   private readonly forms = new Map<ShellForm, Promise<{ open(): unknown }>>();
 
   /** Fenêtres de saisie chargées à la première ouverture : elles restent hors du bundle initial */
-  protected openForm(name: ShellForm): Promise<unknown> {
+  private openForm(name: ShellForm): Promise<unknown> {
     let form = this.forms.get(name);
     if (!form) {
       form = FORM_LOADERS[name]().then((type) => {
