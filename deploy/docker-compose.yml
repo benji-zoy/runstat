@@ -8,7 +8,7 @@
 # (users.json, puis users/<id>/data-raw, snapshot, secrets ; scripts/migrate-users.sh pour une instance mono-utilisateur).
 services:
   runstat:
-    image: nginx:1.29-alpine
+    image: nginx:1.30-alpine
     container_name: runstat
     environment:
       RUNSTAT_PROXY_SECRET: "<openssl rand -hex 32, même valeur que runstat-sync>"
@@ -39,7 +39,7 @@ services:
   # par le site, et API du site (/api/…, proxy nginx ; ports 8787 lan, 8788 tailnet et 8789 public non publiés). scripts/sync/server.mjs.
   # Chaque run relit les scripts : un `npm run deploy` suffit, sauf changement de server.mjs ou app.mjs (redémarrer).
   runstat-sync:
-    image: node:24.14-alpine
+    image: node:24.24-alpine
     container_name: runstat-sync
     user: "1026:100" # uid:gid du propriétaire des fichiers de /docker/runstat sur le NAS (id <utilisateur>)
     working_dir: /app

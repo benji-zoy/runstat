@@ -133,6 +133,11 @@ describe('modèles', () => {
     expect(targetVerdict(0.3).label).toBe('À ton niveau');
     expect(targetVerdict(0.69).label).toBe('À ton niveau');
     expect(targetVerdict(0.8).label).toBe('Avec de la marge');
+    // Seuils jugés sur le pourcentage affiché : 9,6 % s'écrit « 10 % »
+    expect(targetVerdict(0.096).label).toBe('Au-delà de ton niveau');
+    expect(targetVerdict(0.094).label).toBe('Hors de portée');
+    expect(targetVerdict(0.296).label).toBe('À ton niveau');
+    expect(targetVerdict(0.696).label).toBe('Avec de la marge');
     expect(readinessVerdict(85).label).toBe('Prêt');
     expect(readinessVerdict(30).label).toBe('Insuffisant');
   });

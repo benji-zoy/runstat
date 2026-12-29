@@ -3,7 +3,7 @@
 #   docker build -f deploy/Dockerfile --target sync -t runstat-sync .   → service de synchro (scripts/sync/server.mjs)
 # Aucune donnée dans les images : les comptes vivent dans le volume /app/users.
 
-FROM node:24.14-alpine AS build
+FROM node:24.24-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -21,14 +21,14 @@ RUN npx ng build \
   && node -e 'const f="/app/package.json",fs=require("fs"),p=JSON.parse(fs.readFileSync(f,"utf8"));p.imports={"#engine/*":"./scripts/engine/*"};fs.writeFileSync(f,JSON.stringify(p,null,2)+"\n")' \
   && for pkg in fit-file-parser buffer base64-js ieee754; do cp -R "node_modules/$pkg" /app/node_modules/; done
 
-FROM nginx:1.29-alpine AS web
+FROM nginx:1.30-alpine AS web
 COPY --from=build /src/dist/runstat/browser /usr/share/nginx/html
 # Remplace le default.conf de l'image nginx : un bloc server par zone de confiance (deploy/nginx/default.conf)
 COPY deploy/nginx/ /etc/nginx/conf.d/
 # Secret partagé avec runstat-sync (RUNSTAT_PROXY_SECRET) : templates/ → /etc/nginx/proxy-secret.inc au démarrage (envsubst de l'image)
 ENV NGINX_ENVSUBST_TEMPLATE_DIR=/etc/nginx/conf.d/templates NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx
 
-FROM node:24.14-alpine AS sync
+FROM node:24.24-alpine AS sync
 ENV NODE_ENV=production TZ=Europe/Paris RUNSTAT_USERS=/app/users
 WORKDIR /app
 COPY --from=build /app /app

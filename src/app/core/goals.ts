@@ -1099,12 +1099,14 @@ export type Tone = 'good' | 'neutral' | 'warning' | 'serious';
 
 /**
  * Objectif face au niveau : le chrono médian (ton niveau un jour ordinaire) donne 50 %. « À ton niveau » couvre
- * ± ½ écart-type autour de lui (≈ 30-70 %), au-delà c'est de la marge ; sous 10 %, hors de portée.
+ * ± ½ écart-type autour de lui (≈ 30-70 %), au-delà c'est de la marge ; sous 10 %, hors de portée. Jugé sur le pourcentage
+ * arrondi, celui qui est affiché : jamais « 10 % » et « hors de portée » ensemble.
  */
 export function targetVerdict(p: number): { label: string; tone: Tone } {
-  return p >= 0.7 ? { label: 'Avec de la marge', tone: 'good' }
-    : p >= 0.3 ? { label: 'À ton niveau', tone: 'good' }
-    : p >= 0.1 ? { label: 'Au-delà de ton niveau', tone: 'warning' }
+  const pct = Math.round(p * 100);
+  return pct >= 70 ? { label: 'Avec de la marge', tone: 'good' }
+    : pct >= 30 ? { label: 'À ton niveau', tone: 'good' }
+    : pct >= 10 ? { label: 'Au-delà de ton niveau', tone: 'warning' }
     : { label: 'Hors de portée', tone: 'serious' };
 }
 
