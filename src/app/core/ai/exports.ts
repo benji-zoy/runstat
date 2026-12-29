@@ -7,7 +7,7 @@
  * contiennent parfois un prénom ou un lieu), sauf le nom d'épreuve d'une course. La santé est facultative (`opts.health`).
  */
 import { Activity, Goal } from '../models';
-import { GoalEvaluation, confidenceText, targetVerdict } from '../goals';
+import { GoalEvaluation, confidencePhrase, goalAim, targetVerdict } from '../goals';
 import { RaceDebrief } from '../debrief';
 import { ConditionsReport } from '../conditions';
 import { RunnerMatrix } from '../matrix';
@@ -452,7 +452,7 @@ function goalFacts(doc: MdDoc, g: Goal, e: GoalEvaluation): void {
     ['Dénivelé', g.elevGain ? `${n(g.elevGain)} m D+ / ${n(g.elevLoss ?? g.elevGain)} m D−` : null],
     ['Km-effort', n(e.ke, 1)],
     ['Distance équivalent plat pour ce coureur', g.kind === 'trail' || g.elevGain ? `${n(e.effortKm, 1)} km` : null],
-    ['Chrono visé', g.targetSec ? clock(g.targetSec) + (g.stretchSec ? ` (fourchette ambitieuse : ${clock(g.stretchSec)})` : '') : 'finir'],
+    ['Chrono visé', g.targetSec ? clock(g.targetSec) + (g.stretchSec ? ` (fourchette ambitieuse : ${clock(g.stretchSec)})` : '') : goalAim(g)],
     ['Profil du parcours', g.course ? `tracé GPX importé${g.course.waypoints?.length ? `, points de passage : ${g.course.waypoints.map((w) => `${inline(w.name)} km ${n(w.km, 1)}`).join(', ')}` : ''}` : 'pas de tracé : profil synthétique'],
     ['Prévision météo', g.forecast ? `${n(g.forecast.temp)} °C, point de rosée ${n(g.forecast.dew)} °C, vent ${n(g.forecast.wind)} km/h` : null],
   ]);
@@ -460,6 +460,7 @@ function goalFacts(doc: MdDoc, g: Goal, e: GoalEvaluation): void {
 }
 
 function evaluationSection(doc: MdDoc, e: GoalEvaluation, opts: AiOptions, withModels: boolean): void {
+  const g = e.goal;
   doc.h(2, 'Évaluation de RunStat').use('prediction');
   doc.facts([
     ['Niveau aujourd\'hui (consensus des modèles)', clock(e.base)],
@@ -467,13 +468,13 @@ function evaluationSection(doc: MdDoc, e: GoalEvaluation, opts: AiOptions, withM
     ['Niveau le jour J (chrono médian : une chance sur deux de faire mieux)', clock(e.predicted)],
     ['Intervalle à 80 %', `${clock(e.low)} – ${clock(e.high)}`],
     ['Confiance', e.probability !== null
-      ? `${n(e.probability * 100)} % de passer sous l'objectif (${e.verdict.label.toLowerCase()})${e.withoutPlan?.probability != null ? `, ${n(e.withoutPlan.probability * 100)} % sans le plan` : ''}`
-      : `${e.index}/100 pour finir, d'après la préparation projetée (${e.verdict.label.toLowerCase()})`],
+      ? `${n(e.probability * 100)} % ${g.targetSec ? 'de passer sous l\'objectif' : `d'arriver avant la barrière de ${clock(g.cutoffSec!)}, abandons non comptés`} (${e.verdict.label.toLowerCase()})${e.withoutPlan?.probability != null ? `, ${n(e.withoutPlan.probability * 100)} % sans le plan` : ''}`
+      : `pas de probabilité (finir, sans barrière horaire) ; préparation projetée : ${e.verdict.label.toLowerCase()}`],
     ['Probabilité du chrono ambitieux', e.stretchProbability !== null ? `${n(e.stretchProbability * 100)} % (${targetVerdict(e.stretchProbability).label.toLowerCase()})` : null],
     ['Préparation (critères pondérés)', `${n(e.readinessScore * 100)} % aujourd'hui, ${n(e.readinessProjected * 100)} % au début de l'affûtage${e.plannedPrep ? ' avec le plan' : ''}`],
     ['Incertitude (écart-type relatif)', `${n(e.sigma * 100, 1)} % (modèles ${n(e.uncertainty.models * 100, 1)} %, jour de course ${n(e.uncertainty.day * 100, 1)} %${e.uncertainty.extrapolation ? `, extrapolation ${n(e.uncertainty.extrapolation * 100, 1)} %` : ''}${e.uncertainty.projection ? `, projection ${n(e.uncertainty.projection * 100, 1)} %` : ''})`],
   ]);
-  if (e.levers.length) doc.p(`Leviers (gain de confiance simulé) : ${e.levers.map((l) => `${inline(l.label)} (+${l.gain} pts)`).join(' ; ')}.`);
+  if (e.levers.length) doc.p(`Leviers (${e.probability !== null ? 'gain de confiance simulé' : 'du plus au moins utile, simulés'}) : ${e.levers.map((l) => inline(l.label) + (e.probability !== null ? ` (+${l.gain} pts)` : '')).join(' ; ')}.`);
   doc.use('preparation');
   doc.p(`Méthode : ${e.method}`);
   if (withModels && e.models.length) {
@@ -572,7 +573,7 @@ function requestSection(doc: MdDoc, main: GoalEvaluation, r: PlanRequest): void 
       ['Date', 'Épreuve', 'Distance', 'Dénivelé', 'Chrono visé', 'Niveau (médian)', 'Probabilité', 'Avant l\'objectif principal'],
       r.secondaries.map((s) => [
         s.goal.date, inline(s.goal.name), `${n(s.goal.distanceKm, 1)} km`, s.goal.elevGain ? `${n(s.goal.elevGain)} m D+` : null,
-        s.goal.targetSec ? clock(s.goal.targetSec) : 'finir', clock(s.predicted), s.probability !== null ? `${n(s.probability * 100)} %` : null,
+        goalAim(s.goal), clock(s.predicted), s.probability !== null ? `${n(s.probability * 100)} %` : null,
         `${n((parseDay(main.goal.date).getTime() - parseDay(s.goal.date).getTime()) / 604_800_000, 1)} semaines`,
       ]),
     );
@@ -965,8 +966,8 @@ export function profileExport(input: AiInput, opts: AiOptions, matrix: RunnerMat
     doc.h(2, 'Objectifs').use('prediction');
     doc.table(['Course', 'Date', 'Distance', 'Objectif', 'Prédiction / résultat'], [...upcoming, ...past].map((x) => [
       inline(x.goal.name), x.goal.date, `${n(x.goal.distanceKm, 1)} km${x.goal.elevGain ? `, ${n(x.goal.elevGain)} m D+` : ''}`,
-      x.goal.targetSec ? clock(x.goal.targetSec) : 'finir',
-      x.result ? `résultat ${clock(x.goal.debrief?.chipSec ?? x.result.result?.officialSec ?? x.result.durationSec)}` : `niveau ${clock(x.predicted)} le jour J, confiance ${confidenceText(x)} (${x.verdict.label.toLowerCase()})`,
+      goalAim(x.goal),
+      x.result ? `résultat ${clock(x.goal.debrief?.chipSec ?? x.result.result?.officialSec ?? x.result.durationSec)}` : `niveau ${clock(x.predicted)} le jour J, ${confidencePhrase(x)}`,
     ]));
   }
   trainingSection(doc, input, opts, today);

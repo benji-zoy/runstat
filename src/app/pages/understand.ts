@@ -4,6 +4,7 @@ import { DataService } from '../core/data.service';
 import { ScienceService } from '../core/science.service';
 import { TOPIC_GROUPS, Topic } from '../core/topics';
 import { clock } from '../core/format';
+import { confidencePhrase } from '../core/goals';
 import { AnalysisSection } from '../sections/analysis';
 import { RecoveryComponent } from '../sections/recovery';
 import { RaceStandingSection } from '../sections/race-standing';
@@ -40,9 +41,9 @@ import { IconComponent } from '../ui/icon';
                       <p class="verdict">{{ e.goal.name }} · {{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</p>
                       <div class="race">
                         <span class="big">{{ clock(e.predicted) }}</span>
-                        <span class="muted">confiance {{ e.index }}{{ e.goal.targetSec ? ' %' : '/100' }} · {{ e.verdict.label.toLowerCase() }}</span>
+                        <span class="muted">{{ confidencePhrase(e) }}</span>
                       </div>
-                      <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+                      @if (e.probability !== null) { <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div> }
                     } @else {
                       <p class="verdict">Pas de course prévue : ajoute ton prochain objectif dans Courses.</p>
                     }
@@ -94,6 +95,7 @@ export class UnderstandPage {
   private readonly store = inject(DataService);
   private readonly sci = inject(ScienceService);
   protected readonly clock = clock;
+  protected readonly confidencePhrase = confidencePhrase;
   protected readonly nextGoal = computed(() => this.sci.firstUpcoming());
 
   /** Sans source de santé, pas de carte Récupération */
