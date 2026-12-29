@@ -1,6 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { SwPush } from '@angular/service-worker';
-import { firstValueFrom } from 'rxjs';
 import { LOCAL_MODE } from '../core/runtime';
 import { ScienceService } from '../core/science.service';
 import { SyncService } from '../core/sync.service';
@@ -83,13 +82,19 @@ export class NotificationsPage {
 
   private async load(): Promise<void> {
     this.state.set(await this.call('GET'));
-    if (this.push.isEnabled) this.on.set(!!(await firstValueFrom(this.push.subscription)));
+    this.on.set(!!(await this.current()));
+  }
+
+  /** Abonnement de cet appareil, lu sans attendre : `SwPush.subscription` ne répond jamais si le service worker ne s'installe pas */
+  private async current(): Promise<PushSubscription | null> {
+    return (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription()) ?? null;
   }
 
   protected enable(): Promise<void> {
     return this.run(async () => {
+      if (!(await navigator.serviceWorker.getRegistration())?.active) throw new Error('RunStat finit de s’installer sur cet appareil : réessaie dans une minute.');
       // Abonnement d'un autre compte ou d'une ancienne clé : le navigateur refuserait le nouveau
-      if (await firstValueFrom(this.push.subscription)) await this.push.unsubscribe();
+      await (await this.current())?.unsubscribe();
       const sub = await this.push.requestSubscription({ serverPublicKey: this.state()!.key }).catch(() => {
         throw new Error(Notification.permission === 'denied' ? 'Les notifications de RunStat sont bloquées : autorise-les dans les réglages de ton appareil.' : 'L’abonnement a échoué. Réessaie.');
       });
@@ -101,10 +106,10 @@ export class NotificationsPage {
 
   protected disable(): Promise<void> {
     return this.run(async () => {
-      const sub = await firstValueFrom(this.push.subscription);
+      const sub = await this.current();
       if (sub) {
         this.state.set(await this.call('DELETE', { endpoint: sub.endpoint }));
-        await this.push.unsubscribe();
+        await sub.unsubscribe();
       }
       this.on.set(false);
     });
