@@ -1,17 +1,3 @@
-@if (compact()) {
-  <!-- Carte de Comprendre : le constat en une phrase et un graphique en vignette -->
-  <p class="verdict">{{ brief()?.title ?? 'Pas encore assez de données.' }}</p>
-  @if (view() === 'matrice') {
-    @if (radar(); as r) {
-      <svg class="mini-radar" viewBox="-60 -60 120 120" aria-hidden="true">
-        <polygon [attr.points]="r.frame" class="frame" />
-        <polygon [attr.points]="r.shape" class="shape" />
-      </svg>
-    }
-  } @else if (miniChart(); as c) {
-    <app-chart [config]="c" [mini]="true" />
-  }
-} @else {
 <app-brief [brief]="brief()" />
 
 @switch (view()) {
@@ -19,7 +5,7 @@
 <!-- ===================================================================== -->
 @if (fitness(); as f) {
   <div class="grid tiles coros">
-    <div class="card stat">
+    <div class="card stat" id="niveau-montre">
       <span class="label">VO2max Coros</span>
       <span class="display big">{{ f.vo2max ?? '–' }}</span>
     </div>
@@ -34,7 +20,7 @@
   </div>
 }
 <section class="section">
-  <h2>Prédictions comparées</h2>
+  <h2 id="predictions">Prédictions comparées</h2>
   @if (best(); as ref) {
     <p class="muted small">
       Référence : <b class="txt">{{ ref.label }}</b> — {{ effortLabel(ref.dist) === ref.dist + ' m' ? num(ref.dist / 1000, 2) + ' km' : effortLabel(ref.dist) }}
@@ -77,8 +63,8 @@
   </div>
 
   <div class="grid three">
-    @if (sci.exponent(); as e) {
-      <div class="card stat">
+    @if (shown('exposant') && sci.exponent(); as e) {
+      <div class="card stat" id="exposant">
         <span class="label">Ton exposant de fatigue (pondéré)</span>
         <span class="display big">{{ fixed(e.k, 2) }}</span>
         <span class="muted small">
@@ -102,7 +88,7 @@
       </div>
     }
     @if (shape(); as s) {
-      <div class="card stat">
+      <div class="card stat" id="preparation-marathon">
         <span class="label">Préparation marathon (Runalyze)</span>
         <span class="display big">{{ num(s.shape) }}<small> %</small></span>
         <div class="bar"><span [style.width.%]="Math.min(100, s.shape)"></span></div>
@@ -113,7 +99,7 @@
       </div>
     }
     @if (lastMarathon(); as m) {
-      <div class="card stat">
+      <div class="card stat" id="dernier-marathon">
         <span class="label">Dernier marathon</span>
         <span class="display big">{{ clock(m.a.durationSec) }}</span>
         <span class="muted small">{{ m.a.name }} · {{ fmt(m.a.date) }} · {{ pace(m.a.durationSec / m.a.distanceKm) }} /km</span>
@@ -144,7 +130,7 @@
 
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Vitesse critique <small>16 dernières semaines · fichiers FIT</small></h2>
+  <h2 id="vitesse-critique">Vitesse critique <small>16 dernières semaines · fichiers FIT</small></h2>
   @if (sci.criticalSpeed(); as cs) {
     <div class="grid three">
       <div class="card stat">
@@ -157,19 +143,21 @@
         <span class="display big">{{ num(cs.dPrime) }}<small> m</small></span>
         <span class="muted small">distance « en réserve » au-dessus de CS (typiquement 100 à 300 m)</span>
       </div>
-      <div class="card stat">
-        <span class="label">Qualité de l'ajustement</span>
-        <span class="display big">{{ fixed(cs.r2, 4) }}</span>
-        <span class="muted small">R² sur {{ cs.points.length }} meilleurs efforts de 2 à 25 min</span>
-      </div>
+      @if (shown('ajustement')) {
+        <div class="card stat" id="ajustement">
+          <span class="label">Qualité de l'ajustement</span>
+          <span class="display big">{{ fixed(cs.r2, 4) }}</span>
+          <span class="muted small">R² sur {{ cs.points.length }} meilleurs efforts de 2 à 25 min</span>
+        </div>
+      }
     </div>
     <div class="two">
       <div class="card">
-        <h3>Modèle distance – temps</h3>
+        <h3 id="distance-temps">Modèle distance – temps</h3>
         <app-chart [config]="csChart()" />
       </div>
       <div class="card">
-        <h3>Allures d'entraînement dérivées</h3>
+        <h3 id="allures">Allures d'entraînement dérivées</h3>
         <div class="table-wrap"><table>
           <tbody>
             @for (z of csZones(); track z.label) {
@@ -193,9 +181,9 @@
   }
 
   <div class="card">
-    <h3>Courbe d'allure <small class="muted">· meilleure allure tenue selon la durée</small></h3>
+    <h3 id="courbe-allure">Courbe d'allure <small class="muted">· meilleure allure tenue selon la durée</small></h3>
     <app-chart [config]="curveChart()" />
-    <p class="muted small">Les meilleurs efforts par distance, ajustés à la pente, sont dans Records › Segments.</p>
+    <p class="muted small">Les meilleurs efforts par distance, ajustés à la pente, sont dans Toutes les analyses › Meilleurs efforts par segment.</p>
   </div>
 </section>
   }
@@ -205,7 +193,7 @@
   @case ('efficacite') {
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Forme &amp; efficacité</h2>
+  <h2 id="efficacite">Forme &amp; efficacité</h2>
   <div class="grid three">
     <div class="card stat">
       <span class="label">Indice de forme FC/allure</span>
@@ -223,7 +211,7 @@
       <span class="muted small">Tendance sur 12 mois des sorties d'endurance comparables (plat, 30 à 100 min).</span>
     </div>
     @if (sci.caps().corosFitness) {
-      <div class="card stat">
+      <div class="card stat" id="vo2max-montre">
         <span class="label">VO2max Coros</span>
         <span class="display big">{{ store.data()?.fitness?.vo2max ?? '–' }}</span>
         <span class="muted small">
@@ -236,16 +224,16 @@
     }
   </div>
   <div class="card">
-    <h3>Indice de forme{{ store.data()?.evolab?.length && sci.caps().corosFitness ? ', VO2max de la montre' : '' }} et VDOT des courses</h3>
+    <h3 id="indice-forme">Indice de forme{{ store.data()?.evolab?.length && sci.caps().corosFitness ? ', VO2max de la montre' : '' }} et VDOT des courses</h3>
     <app-chart [config]="formChart()" style="--chart-h: 280px" />
   </div>
   <div class="two">
     <div class="card">
-      <h3>Efficacité des sorties d'endurance</h3>
+      <h3 id="efficacite-sorties">Efficacité des sorties d'endurance</h3>
       <app-chart [config]="efChart()" />
     </div>
     <div class="card">
-      <h3>Sorties à FC anormalement haute <small class="muted">· score z robuste &lt; −2,5</small></h3>
+      <h3 id="fc-haute">Sorties à FC anormalement haute <small class="muted">· score z robuste &lt; −2,5</small></h3>
       @if (anomalies().length) {
         <ul class="anoms">
           @for (p of anomalies(); track p.activity.id) {
@@ -277,15 +265,15 @@
   <h2>Allure, FC &amp; cadence <small>moyennes mensuelles, 24 mois</small></h2>
   <div class="three-charts">
     <div class="card">
-      <h3>Allure moyenne <small class="muted">· route &amp; piste</small></h3>
+      <h3 id="allure-mois">Allure moyenne <small class="muted">· route &amp; piste</small></h3>
       <app-chart [config]="paceTrend()" />
     </div>
     <div class="card">
-      <h3>FC moyenne</h3>
+      <h3 id="fc-mois">FC moyenne</h3>
       <app-chart [config]="hrTrend()" />
     </div>
     <div class="card">
-      <h3>Cadence moyenne</h3>
+      <h3 id="cadence-mois">Cadence moyenne</h3>
       <app-chart [config]="cadenceTrend()" />
     </div>
   </div>
@@ -293,7 +281,7 @@
 
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Chaleur <small>allure corrigée façon Enduraw · météo Open-Meteo</small></h2>
+  <h2 id="chaleur">Chaleur <small>allure corrigée façon Enduraw · météo Open-Meteo</small></h2>
   <div class="card scroll">
     <div class="table-wrap"><table>
       <thead>
@@ -332,11 +320,12 @@
   }
   @case ('durabilite') {
 <!-- ===================================================================== -->
+@if (shown('decouplage')) {
 <section class="section">
   <h2>Endurance <small>découplage &amp; durabilité · fichiers FIT</small></h2>
   <div class="two">
     <div class="card">
-      <h3>Découplage cardiaque (Pa:HR) <small class="muted">· sorties faciles ≥ 40 min</small></h3>
+      <h3 id="decouplage">Découplage cardiaque (Pa:HR) <small class="muted">· sorties faciles ≥ 40 min</small></h3>
       @if (decoupled().length) {
         <app-chart [config]="decouplingChart()" />
         <details class="method">
@@ -351,10 +340,11 @@
     </div>
   </div>
 </section>
+}
 
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Durabilité <small>garder son efficacité quand la durée s'allonge · tours au km (FIT ou Coros), 12 mois</small></h2>
+  <h2 id="durabilite">Durabilité <small>garder son efficacité quand la durée s'allonge · tours au km, 12 mois</small></h2>
   <details class="method">
     <summary>Méthode</summary>
     <p>Efficacité = vitesse ajustée à la pente / FC. On compare le dernier tiers de chaque sortie d'au moins une heure au premier
@@ -408,7 +398,7 @@
 
   <div class="two">
     <div class="card">
-      <h3>Courbe de durabilité <small class="muted">· efficacité médiane heure par heure</small></h3>
+      <h3 id="durabilite-heures">Courbe de durabilité <small class="muted">· efficacité médiane heure par heure</small></h3>
       <app-chart [config]="durCurveChart()" />
       <details class="method">
         <summary>Méthode</summary>
@@ -417,7 +407,7 @@
       </details>
     </div>
     <div class="card">
-      <h3>Perte selon la durée <small class="muted">· une sortie = un point</small></h3>
+      <h3 id="durabilite-duree">Perte selon la durée <small class="muted">· une sortie = un point</small></h3>
       <app-chart [config]="durScatterChart()" />
       <details class="method">
         <summary>Méthode</summary>
@@ -427,13 +417,13 @@
   </div>
 
   <div class="card">
-    <h3>Profils des dernières sorties longues <small class="muted">· efficacité sur 3 km glissants</small></h3>
+    <h3 id="durabilite-profils">Profils des dernières sorties longues <small class="muted">· efficacité sur 3 km glissants</small></h3>
     <app-chart [config]="durProfilesChart()" />
   </div>
 
   @if (durTrail().length) {
     <div class="card">
-      <h3>Durabilité en trail <small class="muted">· montées et descentes, première contre seconde moitié</small></h3>
+      <h3 id="durabilite-trail">Durabilité en trail <small class="muted">· montées et descentes, première contre seconde moitié</small></h3>
       <div class="table-wrap">
         <table>
           <thead>
@@ -488,7 +478,7 @@
   @case ('charge') {
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Forme, fatigue &amp; fraîcheur <small>calculées à partir de la charge de chaque sortie</small></h2>
+  <h2 id="fraicheur">Forme, fatigue &amp; fraîcheur <small>calculées à partir de la charge de chaque sortie</small></h2>
   <div class="card">
     <div class="pmc-head">
       @if (pmcNow(); as n) {
@@ -520,14 +510,17 @@
 
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Charge &amp; intensité</h2>
+  <h2>Charge</h2>
   <div class="card">
     <div class="card-head">
-      <h3>Charge par semaine <small class="muted">· 26 semaines</small></h3>
-      <label class="toggle"><input type="checkbox" id="show-monotony" [checked]="showMonotony()" (change)="showMonotony.set(!showMonotony())" /> Monotonie</label>
+      <h3 id="charge-semaine">Charge par semaine <small class="muted">· 26 semaines</small></h3>
+      @if (shown('monotonie')) {
+        <label class="toggle"><input type="checkbox" id="show-monotony" [checked]="showMonotony()" (change)="showMonotony.set(!showMonotony())" /> Monotonie</label>
+      }
     </div>
     <app-chart [config]="weeklyLoad()" />
-    <details class="method">
+    @if (shown('monotonie')) {
+    <details class="method" id="monotonie">
       <summary>Détail semaine par semaine · monotonie et contrainte de Foster</summary>
     <div class="table-wrap"><table>
       <thead>
@@ -558,46 +551,31 @@
       <p>Monotonie = charge moyenne / écart-type sur 7 jours. Au-delà de 1,5 (orange) ou 2 (rouge), les séances se ressemblent
       trop : alterner jours durs et faciles réduit le risque de surmenage (Foster 1998).</p>
     </details>
+    }
   </div>
-  <div class="two">
-    <div class="card">
-      <h3>Répartition de l'intensité <small class="muted">· 3 zones de Seiler, par mois</small></h3>
-      @if (zonesByMonth().length) {
-        <app-chart [config]="zonesChart()" />
-        <p class="muted small">
-          Au total : {{ num(zonesTotal().pct[0]) }} % facile, {{ num(zonesTotal().pct[1]) }} % modéré,
-          {{ num(zonesTotal().pct[2]) }} % intense → répartition <b class="txt">{{ zonesTotal().model }}</b>
-          @if (zonesTotal().pi !== null) {
-            (index de polarisation {{ num(zonesTotal().pi!, 2) }}, polarisé au-delà de 2 · Treff 2019)
-          }. Seuils estimés à {{ ath().hrMax * 0.8 | number: '1.0-0' }} et {{ ath().hrMax * 0.89 | number: '1.0-0' }} bpm
-          (80 et 89 % de ta FC max).
-        </p>
-      }
-    </div>
-    <div class="card">
-      <h3>Ratio charge aiguë / chronique <small class="muted">· moyennes exponentielles 7 / 28 j</small></h3>
-      @if (corosLoad(); as c) {
-        <p class="muted small">{{ c.stale ? 'Dernier état de charge Coros ' + c.asOf : 'Charge actuelle selon Coros' }} : <span class="pill" [attr.data-tone]="c.tone">{{ c.label }}</span> ratio {{ num(c.ratio, 2) }} (pointillés orange){{ c.stale ? ' : sans synchro depuis, il ne reflète pas la charge d\'aujourd\'hui' : '' }}.</p>
-      }
-      <app-chart [config]="acwrChart()" />
-      <details class="method">
-        <summary>Méthode</summary>
-        <p>Indicateur de progression de la charge (Williams 2017). Ce n'est pas un prédicteur fiable de blessure
-        (Impellizzeri 2020), mais des pics au-delà de 1,5 signalent une hausse brutale.
-        @if (sci.caps().loadRatio) {
-          Coros calcule le sien sur 7 et 42 jours.
-        } @else {
-          Charge de chaque sortie : TRIMP de Banister (FC seconde par seconde si le tracé est connu, sinon FC moyenne).
-        }</p>
-      </details>
-    </div>
+  <div class="card">
+    <h3 id="ratio">Ratio charge aiguë / chronique <small class="muted">· moyennes exponentielles 7 / 28 j</small></h3>
+    @if (corosLoad(); as c) {
+      <p class="muted small">{{ c.stale ? 'Dernier état de charge Coros ' + c.asOf : 'Charge actuelle selon Coros' }} : <span class="pill" [attr.data-tone]="c.tone">{{ c.label }}</span> ratio {{ num(c.ratio, 2) }} (pointillés orange){{ c.stale ? ' : sans synchro depuis, il ne reflète pas la charge d\'aujourd\'hui' : '' }}.</p>
+    }
+    <app-chart [config]="acwrChart()" />
+    <details class="method">
+      <summary>Méthode</summary>
+      <p>Indicateur de progression de la charge (Williams 2017). Ce n'est pas un prédicteur fiable de blessure
+      (Impellizzeri 2020), mais des pics au-delà de 1,5 signalent une hausse brutale.
+      @if (sci.caps().loadRatio) {
+        Coros calcule le sien sur 7 et 42 jours.
+      } @else {
+        Charge de chaque sortie : {{ shown('monotonie') ? 'TRIMP de Banister' : 'temps passé, pondéré par la FC' }} (FC seconde par seconde si le tracé est connu, sinon FC moyenne).
+      }</p>
+    </details>
   </div>
 </section>
   }
   @case ('seances') {
 <!-- ===================================================================== -->
 <section class="section">
-  <h2>Types de séances <small>classification automatique</small></h2>
+  <h2 id="types-seances">Types de séances <small>classification automatique</small></h2>
   <div class="type-chips">
     @for (t of typeCounts(); track t.key) {
       <span class="type-chip" [style.--c]="t.color"><i class="dot" aria-hidden="true"></i>{{ t.label }} <b>{{ t.count }}</b></span>
@@ -605,24 +583,37 @@
   </div>
   <div class="types">
     <div class="card">
-      <h3>Classification automatique <small class="muted">· par mois, 18 mois</small></h3>
+      <h3 id="types-mois">Classification automatique <small class="muted">· par mois, 18 mois</small></h3>
       <app-chart [config]="typesChart()" style="--chart-h: 300px" />
       <details class="method">
         <summary>Méthode</summary>
-        <p>Règles combinant le nom, {{ sci.caps().trainingEffect ? 'le focus et le TE Coros' : 'le marquage « course » de Strava' }},
+        <p>Règles combinant le nom, {{ sci.caps().trainingEffect ? 'le focus et le TE Coros' : 'le marquage « course » de ' + sci.caps().label }},
         la régularité des tours (FIT), la durée rapportée à ta médiane des 8 semaines précédentes, la FC et le dénivelé.
         Le type apparaît aussi dans le Journal.</p>
       </details>
     </div>
     @if (sci.caps().trainingEffect) {
       <div class="card">
-        <h3>Focus Coros <small class="muted">· depuis le début</small></h3>
+        <h3 id="focus">Focus Coros <small class="muted">· depuis le début</small></h3>
         <app-chart [config]="focusChart()" style="--chart-h: 300px" />
         <p class="muted small">Le « focus » que la montre attribue à chaque sortie, pour comparer avec la classification.</p>
       </div>
     }
   </div>
+  <div class="card">
+    <h3 id="intensite">Répartition de l'intensité <small class="muted">· 3 zones de Seiler, par mois</small></h3>
+    @if (zonesByMonth().length) {
+      <app-chart [config]="zonesChart()" />
+      <p class="muted small">
+        Au total : {{ num(zonesTotal().pct[0]) }} % facile, {{ num(zonesTotal().pct[1]) }} % modéré,
+        {{ num(zonesTotal().pct[2]) }} % intense → répartition <b class="txt">{{ zonesTotal().model }}</b>
+        @if (zonesTotal().pi !== null) {
+          (index de polarisation {{ num(zonesTotal().pi!, 2) }}, polarisé au-delà de 2 · Treff 2019)
+        }. Seuils estimés à {{ ath().hrMax * 0.8 | number: '1.0-0' }} et {{ ath().hrMax * 0.89 | number: '1.0-0' }} bpm
+        (80 et 89 % de ta FC max).
+      </p>
+    }
+  </div>
 </section>
   }
-}
 }

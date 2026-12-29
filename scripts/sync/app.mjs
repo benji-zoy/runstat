@@ -13,6 +13,8 @@
 //   GET|PUT /api/goals, GET|PUT /api/athlete, GET|PUT /api/sources, GET|PUT|DELETE /api/results/<id>[?replaces=date-….json]
 //     → saisie depuis le site (scripts/sync/entries.mjs), puis reconstruction seule (run.mjs --rebuild) : 200 | 400 | 404
 //   GET|PUT /api/plan-links → liens manuels séances prévues ↔ sorties (data-raw/plan-links.json), sans reconstruction
+//   GET|PUT /api/shoes        → paires de chaussures (data-raw/shoes.json), puis reconstruction
+//   GET|PUT /api/run-notes/<id> → ressenti, type corrigé et paire d'une sortie (data-raw/run-notes/), puis reconstruction
 //   GET|PUT /api/runner-cards → cartes de coureur générées, une par année (data-raw/runner-cards.json), puis reconstruction
 //   GET|PUT /api/cycles → cycles d'entraînement sans course (data-raw/cycles.json), puis reconstruction
 //   GET|PUT|DELETE /api/plans/<goalId> → plan d'entraînement importé (data-raw/plans/<goalId>.json), puis reconstruction
@@ -28,12 +30,13 @@
 //   POST /api/admin/invitations { id, name } → lien d'invitation d'un proche local-first (compte créé au besoin, 7 jours)
 //   POST /api/admin/users/<id>/reset → passkeys, sessions et codes du compte local-first révoqués, nouvelle invitation
 //   GET  /api/export → zip des données du compte (data-raw sans les secrets, snapshot), droit à la portabilité
+//   GET|PUT|DELETE /api/push → notifications du compte (push.mjs)
 //   DELETE /api/account { confirm: <id> } → suppression du compte d'un proche hébergé par lui-même (tailnet ; pas le propriétaire)
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePlan, validatePlanLinks, validateRunnerCards, validateSources,
+  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources,
   writeJsonAtomic,
 } from './entries.mjs';
 import { fileKey, readSources } from './sources.mjs';
@@ -43,6 +46,7 @@ import { garminStatus, removeGarminKey, saveGarminKey } from './garmin.mjs';
 import { renameUser, resolveUser, saveUsers, userPaths } from './accounts.mjs';
 import { AuthStore } from './auth-store.mjs';
 import { BackupStore } from './backup-store.mjs';
+import { handlePush } from './push.mjs';
 import { SOCIAL_BODY_LIMIT, SocialError, createSocial } from './social.mjs';
 import { jobs } from './queue.mjs';
 import { exported, README, zipStream } from '#engine/archive/zip-writer.ts';
@@ -54,7 +58,7 @@ const SIZE_TTL_MS = 60_000;
 const DATA_FILES = new Set(['coros.json', 'routes.json']);
 /** Chronologie d'une sortie (zone snapshot, src/engine/snapshot/build.ts) : clé de fichier de l'identifiant (fileKey) */
 const TIMELINE_FILE = /^timelines\/(\d{1,30}|(?:strava|garmin)-\d{1,30})\.json\.gz$/;
-const ENTRY = /^\/api\/(goals|cycles|plan-links|runner-cards|athlete|sources|results\/[^/]+|plans\/[^/]+)$/;
+const ENTRY = /^\/api\/(goals|cycles|plan-links|runner-cards|shoes|athlete|sources|run-notes\/[^/]+|results\/[^/]+|plans\/[^/]+)$/;
 const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
 const LAN_LOCKED = ['/api/export', '/api/strava/client', '/api/garmin/key', '/api/strava/archive', '/api/strava/connect', '/api/coros/connect', '/api/google/connect'];
@@ -198,6 +202,9 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
     const sourcesFile = join(raw, 'sources.json');
     const result = path.match(/^\/api\/results\/([^/]+)$/);
     if (result && !ACTIVITY_ID.test(result[1])) return send(res, 400, { error: 'identifiant de sortie invalide' });
+    const note = path.match(/^\/api\/run-notes\/([^/]+)$/);
+    if (note && !ACTIVITY_ID.test(note[1])) return send(res, 400, { error: 'identifiant de sortie invalide' });
+    const noteFile = note && join(raw, 'run-notes', `${fileKey(note[1])}.json`);
     const plan = path.match(/^\/api\/plans\/([^/]+)$/);
     if (plan && !GOAL_ID.test(plan[1])) return send(res, 400, { error: 'identifiant d’objectif invalide' });
     const planFile = plan && join(raw, 'plans', `${plan[1]}.json`);
@@ -213,6 +220,8 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       if (path === '/api/cycles') return send(res, 200, readJsonFile(join(raw, 'cycles.json'), []));
       if (path === '/api/plan-links') return send(res, 200, readJsonFile(join(raw, 'plan-links.json'), { v: 1, links: [] }));
       if (path === '/api/runner-cards') return send(res, 200, readJsonFile(join(raw, 'runner-cards.json'), { v: 1, cards: [] }));
+      if (path === '/api/shoes') return send(res, 200, readJsonFile(join(raw, 'shoes.json'), { v: 1, shoes: [] }));
+      if (note) return send(res, 200, readJsonFile(noteFile, {}));
       if (path === '/api/athlete') return send(res, 200, readJsonFile(athleteFile, null));
       if (path === '/api/sources') return send(res, 200, readSources(raw));
       return send(res, 200, readJsonFile(join(raw, 'results', `${fileKey(result[1])}.json`), null));
@@ -232,6 +241,12 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
           writeJsonAtomic(join(raw, 'cycles.json'), (saved = validateCycles(body, readJsonFile(goalsFile, []).map((g) => g.id))));
         else if (path === '/api/plan-links') writeJsonAtomic(join(raw, 'plan-links.json'), (saved = validatePlanLinks(body)));
         else if (path === '/api/runner-cards') writeJsonAtomic(join(raw, 'runner-cards.json'), (saved = validateRunnerCards(body)));
+        else if (path === '/api/shoes') writeJsonAtomic(join(raw, 'shoes.json'), (saved = validateShoes(body)));
+        else if (note) {
+          saved = validateRunNote(note[1], body);
+          if (Object.keys(saved).length) writeJsonAtomic(noteFile, saved);
+          else rmSync(noteFile, { force: true });
+        }
         else if (path === '/api/athlete') writeJsonAtomic(athleteFile, (saved = validateAthlete(body)));
         else if (path === '/api/sources') writeJsonAtomic(sourcesFile, (saved = validateSources(body)));
         else if (plan) writeJsonAtomic(planFile, (saved = validatePlan(plan[1], body)));
@@ -532,6 +547,15 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       }
     }
     if (path.startsWith('/api/data/')) return data(req, res, path.slice('/api/data/'.length), paths);
+    if (path === '/api/push') {
+      if (!['GET', 'PUT', 'DELETE'].includes(req.method)) return send(res, 405, { error: 'méthode non autorisée' });
+      try {
+        return send(res, 200, handlePush(req.method, paths, req.method === 'GET' ? null : await readBody(req)));
+      } catch (e) {
+        if (e instanceof InvalidEntry) return send(res, 400, { error: e.message });
+        throw e;
+      }
+    }
     if (path === '/api/export') {
       if (req.method !== 'GET') return send(res, 405, { error: 'méthode non autorisée' });
       return await exportAccount(res, user, acc, paths);

@@ -1,4 +1,4 @@
-import { Component, computed, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { adviseSources, StravaPlan, Watch } from '../../core/sources-advice';
 import { LOCAL_MODE } from '../../core/runtime';
 import { ActivitySource, HealthSource } from '../../core/models';
@@ -20,7 +20,7 @@ const PLANS: { id: StravaPlan; label: string }[] = [
 @Component({
   selector: 'app-source-guide',
   template: `
-    <details class="guide">
+    <details class="guide" [open]="open()">
       <summary>Que choisir ? Je te guide</summary>
       <div class="q">Ta montre
         <div class="seg">
@@ -70,6 +70,8 @@ const PLANS: { id: StravaPlan; label: string }[] = [
   `,
 })
 export class SourceGuideComponent {
+  /** Déjà déplié (accueil guidé) */
+  readonly open = input(false);
   readonly apply = output<{ activities: ActivitySource; health: HealthSource }>();
   protected readonly watches = WATCHES;
   protected readonly plans = PLANS;

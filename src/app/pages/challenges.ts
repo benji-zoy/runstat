@@ -3,10 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MAX_CHALLENGE_DAYS, METRICS, monthWindow, type ChallengeInput, type Metric, progressOf, rank } from '../../engine/social/challenge';
 import type { FriendCard } from '../../engine/social/card';
-import { BEST_OPTIONS, METRIC_LABELS, formatProgress, metricLabel, standings, succeeded } from '../core/challenges';
+import { BEST_OPTIONS, METRIC_LABELS, formatProgress, metricLabel, standings, succeeded, teamProgress } from '../core/challenges';
+import { DataService } from '../core/data.service';
+import { tripFor } from '../core/equivalences';
 import { FFA_DISTANCE_LABELS } from '../core/ffa';
 import { FriendsService } from '../core/friends.service';
-import { day, num } from '../core/format';
+import { day, km, num } from '../core/format';
 import { PeriodService } from '../core/period.service';
 import { ProfileService } from '../core/profile.service';
 import { addDays, isoDay, parseDay } from '../core/stats';
@@ -21,7 +23,7 @@ interface Person {
 
 /**
  * Club › Défis : le défi du mois (classement entre amis, calculé ici depuis les cartes), les défis lancés par toi ou un ami, et
- * les records à âge égal. Aucun résultat n'est gardé sur le serveur : chacun calcule depuis les cartes qu'il peut lire.
+ * les records à âge égal. Un défi « tous ensemble » additionne les participants, sans rang. Aucun résultat n'est gardé sur le serveur : chacun calcule depuis les cartes qu'il peut lire.
  */
 @Component({
   selector: 'app-challenges',
@@ -31,6 +33,66 @@ interface Person {
     @if (!friends.available()) {
       <app-club-unavailable />
     } @else {
+      @for (t of teams(); track t.c.id) {
+        <section class="team" [attr.aria-label]="t.c.title">
+          <div class="goal">
+            <h2>{{ t.c.title }}</h2>
+            <p class="total"><b>{{ total(t.c.metric, t.p.total) }}</b> / {{ fmt(t.c.metric, t.c.target!) }}</p>
+            <div class="bar" role="progressbar" [attr.aria-valuenow]="t.p.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="'Avancement de ' + t.c.title"><i [style.width.%]="t.p.pct"></i></div>
+            <p>
+              @if (!t.p.left) {
+                Total atteint, bravo à tous.
+              } @else if (t.c.end < todayIso) {
+                Défi terminé le {{ dayOf(t.c.end) }} : il restait {{ fmt(t.c.metric, t.p.left) }}.
+              } @else {
+                Encore {{ fmt(t.c.metric, t.p.left) }} avant le {{ dayOf(t.c.end) }}.
+              }
+              @if (t.trip; as trip) { Ensemble, vous avez déjà couvert {{ trip.from }} → {{ trip.to }} ({{ km(trip.km) }} à vol d’oiseau). }
+            </p>
+          </div>
+          <div class="card">
+            <p class="muted small">Un total à atteindre ensemble, sans classement. {{ metricLabel(t.c.metric) }} · depuis le {{ dayOf(t.c.start) }} · lancé par {{ t.c.owner === meId() ? 'toi' : t.c.ownerName }}</p>
+            <ul class="parts">
+              @for (s of t.p.parts; track s.id) {
+                <li>
+                  <span class="avatar" aria-hidden="true">{{ s.name[0] }}</span>
+                  <span class="part">
+                    <span class="line"><b>{{ s.id === meId() ? 'Toi' : s.name }}</b><span class="mono">{{ fmt(t.c.metric, s.value) }}</span></span>
+                    <span class="bar thin" aria-hidden="true"><i [style.width.%]="(s.value / (t.p.parts[0].value || 1)) * 100"></i></span>
+                  </span>
+                </li>
+              }
+            </ul>
+            @if (t.p.hidden.length || t.c.others || t.p.truncated) {
+              <p class="note">
+                <b>Total incomplet.</b>
+                @if (t.p.hidden.length) { {{ names(t.p.hidden) }} ne {{ t.p.hidden.length > 1 ? 'partagent' : 'partage' }} pas {{ t.p.hidden.length > 1 ? 'leur' : 'son' }} volume. }
+                @if (t.c.others) { {{ t.c.others }} participant{{ t.c.others > 1 ? 's ne sont' : ' n’est' }} pas de tes amis : tu ne vois pas {{ t.c.others > 1 ? 'leur' : 'sa' }} part. }
+                @if (t.p.truncated) { Les premiers jours du défi ont plus de {{ max }} jours et ne sont plus comptés. }
+                D’autres participants peuvent voir un total différent.
+              </p>
+            }
+            @if (joined(t.c) && !friends.share().volume) {
+              <p class="note">Tu ne partages pas ton volume : tes amis ne voient pas ta part. <a routerLink="/moi/partage">Choisir ce que je partage</a></p>
+            }
+          </div>
+          @if (joined(t.c)) {
+            @if (t.mates.length) {
+              <button type="button" class="btn primary wide" [disabled]="cheered(t.c.id, t.mates)" (click)="cheer(t.c.id, t.mates)">
+                <app-icon name="heart" />{{ cheered(t.c.id, t.mates) ? 'Groupe encouragé' : 'Encourager le groupe' }}
+              </button>
+            }
+          } @else {
+            <button type="button" class="btn primary wide" (click)="friends.joinChallenge(t.c.id)">Rejoindre</button>
+          }
+          @if (t.c.owner === meId()) {
+            <button type="button" class="btn small end" (click)="remove(t.c.id, t.c.title)">Supprimer ce défi</button>
+          } @else if (joined(t.c)) {
+            <button type="button" class="btn small end" (click)="friends.leaveChallenge(t.c.id)">Quitter ce défi</button>
+          }
+        </section>
+      }
+
       <section class="card">
         <div class="head">
           <h2>Défi du mois</h2>
@@ -70,9 +132,10 @@ interface Person {
             <label class="field"><span>Du</span><input name="start" type="date" [(ngModel)]="draft.start" required /></label>
             <label class="field"><span>Au ({{ max }} jours au plus)</span><input name="end" type="date" [(ngModel)]="draft.end" required /></label>
             @if (!draft.metric.startsWith('best:')) {
-              <label class="field"><span>Objectif (facultatif)</span><input name="target" type="number" min="1" step="any" [(ngModel)]="draft.target" /></label>
+              <label class="field"><span>{{ draft.together ? 'Total à atteindre ensemble' : 'Objectif (facultatif)' }}</span><input name="target" type="number" min="1" step="any" [required]="draft.together" [(ngModel)]="draft.target" /></label>
+              <label class="check"><input type="checkbox" name="together" [disabled]="draft.solo" [(ngModel)]="draft.together" /> Tous ensemble : un total à atteindre à plusieurs, sans classement</label>
             }
-            <label class="check"><input type="checkbox" name="solo" [(ngModel)]="draft.solo" /> Pour moi seul : personne d’autre ne le voit</label>
+            <label class="check"><input type="checkbox" name="solo" [disabled]="draft.together && !draft.metric.startsWith('best:')" [(ngModel)]="draft.solo" /> Pour moi seul : personne d’autre ne le voit</label>
             @if (!draft.solo) {
               <p class="muted small">Tes amis le voient et le rejoignent ; la progression de chacun vient de sa carte (il doit partager {{ draft.metric.startsWith('best:') ? 'ses records' : 'son volume' }}).</p>
             }
@@ -85,7 +148,7 @@ interface Person {
         @if (friends.error(); as e) {
           <p class="error small" role="alert">{{ e }}</p>
         }
-        @for (c of challenges(); track c.id) {
+        @for (c of ranked(); track c.id) {
           <article class="challenge">
             <header>
               <div>
@@ -129,7 +192,7 @@ interface Person {
             }
           </article>
         } @empty {
-          <p class="muted small">Aucun défi pour l’instant : lance-en un, ou attends qu’un ami en lance.</p>
+          <p class="muted small">Aucun {{ teams().length ? 'autre ' : '' }}défi pour l’instant : lance-en un, ou attends qu’un ami en lance.</p>
         }
       </section>
 
@@ -177,6 +240,22 @@ interface Person {
     .error { color: var(--bad); }
     .seg { flex-wrap: wrap; }
     .check { display: flex; gap: 0.5rem; align-items: center; grid-column: 1 / -1; }
+    .team { display: grid; gap: 1rem; }
+    .goal { display: grid; gap: 0.75rem; padding: 1.25rem; border-radius: var(--radius-l); background: var(--accent-soft); }
+    .goal h2, .goal p { margin: 0; }
+    .goal h2 { font-size: var(--fs-l); }
+    .goal .total { font: 800 var(--fs-xl) / 1 var(--font-display); font-stretch: var(--display-stretch); color: var(--accent-text); }
+    .goal .total b { font-size: clamp(3.2rem, 18vw, 4.6rem); }
+    .goal .bar { height: 0.75rem; }
+    .parts { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.9rem; }
+    .parts li { display: flex; align-items: center; gap: 0.75rem; }
+    .avatar { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; text-transform: uppercase; }
+    .part { flex: 1; min-width: 0; display: grid; gap: 0.35rem; }
+    .line { display: flex; justify-content: space-between; gap: 0.75rem; }
+    .bar.thin { height: 0.4rem; }
+    .note { margin: 0.9rem 0 0; font-size: var(--fs-m); color: var(--text-secondary); }
+    .btn.wide { justify-content: center; min-height: 3rem; }
+    .end { justify-self: end; }
     .solo { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
     .solo .big { font-size: var(--fs-xl); font-weight: 600; }
     .bar { height: 0.55rem; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
@@ -186,6 +265,7 @@ interface Person {
 export class ChallengesPage {
   protected readonly friends = inject(FriendsService);
   private readonly profile = inject(ProfileService);
+  private readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
   protected readonly metrics = METRICS;
   protected readonly labels = METRIC_LABELS;
@@ -195,7 +275,7 @@ export class ChallengesPage {
   protected readonly num = num;
   protected readonly month = signal<Metric>('km');
   protected readonly creating = signal(false);
-  protected draft = { title: '', metric: 'km' as string, start: isoDay(this.today), end: isoDay(addDays(this.today, 29)), target: null as number | null, solo: false };
+  protected draft = { title: '', metric: 'km' as string, start: isoDay(this.today), end: isoDay(addDays(this.today, 29)), target: null as number | null, solo: false, together: false };
 
   protected readonly meId = computed(() => this.friends.state()?.me.id ?? '');
   /** Moi (toutes mes données, calculées ici) puis mes amis (leurs cartes) */
@@ -207,7 +287,17 @@ export class ChallengesPage {
     ];
   });
   protected readonly hasFriends = computed(() => !!this.friends.state()?.friends?.length);
-  protected readonly challenges = computed(() => this.friends.challenges() ?? []);
+  protected readonly ranked = computed(() => (this.friends.challenges() ?? []).filter((c) => !c.together));
+  /** Défis « tous ensemble » : total de ce que je peux lire, trajet équivalent en km, amis à encourager */
+  protected readonly teams = computed(() =>
+    (this.friends.challenges() ?? [])
+      .filter((c) => c.together)
+      .map((c) => {
+        const p = teamProgress(c, this.membersOf(c), this.today);
+        return { c, p, trip: c.metric === 'km' ? tripFor(p.total, this.store.data()?.athlete?.homeCity).done : null, mates: c.members.map((m) => m.id).filter((id) => id !== this.meId()) };
+      }),
+  );
+  protected readonly todayIso = isoDay(this.today);
   protected readonly monthName = computed(() => new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(this.today));
   protected readonly monthStandings = computed(() => {
     const w = monthWindow(this.today);
@@ -247,8 +337,26 @@ export class ChallengesPage {
     return c.members.some((m) => m.id === this.meId());
   }
   protected challengeStandings(c: { metric: Metric; start: string; end: string; members: { id: string; name: string }[] }) {
-    const people = c.members.map((m) => this.people().find((p) => p.id === m.id) ?? { id: m.id, name: m.name, card: undefined });
-    return standings(people, c.metric, c.start, c.end);
+    return standings(this.membersOf(c), c.metric, c.start, c.end);
+  }
+  private membersOf(c: { members: { id: string; name: string }[] }): Person[] {
+    return c.members.map((m) => this.people().find((p) => p.id === m.id) ?? { id: m.id, name: m.name, card: undefined });
+  }
+  protected readonly km = km;
+  /** Total sans son unité : elle suit l'objectif, juste à côté */
+  protected total(metric: Metric, v: number): string {
+    return num(v, metric === 'hours' ? 1 : 0);
+  }
+  protected names(list: { id: string; name: string }[]): string {
+    return new Intl.ListFormat('fr').format(list.map((p) => p.name));
+  }
+  protected cheered(id: string, mates: string[]): boolean {
+    const given = this.friends.reactions()?.given ?? [];
+    return mates.every((to) => given.some((g) => g.to === to && g.item === `challenge:${id}`));
+  }
+  /** « Encourager le groupe » : un encouragement à chaque ami du défi (la réaction existante, une par personne) */
+  protected async cheer(id: string, mates: string[]): Promise<void> {
+    for (const to of mates) await this.friends.react(to, `challenge:${id}`, 'heart');
   }
   /** Avancement d'un défi pour soi seul : ma valeur, part de l'objectif et ce qu'il reste */
   protected soloProgress(c: { metric: Metric; start: string; end: string; target?: number }): { value: number | null; pct: number | null; left: string } | null {
@@ -266,9 +374,10 @@ export class ChallengesPage {
     const input: ChallengeInput = { title: this.draft.title, metric: this.draft.metric as Metric, start: this.draft.start, end: this.draft.end };
     if (this.draft.target && !input.metric.startsWith('best:')) input.target = Number(this.draft.target);
     if (this.draft.solo) input.solo = true;
+    else if (this.draft.together && !input.metric.startsWith('best:')) input.together = true;
     if (await this.friends.createChallenge(input)) {
       this.creating.set(false);
-      this.draft = { ...this.draft, title: '', target: null, solo: false };
+      this.draft = { ...this.draft, title: '', target: null, solo: false, together: false };
     }
   }
 

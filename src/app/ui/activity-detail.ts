@@ -1,15 +1,14 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { Activity } from '../core/models';
 import { DataService } from '../core/data.service';
 import { ScienceService } from '../core/science.service';
 import { notables } from '../core/insights';
-import { SESSION_TYPES, kmEffort, trimp, wallAnalysis } from '../core/science';
+import { kmEffort, trimp, wallAnalysis } from '../core/science';
 import { ChartConfiguration } from 'chart.js';
 import { ChartComponent } from './chart';
-import { decodePolyline } from '../core/polyline';
+import { formatPct } from '../core/conditions';
 import { durability } from '../core/durability';
 import { clock, num, pace, roundPaceTicks } from '../core/format';
-import { RouteMapComponent } from './route-map';
 import { C, alpha } from './palette';
 import { IconComponent } from './icon';
 import { ConditionsCardComponent } from './conditions-card';
@@ -26,130 +25,116 @@ const EFFORTS: [string, string][] = [
   ['1000', '1 km'], ['1609', '1 mile'], ['3000', '3 km'], ['5000', '5 km'], ['10000', '10 km'], ['21097', 'Semi'],
 ];
 
-/** Fiche détaillée d'une sortie : métriques, « notables » façon Smashrun, coût des conditions, analyses FIT et tracé. */
+/** Tout le détail d'une sortie, replié : coût des conditions, tours, cardio et zones, chiffres, « notables » façon Smashrun et meilleurs passages. */
 @Component({
   selector: 'app-activity-detail',
-  imports: [IconComponent, RouteMapComponent, ChartComponent, ConditionsCardComponent],
+  imports: [IconComponent, ChartComponent, ConditionsCardComponent],
   template: `
     @let a = activity();
-    <div class="tags">
-      <span class="type" [style.--c]="type().color"><i class="dot" aria-hidden="true"></i>{{ type().label }}</span>
-      @for (n of notes(); track n) {
-        <span class="notable"><app-icon name="star" /> {{ n }}</span>
-      }
-    </div>
-
-    @if (track(); as t) {
-      <app-route-map [tracks]="[t]" />
+    @if (conditions(); as c) {
+      <details class="fold-row">
+        <summary>Conditions<span class="muted">{{ c }}</span><app-icon name="plus" /></summary>
+        <app-conditions [activity]="a" />
+      </details>
     }
 
-    <div class="body">
-      @if (groups().length) {
-        <div class="groups">
-          @for (g of groups(); track g.id) {
-            @if (g.fold) {
-              <details class="group fold" [open]="!compact()">
-                <summary class="fit-title">{{ g.title }}</summary>
-                <dl class="metrics">
-                  @for (m of g.rows; track m.label) {
-                    <div><dt>{{ m.label }}</dt><dd>{{ m.value }}</dd></div>
-                  }
-                </dl>
-              </details>
-            } @else {
-              <section class="group">
-                <h3 class="fit-title">{{ g.title }}</h3>
-                <dl class="metrics">
-                  @for (m of g.rows; track m.label) {
-                    <div><dt>{{ m.label }}</dt><dd>{{ m.value }}</dd></div>
-                  }
-                </dl>
-              </section>
-            }
-          }
-        </div>
-      }
-
-        <app-conditions [activity]="a" />
-
-        @if (wall()?.wall) {
-          <p class="wall">
-            <app-icon name="wall" /> Mur détecté au <b>{{ wall()!.wallKm }}e km</b> (jusqu'à +{{ num((wall()!.fade - 1) * 100) }} % sur 5 km).
-            Sur la lancée des {{ wall()!.preWallKm }} premiers km : environ <b>{{ clock(wall()!.potential!) }}</b>.
-          </p>
-        }
-
-        @if (dur(); as d) {
-          <p class="dur">
-            <app-icon name="battery" /> Durabilité : efficacité <b>{{ d.efLoss > 0 ? '−' : '+' }}{{ num(Math.abs(d.efLoss), 1) }} %</b> entre le premier et le dernier tiers
-            @if (d.hrDrift !== null) {
-              · dérive <b>{{ d.hrDrift >= 0 ? '+' : '−' }}{{ num(Math.abs(d.hrDrift), 1) }} bpm/h</b> à allure égale
-            }
-            @if (d.climb; as c) {
-              · montées <b>{{ num(c[0]) }} → {{ num(c[1]) }} m/h</b>
-            }
-            @if (d.descent; as c) {
-              · descentes <b>{{ num(c[0], 1) }} → {{ num(c[1], 1) }} km/h</b>
-            }
-            @if (d.onset !== null) {
-              · dégradation à partir de {{ clock(d.onset) }}
-            } @else {
-              · l'efficacité tient jusqu'au bout
-            }
-          </p>
-        }
-
-        @if (splitsChart(); as sc) {
-          <div class="splits">
+    @if (splitsChart() || wall()?.wall || dur()) {
+      <details class="fold-row">
+        <summary>Tours au kilomètre<span class="muted">{{ a.splits?.length }}</span><app-icon name="plus" /></summary>
+        <div class="body">
+          @if (splitsChart(); as sc) {
             <span class="fit-title">Allure par kilomètre</span>
             <app-chart [config]="sc" style="--chart-h: 150px" />
-          </div>
-        }
-
-        @if (a.fit; as f) {
-          <div class="fit">
-            <span class="fit-title">Analyse seconde par seconde</span>
-            <div class="efforts">
-              @for (e of efforts(); track e.label) {
-                <span><small>{{ e.label }}</small>{{ e.time }}</span>
+          }
+          @if (wall()?.wall) {
+            <p class="wall">
+              <app-icon name="wall" /> Mur détecté au <b>{{ wall()!.wallKm }}e km</b> (jusqu'à +{{ num((wall()!.fade - 1) * 100) }} % sur 5 km).
+              Sur la lancée des {{ wall()!.preWallKm }} premiers km : environ <b>{{ clock(wall()!.potential!) }}</b>.
+            </p>
+          }
+          @if (dur(); as d) {
+            <p class="dur">
+              <app-icon name="battery" /> Durabilité : efficacité <b>{{ d.efLoss > 0 ? '−' : '+' }}{{ num(Math.abs(d.efLoss), 1) }} %</b> entre le premier et le dernier tiers
+              @if (d.hrDrift !== null) {
+                · dérive <b>{{ d.hrDrift >= 0 ? '+' : '−' }}{{ num(Math.abs(d.hrDrift), 1) }} bpm/h</b> à allure égale
               }
-            </div>
+              @if (d.climb; as c) {
+                · montées <b>{{ num(c[0]) }} → {{ num(c[1]) }} m/h</b>
+              }
+              @if (d.descent; as c) {
+                · descentes <b>{{ num(c[0], 1) }} → {{ num(c[1], 1) }} km/h</b>
+              }
+              @if (d.onset !== null) {
+                · dégradation à partir de {{ clock(d.onset) }}
+              } @else {
+                · l'efficacité tient jusqu'au bout
+              }
+            </p>
+          }
+        </div>
+      </details>
+    }
+
+    @for (part of parts(); track part.id) {
+      <details class="fold-row">
+        <summary>{{ part.title }}<span class="muted">{{ part.sum }}</span><app-icon name="plus" /></summary>
+        <div class="body">
+          @for (g of part.groups; track g.title) {
+            <section class="group">
+              @if (part.groups.length > 1) { <h3 class="fit-title">{{ g.title }}</h3> }
+              <dl class="metrics">
+                @for (m of g.rows; track m.label) {
+                  <div><dt>{{ m.label }}</dt><dd>{{ m.value }}</dd></div>
+                }
+              </dl>
+            </section>
+          }
+          @if (part.id === 'cardio' && a.fit) {
             <div class="zones" title="Temps passé dans les 3 zones de FC">
               @for (z of zones(); track $index) {
                 <span [style.flex]="z.share" [attr.data-z]="$index">{{ z.share > 0.08 ? z.label : '' }}</span>
               }
             </div>
-          </div>
-        }
-    </div>
+          }
+        </div>
+      </details>
+    }
+
+    @if (notes().length || efforts().length) {
+      <details class="fold-row">
+        <summary>Records et segments<span class="muted">{{ notes().length ? notes().length + ' à noter' : 'aucun nouveau' }}</span><app-icon name="plus" /></summary>
+        <div class="body">
+          @if (notes().length) {
+            <div class="tags">
+              @for (n of notes(); track n) {
+                <span class="notable"><app-icon name="star" /> {{ n }}</span>
+              }
+            </div>
+          }
+          @if (efforts().length) {
+            <span class="fit-title">Meilleurs passages dans cette sortie</span>
+            <div class="efforts">
+              @for (e of efforts(); track e.label) {
+                <span><small>{{ e.label }}</small>{{ e.time }}</span>
+              }
+            </div>
+          }
+        </div>
+      </details>
+    }
   `,
   styles: `
-    :host { display: grid; gap: 0.9rem; padding: 0.9rem 0.25rem 1.1rem; }
+    :host { display: block; border-bottom: 1px solid var(--border); }
     .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .type, .notable { padding: 0.25rem 0.7rem; border-radius: 999px; font-size: var(--fs-s); font-weight: 600; }
-    .type .dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--c); margin-right: 0.4rem; vertical-align: 0.05em; }
-    .type { border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+    .notable { padding: 0.25rem 0.7rem; border-radius: 999px; font-size: var(--fs-s); font-weight: 600; }
     .notable { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--accent-soft); color: var(--accent-text); }
-    app-route-map { --map-h: 320px; }
-    @media (max-width: 800px) { app-route-map { --map-h: 240px; } }
-    .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 0.9rem 1.25rem; align-items: start; }
     .group { display: grid; gap: 0.5rem; margin: 0; }
     h3.fit-title { margin: 0; font-weight: 400; }
-    details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 0.4rem; min-height: 32px; }
-    details.fold > summary::-webkit-details-marker { display: none; }
-    details.fold > summary::after { content: ''; width: 0.4rem; height: 0.4rem; margin-left: auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--dur, 0.2s); }
-    details.fold[open] > summary::after { transform: rotate(-135deg); }
-    details.fold[open] > summary { margin-bottom: 0.5rem; }
-    @media (min-width: 801px) {
-      details.fold > summary { pointer-events: none; }
-      details.fold > summary::after { display: none; }
-    }
     .body { display: grid; gap: 0.8rem; align-content: start; }
     .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.5rem; margin: 0; }
     .metrics div { background: var(--surface-2); border-radius: 8px; padding: 0.5rem 0.7rem; }
     dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
     dd { margin: 0.1rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .fit, .splits { display: grid; gap: 0.5rem; }
     .wall { margin: 0; font-size: var(--fs-m); padding: 0.5rem 0.7rem; border-radius: 8px; background: color-mix(in srgb, var(--bad) 12%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
     .wall b, .dur b { color: var(--text-primary); }
     .dur { margin: 0; font-size: var(--fs-m); color: var(--text-secondary); }
@@ -221,19 +206,11 @@ export class ActivityDetailComponent {
     };
   });
 
-  /** Téléphone : les groupes secondaires démarrent repliés */
-  protected readonly compact = signal(typeof matchMedia === 'function' && matchMedia('(max-width: 800px)').matches);
-
-  constructor() {
-    this.store.loadRoutes();
-  }
-
   protected readonly notes = computed(() => notables(this.activity(), this.store.activities()));
-  protected readonly type = computed(() => SESSION_TYPES[this.sci.types().get(this.activity().id) ?? 'easy']);
-
-  protected readonly track = computed(() => {
-    const encoded = this.store.routes()?.[this.activity().id];
-    return encoded ? decodePolyline(encoded) : null;
+  /** Effet des conditions en un mot ; null sur tapis (rien à montrer) */
+  protected readonly conditions = computed(() => {
+    const r = this.sci.conditions(this.activity());
+    return r && (Math.abs(r.totalPct) < 0.5 ? 'sans effet notable' : formatPct(r.totalPct));
   });
 
   protected readonly efforts = computed(() => {
@@ -252,15 +229,15 @@ export class ActivityDetailComponent {
    * Chiffres regroupés. Distance (précise), durée et allure moyenne sont dans l'en-tête de la page, le départ dans sa date :
    * seule la distance au centième est gardée ici.
    */
-  protected readonly groups = computed(() => {
+  private readonly groups = computed(() => {
     const a = this.activity();
     const f = a.fit;
     const tr = trimp(a, this.sci.athlete());
     const caps = this.sci.caps();
     type Row = { label: string; value: string };
-    const groups: { id: string; title: string; fold: boolean; rows: Row[] }[] = [
+    const groups: { id: string; title: string; rows: Row[] }[] = [
       {
-        id: 'allure', title: 'Allure', fold: false,
+        id: 'allure', title: 'Allure',
         rows: [
           { label: 'Distance', value: `${num(a.distanceKm, 2)} km` },
           ...(f ? [{ label: 'Allure plat équiv.', value: `${pace(a.durationSec / (f.gapDistance / 1000))} /km` }] : []),
@@ -270,7 +247,7 @@ export class ActivityDetailComponent {
         ],
       },
       {
-        id: 'cardio', title: 'Cardio', fold: false,
+        id: 'cardio', title: 'Cardio',
         rows: [
           { label: 'FC moy. / max', value: a.avgHr ? `${a.avgHr}${f?.maxHr ? ' / ' + f.maxHr : ''} bpm` : '–' },
           ...(f?.decoupling != null ? [{ label: 'Découplage', value: `${num(f.decoupling, 1)} %` }] : []),
@@ -278,7 +255,7 @@ export class ActivityDetailComponent {
         ],
       },
       {
-        id: 'foulee', title: 'Foulée', fold: true,
+        id: 'foulee', title: 'Foulée',
         rows: [
           { label: 'Cadence', value: a.cadence ? `${a.cadence} ppm` : '–' },
           { label: 'Foulée', value: a.stride ? `${num(a.stride, 2)} m` : '–' },
@@ -286,7 +263,7 @@ export class ActivityDetailComponent {
         ],
       },
       {
-        id: 'charge', title: 'Charge', fold: true,
+        id: 'charge', title: 'Charge',
         rows: [
           // Sans COROS, la charge est déjà le TRIMP (build-data) : une seule ligne
           ...(caps.corosLoad ? [{ label: caps.loadLabel, value: a.trainingLoad != null ? String(a.trainingLoad) : '–' }] : []),
@@ -303,5 +280,14 @@ export class ActivityDetailComponent {
     // Un groupe sans aucune valeur ne s'affiche pas
     return groups.filter((g) => g.rows.some((r) => r.value !== '–'));
   });
-}
 
+  /** Les mêmes chiffres, en deux parties repliées */
+  protected readonly parts = computed(() => {
+    const a = this.activity();
+    const [cardio, rest] = [true, false].map((x) => this.groups().filter((g) => (g.id === 'cardio') === x));
+    return [
+      { id: 'cardio', title: a.fit ? 'Cardio et zones' : 'Cardio', sum: a.avgHr ? `${a.avgHr} bpm en moyenne` : '', groups: cardio },
+      { id: 'chiffres', title: 'Allure, foulée et charge', sum: a.elevGain != null ? `${a.elevGain} m D+` : '', groups: rest },
+    ].filter((p) => p.groups.length);
+  });
+}

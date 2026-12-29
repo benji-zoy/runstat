@@ -1,22 +1,22 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component } from '@angular/core';
 import { SubTab, SubTabsComponent } from '../ui/subtabs';
 import { ActivitiesPage } from './activities';
 import { VolumeSection } from '../sections/volume';
-import { PlanPage } from './plan';
-import { ScienceService } from '../core/science.service';
+import { GoalsPage } from './goals';
+import { RecordsPage } from './records';
 
 /**
- * Journal : qu'est-ce que j'ai fait ? Liste des sorties, volume (semaine, mois, année, calendrier, régularité) et, quand un
- * plan est suivi, le plan semaine par semaine face aux sorties faites.
+ * Journal : qu'est-ce que j'ai fait ? Liste des sorties, volume (semaine, mois, année, calendrier, régularité), courses passées
+ * et records.
  */
 @Component({
   selector: 'app-journal',
-  imports: [SubTabsComponent, ActivitiesPage, VolumeSection, PlanPage],
+  imports: [SubTabsComponent, ActivitiesPage, VolumeSection, GoalsPage, RecordsPage],
   template: `
     <header class="page-head">
       <h1>Journal</h1>
     </header>
-    <app-subtabs #st [tabs]="subtabs()" />
+    <app-subtabs #st [tabs]="subtabs" />
 
     @switch (st.current()) {
       @case ('journal') {
@@ -25,18 +25,20 @@ import { ScienceService } from '../core/science.service';
       @case ('volume') {
         <app-volume />
       }
-      @case ('plan') {
-        <app-plan />
+      @case ('courses') {
+        <app-goals part="past" />
+      }
+      @case ('records') {
+        <app-records />
       }
     }
   `,
 })
 export class JournalPage {
-  private readonly sci = inject(ScienceService);
-  protected readonly subtabs = computed<SubTab[]>(() => [
+  protected readonly subtabs: SubTab[] = [
     { id: 'journal', label: 'Sorties' },
-    // Toujours proposé : sans plan, l'onglet invite à en préparer un
-    { id: 'plan', label: 'Plan', ...(this.sci.planMatch()?.doubts.length ? { badge: String(this.sci.planMatch()!.doubts.length) } : {}) },
     { id: 'volume', label: 'Volume' },
-  ]);
+    { id: 'courses', label: 'Courses' },
+    { id: 'records', label: 'Records' },
+  ];
 }

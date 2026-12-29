@@ -4,11 +4,20 @@ import { fitQueue, fitQueueText } from '../fit-queue.ts';
 import { fileKey, idFromFileKey, normalizeSources } from '../sources.ts';
 import { corosDaily, corosHrv, corosRhr, corosSchedule, csvFr } from '../testing/fixtures.ts';
 import { healthFromCoros } from './coros-health.ts';
-import { mergeEvoLab, parseDetail, parseSchedule, unwrap } from './coros.ts';
+import { mergeEvoLab, parseDetail, parseGear, parseSchedule, unwrap } from './coros.ts';
 import { parseEvoLab } from '../snapshot/coros-text.ts';
 import { activityFromApi, parseActivitiesCsv } from './strava.ts';
 
 describe('parseurs', () => {
+  it('paire de la montre COROS : nom, aucune paire (null), réponse sans la ligne (undefined)', () => {
+    expect(parseGear(JSON.stringify('Activity Detail\n====\nDevice: montre\nGear: Paire A, 2e version, shoes, Paire A\nWeather: 7 °C'))).toBe('Paire A, 2e version');
+    expect(parseGear('Gear: not available')).toBeNull();
+    expect(parseGear('Gear: Vélo A, bike, Vélo A')).toBeNull();
+    // Activité combinée : une ligne par partie
+    expect(parseGear('Gear: not available\n\n  Gear: Paire B, shoes, Paire B')).toBe('Paire B');
+    expect(parseGear('Activity Detail\nDevice: montre')).toBeUndefined();
+  });
+
   it('calendrier COROS : une séance par bloc, plusieurs le même jour, champs absents à null', () => {
     const text = JSON.stringify([
       'Training Schedule', '========================', '',
@@ -97,5 +106,8 @@ describe('sources et file FIT', () => {
       new Set(['5']),
     );
     expect(fitQueueText(q).split('\n').map((l) => l.split(' ')[0])).toEqual(['2', '3', '6', '4', '1', '']);
+    // Type corrigé à la main : il l'emporte sur le nom et la durée
+    const fixed = fitQueue([a('1', 'Footing', 8, 2400, { journal: { type: 'race' } }), a('2', 'Semi de Testville 2026', 10, 2700, { journal: { type: 'easy' } }), a('3', '10x400')], new Set());
+    expect(fitQueueText(fixed).split('\n').map((l) => l.split(' ')[0])).toEqual(['1', '3', '2', '']);
   });
 });

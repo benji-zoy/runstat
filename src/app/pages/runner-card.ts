@@ -179,7 +179,7 @@ export class RunnerCardPage {
     const card = this.computedCard();
     this.made.set(card);
     this.opened.update((l) => (l.includes(y) ? l : [...l, y]));
-    write(OPENED_KEY, this.opened());
+    if (!this.store.demo()) write(OPENED_KEY, this.opened());
     if (card && this.entries.available()) void this.save(card);
     this.fresh.set(true);
     this.charging.set(false);

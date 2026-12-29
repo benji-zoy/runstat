@@ -35,8 +35,21 @@ input[type='search'] {
   min-width: 0;
 }
 
-.totals {
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
   margin: 1rem 0;
+
+  a {
+    text-decoration: none;
+  }
+}
+
+.totals {
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-m);
 
@@ -84,7 +97,7 @@ input[type='search'] {
 }
 
 .name {
-  max-width: 260px;
+  max-width: 230px;
   overflow: hidden;
   text-overflow: ellipsis;
 
@@ -101,19 +114,10 @@ input[type='search'] {
 }
 
 .more {
-  display: block;
-  margin: 0.75rem auto 0;
-  padding: 0.5rem 1.2rem;
-  border-radius: 999px;
-  cursor: pointer;
-  font: 600 0.9rem var(--font-body);
-  color: var(--text-primary);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-
-  &:hover {
-    background: var(--surface-3);
-  }
+  width: 100%;
+  justify-content: center;
+  margin-top: 0.9rem;
+  min-height: 46px;
 }
 
 /* Journal */
@@ -198,7 +202,7 @@ input[type='search'] {
 }
 
 
-/* Liste en cartes : téléphone seulement */
+/* Une ligne par sortie : téléphone seulement */
 .mlist {
   display: none;
 }
@@ -210,7 +214,6 @@ input[type='search'] {
 
   .mlist {
     display: grid;
-    gap: 0.5rem;
   }
 
   .filter-toggle {
@@ -247,52 +250,91 @@ input[type='search'] {
   }
 }
 
-.mrun {
-  padding: 0;
-  overflow: hidden;
+.month {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 0 0.6rem;
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-l);
+  font-weight: 700;
 
+  small {
+    font-family: var(--font-body);
+    font-stretch: normal;
+  }
 }
 
-.mrun-head {
+.month-row th {
+  padding-top: 1.1rem;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  letter-spacing: 0;
+  text-transform: none;
+
+  small {
+    margin-left: 0.5rem;
+    color: var(--text-muted);
+    font-size: var(--fs-s);
+    font-weight: 400;
+  }
+}
+
+.mrun {
   display: grid;
-  gap: 0.25rem;
-  width: 100%;
-  padding: 0.75rem 0.9rem;
-  border: 0;
-  background: none;
+  grid-template-columns: 2.1rem 4px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border);
   color: inherit;
-  font: inherit;
-  text-align: left;
   text-decoration: none;
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.m-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
+.m-day,
+.m-rpe {
+  display: grid;
+  justify-items: center;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+
+  b {
+    font: 600 var(--fs-base) var(--font-mono);
+    color: var(--text-primary);
+  }
+}
+
+.m-rpe b {
+  font-size: var(--fs-m);
+  color: var(--text-secondary);
+}
+
+.m-type {
+  align-self: stretch;
+  border-radius: 2px;
+}
+
+.m-main {
+  display: grid;
+  gap: 0.1rem;
   font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
 }
 
 .m-name {
+  font-size: var(--fs-base);
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.m-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.9rem;
-  font-size: var(--fs-m);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-
-  b {
-    color: var(--text-primary);
-  }
+.m-km {
+  grid-column: 5;
+  min-width: 2.9rem;
+  font: 600 var(--fs-l) var(--font-mono);
+  text-align: right;
 }
 
 // Pastille de type de séance (remplace l'emoji) : couleur du type, étiquette dans le title

@@ -15,6 +15,7 @@ describe('EntriesService (NAS)', () => {
   let followed: number;
   const available = signal(true);
   const data = signal<any>(null);
+  const demo = signal(false);
 
   const json = (body: unknown, init: ResponseInit = {}) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, ...init });
   const service = () => TestBed.inject(EntriesService);
@@ -24,6 +25,7 @@ describe('EntriesService (NAS)', () => {
     followed = 0;
     available.set(true);
     data.set(null);
+    demo.set(false);
     respond = () => json({ saved: {} });
     vi.stubGlobal(
       'fetch',
@@ -34,7 +36,7 @@ describe('EntriesService (NAS)', () => {
     );
     TestBed.configureTestingModule({
       providers: [
-        { provide: DataService, useValue: { data, activities: () => data()?.activities ?? [], reload: async () => undefined } },
+        { provide: DataService, useValue: { demo, data, activities: () => data()?.activities ?? [], reload: async () => undefined } },
         { provide: SyncService, useValue: { available, writable: available, follow: async () => void followed++, followImport: async () => void followed++ } },
         { provide: LocalService, useValue: {} },
         { provide: DeviceSyncService, useValue: {} },
@@ -50,6 +52,13 @@ describe('EntriesService (NAS)', () => {
     expect(s.available()).toBe(false);
     expect(s.saving()).toBe(false);
     expect(s.uploading()).toBeNull();
+  });
+
+  it('données d’exemple : saisie fermée, rien n’est envoyé', async () => {
+    demo.set(true);
+    expect(service().available()).toBe(false);
+    await expect(service().saveGoals([])).rejects.toBeInstanceOf(EntryError);
+    expect(calls).toHaveLength(0);
   });
 
   describe('objectifs', () => {
@@ -166,6 +175,14 @@ describe('EntriesService (NAS)', () => {
       expect(calls[0].url).toBe('api/results/strava:1?replaces=date-2026-03-15-10.json');
       expect(data().activities[0].result).toEqual({ event: '10 km', rank: 3 });
       expect(data().activities[1].result).toBeUndefined();
+    });
+
+    it('déclarer la course efface un type corrigé avant, et rien d’autre de la note', async () => {
+      data.set({ activities: [{ id: '7', journal: { type: 'tempo', rpe: 6 } }] });
+      respond = () => json({ saved: { activityId: '7', event: '10 km du Lac' } });
+      await service().saveResult('7', { event: '10 km du Lac' } as any);
+      expect(calls.map((c) => c.url)).toEqual(['api/results/7', 'api/run-notes/7']);
+      expect(calls[1].body).toEqual({ rpe: 6 });
     });
 
     it('sans fichier à remplacer : pas de paramètre ; suppression retire le classement', async () => {

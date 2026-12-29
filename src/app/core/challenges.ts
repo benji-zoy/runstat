@@ -1,8 +1,8 @@
-import { BEST_DISTANCES, type Challenge, type Metric, progressOf, rank } from '../../engine/social/challenge';
+import { BEST_DISTANCES, MAX_CHALLENGE_DAYS, type Challenge, type Metric, progressOf, rank } from '../../engine/social/challenge';
 import type { FriendCard } from '../../engine/social/card';
 import { clock, km, num } from './format';
 import { FFA_DISTANCE_LABELS } from './ffa';
-import { parseDay } from './stats';
+import { addDays, isoDay, parseDay } from './stats';
 
 export const METRIC_LABELS: Record<string, string> = { km: 'Kilomètres', dplus: 'Dénivelé positif', hours: 'Heures de course', days: 'Jours courus' };
 export const metricLabel = (m: Metric): string => (m.startsWith('best:') ? `Meilleur ${FFA_DISTANCE_LABELS[Number(m.slice(5))]?.toLowerCase() ?? km(Number(m.slice(5)) / 1000)}` : METRIC_LABELS[m]);
@@ -32,9 +32,39 @@ export function standings(people: { id: string; name: string; card: FriendCard |
   return ranked.map((r) => ({ ...r, name: names.get(r.id)! }));
 }
 
-/** Défi réussi : objectif atteint dans la fenêtre (sans objectif, jamais « réussi » : rien à atteindre) */
-export function succeeded(c: Pick<Challenge, 'metric' | 'start' | 'end' | 'target'>, card: FriendCard | null | undefined): boolean {
-  if (!c.target || c.metric.startsWith('best:')) return false;
+export interface TeamProgress {
+  total: number;
+  /** Part de l'objectif, 0 à 100 */
+  pct: number;
+  /** Reste à faire, 0 une fois l'objectif atteint */
+  left: number;
+  /** Ceux dont la carte montre le volume, du plus grand apport au plus petit ; pas un classement */
+  parts: { id: string; name: string; value: number }[];
+  /** Participants dont le volume n'est pas partagé : absents du total, à dire plutôt que comptés zéro */
+  hidden: { id: string; name: string }[];
+  /** Le début du défi est sorti de la fenêtre des cartes (90 jours) : ses premiers jours manquent */
+  truncated: boolean;
+}
+
+/** Défi « tous ensemble » : somme de ce que je peux lire ; chacun ne lit que ses amis, donc deux personnes peuvent voir deux totaux */
+export function teamProgress(c: Pick<Challenge, 'metric' | 'start' | 'end' | 'target'>, people: { id: string; name: string; card: FriendCard | null | undefined }[], today: Date): TeamProgress {
+  const values = people.map((p) => ({ id: p.id, name: p.name, value: progressOf(p.card, c.metric, c.start, c.end) }));
+  const parts = values.filter((v): v is typeof v & { value: number } => v.value != null).sort((a, b) => b.value - a.value);
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  const target = c.target ?? 0;
+  return {
+    total,
+    pct: target ? Math.min(100, Math.floor((total / target) * 100)) : 0,
+    left: Math.max(0, target - total),
+    parts,
+    hidden: values.filter((v) => v.value == null).map(({ id, name }) => ({ id, name })),
+    truncated: c.start < isoDay(addDays(today, 1 - MAX_CHALLENGE_DAYS)),
+  };
+}
+
+/** Défi réussi : objectif atteint dans la fenêtre (sans objectif, jamais « réussi » : rien à atteindre ; tous ensemble : ce n'est la réussite de personne) */
+export function succeeded(c: Pick<Challenge, 'metric' | 'start' | 'end' | 'target' | 'together'>, card: FriendCard | null | undefined): boolean {
+  if (!c.target || c.together || c.metric.startsWith('best:')) return false;
   const v = progressOf(card, c.metric, c.start, c.end);
   return v != null && v >= c.target;
 }

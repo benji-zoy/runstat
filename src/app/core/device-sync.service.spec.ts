@@ -28,7 +28,7 @@ describe('synchro sur l’appareil', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: LocalService, useValue: { raw: async () => raw, rebuild: async () => (calls.push('rebuild'), ''), snapshot: async () => null } },
-        { provide: DataService, useValue: { reload: async () => calls.push('reload') } },
+        { provide: DataService, useValue: { demo: () => false, reload: async () => calls.push('reload') } },
         {
           provide: AccountService,
           useValue: {

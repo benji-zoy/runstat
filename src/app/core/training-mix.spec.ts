@@ -12,6 +12,7 @@ function run(date: string, distanceKm: number, durationSec: number, extra: Parti
 describe('composition de l’entraînement', () => {
   it('range une sortie par sa nature, le nom de la séance aidant sans FIT', () => {
     expect(classOfRun(run('2026-12-19', 7, 2900, { name: 'Côte 8 × 120 m' }), 'easy')).toBe('quality');
+    expect(classOfRun(run('2026-12-19', 7, 2900, { name: 'Côte 8 × 120 m', journal: { type: 'easy' } }), 'easy')).toBe('easy');
     expect(classOfRun(run('2026-12-13', 11, 3770, { name: 'Sortie longue courte' }), 'easy')).toBe('long');
     expect(classOfRun(run('2026-12-16', 7, 2700, { name: 'Footing' }), 'easy')).toBe('easy');
     expect(classOfRun(run('2026-12-16', 7, 2700, { name: 'Footing' }), 'tempo')).toBe('quality');

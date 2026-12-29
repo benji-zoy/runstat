@@ -7,6 +7,7 @@ import { SyncService } from './sync.service';
 import { DeviceSyncService } from './device-sync.service';
 import { Activity, ActivitySource, Athlete, CorosData, Goal, HealthSource, RaceResult, TrainingPlan, Cycle } from './models';
 import type { RunnerCard, RunnerCardsFile } from '../../engine/runner-card';
+import type { RunNote, Shoe, ShoesFile } from '../../engine/journal';
 import { remapPlanLinks, type PlanLinksFile } from '../../engine/plan/links';
 import { addSession, editSession, type PlanSession, type SessionPatch } from '../../engine/plan/plan';
 
@@ -25,7 +26,7 @@ export class EntriesService {
   private readonly local = inject(LocalService);
   private readonly device = inject(DeviceSyncService);
   /** Peut saisir : NAS joignable, ou mode local-first */
-  readonly available = computed(() => LOCAL_MODE || this.sync.writable());
+  readonly available = computed(() => !this.store.demo() && (LOCAL_MODE || this.sync.writable()));
   readonly saving = signal(false);
   /** Envoi de l'archive Strava : part envoyée (0 à 1), null hors envoi */
   readonly uploading = signal<number | null>(null);
@@ -127,11 +128,27 @@ export class EntriesService {
   async saveResult(activityId: string, result: Omit<RaceResult, 'file'>, replaces?: string): Promise<void> {
     const { activityId: _, ...saved } = (await this.send('PUT', `results/${activityId}${query(replaces)}`, result)).saved as RaceResult & { activityId: string };
     this.patchActivity(activityId, (a) => ({ ...a, result: saved }));
+    // Déclarer la course l'emporte sur un type corrigé avant
+    const type = this.store.data()?.activities.find((a) => a.id === activityId)?.journal?.type;
+    if (type && type !== 'race') await this.saveRunNote(activityId, { type: undefined });
   }
 
   async deleteResult(activityId: string, replaces?: string): Promise<void> {
     await this.send('DELETE', `results/${activityId}${query(replaces)}`);
     this.patchActivity(activityId, ({ result, ...a }) => a);
+  }
+
+  /** Ressenti, type corrigé ou paire d'une sortie : seuls les champs donnés changent, `undefined` en efface un */
+  async saveRunNote(activityId: string, patch: Partial<RunNote>): Promise<void> {
+    const current = this.store.data()?.activities.find((a) => a.id === activityId)?.journal;
+    const saved = (await this.send('PUT', `run-notes/${activityId}`, { ...current, ...patch })).saved as RunNote;
+    this.patchActivity(activityId, ({ journal, ...a }) => (Object.keys(saved).length ? { ...a, journal: saved } : a));
+  }
+
+  /** Paires de chaussures (remplace toute la liste) */
+  async saveShoes(shoes: Shoe[]): Promise<void> {
+    const saved = (await this.send('PUT', 'shoes', { v: 1, shoes })).saved as ShoesFile;
+    this.patch((d) => ({ ...d, shoes: saved.shoes }));
   }
 
   /** Liens manuels séances prévues ↔ sorties (remplace toute la liste) : sans reconstruction, le rapprochement est calculé à l'affichage */
@@ -235,6 +252,7 @@ export class EntriesService {
   }
 
   private async send(method: 'PUT' | 'DELETE', path: string, body?: unknown, { rebuild = true } = {}): Promise<{ saved: unknown }> {
+    if (this.store.demo()) throw new EntryError(['Données d’exemple : rien ne s’enregistre']);
     this.saving.set(true);
     try {
       if (LOCAL_MODE) {

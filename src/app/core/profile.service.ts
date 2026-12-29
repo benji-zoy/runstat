@@ -22,12 +22,14 @@ export class ProfileService {
 
   /** Où le nom est gardé : compte du NAS, réglages de l'athlète, ou nulle part (modification impossible) */
   readonly store = computed<'nas' | 'account' | 'athlete' | null>(() => {
+    if (this.data.demo()) return null;
     if (LOCAL_MODE) return this.account.connected() ? 'account' : this.entries.available() ? 'athlete' : null;
     if (this.me.multi()) return 'nas';
     return this.entries.available() ? 'athlete' : null;
   });
 
   readonly name = computed(() => {
+    if (this.data.demo()) return '';
     const fromAccount = LOCAL_MODE ? this.account.state()?.user.name : this.me.multi() ? this.me.me()?.name : undefined;
     return fromAccount?.trim() || this.data.data()?.athlete?.name?.trim() || this.sync.athleteName() || '';
   });

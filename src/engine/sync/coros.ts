@@ -12,6 +12,8 @@ export const READ_TOOLS = new Set([
   'querySportRecords',
   // Résumé d'une sortie (dénivelé, cadence, charge, TE…) : remplace getActivityDetail depuis décembre 2026, même texte
   'queryActivitySummary',
+  // Appareils, météo et paire de chaussures choisie sur la montre (« Gear: … ») : seule la paire est gardée
+  'queryActivityDetail',
   'queryActivityLapData',
   'queryActivityFitFileDownloadUrls',
   'querySleepOverview',

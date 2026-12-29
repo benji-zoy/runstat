@@ -17,6 +17,8 @@ const MASK_KEY = 'runstat-masque-trace';
   imports: [IconComponent],
   template: `
     @if (visible(); as race) {
+      <details class="fold-row">
+      <summary>Partage avec mes amis<span class="muted">{{ shared() ? 'tracé visible' : 'non partagé' }}</span><app-icon name="plus" /></summary>
       <div class="share">
         <span class="muted">
           @if (shared()) {
@@ -61,6 +63,7 @@ const MASK_KEY = 'runstat-masque-trace';
       @if (friends.error(); as e) {
         <p class="error small" role="alert">{{ e }}</p>
       }
+      </details>
     }
   `,
   styles: `

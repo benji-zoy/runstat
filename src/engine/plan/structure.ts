@@ -144,7 +144,7 @@ function judgedHr(d: DoneBlock): JudgedHr | null {
 }
 
 /** FC visée par un bloc : la sienne, sinon celle de sa zone (Z5 : pas de plafond) */
-function hrTarget(p: PlannedWork, hrMax: number | undefined): [number, number] | null {
+export function hrTarget(p: PlannedWork, hrMax: number | undefined): [number, number] | null {
   if (p.hr) return p.hr;
   if (!p.zone || !hrMax) return null;
   return [Math.round(ZONE_HR[p.zone - 2] * hrMax), p.zone < 5 ? Math.round(ZONE_HR[p.zone - 1] * hrMax) : Infinity];

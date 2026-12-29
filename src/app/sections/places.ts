@@ -1,11 +1,11 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
 import { inRange } from '../core/stats';
 import { startPlaces } from '../core/insights';
 import { decodePolyline } from '../core/polyline';
-import { HEAT_STEPS, heatOf, heatPreview } from '../core/heat';
-import { km, num } from '../core/format';
+import { HEAT_STEPS, heatOf } from '../core/heat';
+import { km } from '../core/format';
 import { PeriodNavComponent } from '../ui/period-nav';
 import { StartMapComponent } from '../ui/start-map';
 import { HeatMapComponent } from '../ui/heat-map';
@@ -15,56 +15,45 @@ import { HeatMapComponent } from '../ui/heat-map';
   selector: 'app-places',
   imports: [PeriodNavComponent, StartMapComponent, HeatMapComponent],
   template: `
-    @if (compact()) {
-      <p class="verdict">{{ verdict() }}</p>
-      @if (preview().length) {
-        <svg class="mini-heat" viewBox="0 0 240 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-          @for (l of preview(); track l.level) {
-            <path [attr.d]="l.d" [attr.class]="'h' + l.level" />
-          }
-        </svg>
-      }
-    } @else {
-      <app-period-nav />
+    <app-period-nav />
 
+    <section class="section">
+      <h2 id="carte-thermique">Carte thermique <small>{{ tracks().length }} tracés GPS · {{ km(trackKm()) }}</small></h2>
+      @if (tracks().length) {
+        <div class="card">
+          <app-heat-map [heat]="heat()" />
+          <ul class="legend" aria-label="Légende : nombre de sorties passées au même endroit">
+            @for (s of legend; track s.label; let i = $index) {
+              <li><i [attr.class]="'h' + i"></i>{{ s.label }}</li>
+            }
+          </ul>
+          <p class="muted small">
+            Chaque tronçon prend la couleur du nombre de sorties passées à moins de 30 m. Le cadrage suit la zone où tu cours
+            le plus ; dézoome pour voir les sorties lointaines.
+          </p>
+        </div>
+      } @else {
+        <div class="card">
+          <p class="muted">Pas de tracé GPS sur cette période : ils viennent des fichiers FIT (COROS, Garmin) ou des tracés Strava.</p>
+        </div>
+      }
+    </section>
+
+    @if (places().length) {
       <section class="section">
-        <h2>Carte thermique <small>{{ tracks().length }} tracés GPS · {{ km(trackKm()) }}</small></h2>
-        @if (tracks().length) {
-          <div class="card">
-            <app-heat-map [heat]="heat()" />
-            <ul class="legend" aria-label="Légende : nombre de sorties passées au même endroit">
-              @for (s of legend; track s.label; let i = $index) {
-                <li><i [attr.class]="'h' + i"></i>{{ s.label }}</li>
-              }
-            </ul>
-            <p class="muted small">
-              Chaque tronçon prend la couleur du nombre de sorties passées à moins de 30 m. Le cadrage suit la zone où tu cours
-              le plus ; dézoome pour voir les sorties lointaines.
-            </p>
-          </div>
-        } @else {
-          <div class="card">
-            <p class="muted">Pas de tracé GPS sur cette période : ils viennent des fichiers FIT (COROS, Garmin) ou des tracés Strava.</p>
-          </div>
-        }
+        <h2 id="lieux-depart">Lieux de départ <small>{{ places().length }} lieu{{ places().length > 1 ? 'x' : '' }} différent{{ places().length > 1 ? 's' : '' }}</small></h2>
+        <div class="card map-card">
+          <app-start-map [places]="places()" />
+          <ol class="places">
+            @for (p of places().slice(0, 6); track p.lat + ',' + p.lon) {
+              <li>
+                <b>{{ p.count }}</b> sortie{{ p.count > 1 ? 's' : '' }}
+                <span class="muted">· {{ p.names.join(', ') || 'Sans nom' }}</span>
+              </li>
+            }
+          </ol>
+        </div>
       </section>
-
-      @if (places().length) {
-        <section class="section">
-          <h2>Lieux de départ <small>{{ places().length }} lieu{{ places().length > 1 ? 'x' : '' }} différent{{ places().length > 1 ? 's' : '' }}</small></h2>
-          <div class="card map-card">
-            <app-start-map [places]="places()" />
-            <ol class="places">
-              @for (p of places().slice(0, 6); track p.lat + ',' + p.lon) {
-                <li>
-                  <b>{{ p.count }}</b> sortie{{ p.count > 1 ? 's' : '' }}
-                  <span class="muted">· {{ p.names.join(', ') || 'Sans nom' }}</span>
-                </li>
-              }
-            </ol>
-          </div>
-        </section>
-      }
     }
   `,
   styles: `
@@ -81,17 +70,9 @@ import { HeatMapComponent } from '../ui/heat-map';
     .legend .h2 { background: var(--series-3); }
     .legend .h3 { background: var(--accent); }
     .legend .h4 { background: var(--accent); height: 0.45rem; }
-    .mini-heat { display: block; width: 100%; height: 104px; margin-top: 0.2rem; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-    .mini-heat .h0 { stroke: var(--series-1); stroke-opacity: 0.3; stroke-width: 0.6; }
-    .mini-heat .h1 { stroke: var(--series-1); stroke-opacity: 0.7; stroke-width: 0.8; }
-    .mini-heat .h2 { stroke: var(--series-3); stroke-width: 1; }
-    .mini-heat .h3 { stroke: var(--accent); stroke-width: 1.3; }
-    .mini-heat .h4 { stroke: var(--accent); stroke-width: 2; }
   `,
 })
 export class PlacesSection {
-  /** Carte de Comprendre : le constat en une phrase et un aperçu sans fond de carte */
-  readonly compact = input(false);
   private readonly store = inject(DataService);
   private readonly ps = inject(PeriodService);
   protected readonly km = km;
@@ -113,15 +94,6 @@ export class PlacesSection {
   });
   protected readonly trackKm = computed(() => this.withTrack().reduce((s, a) => s + a.distanceKm, 0));
   protected readonly heat = computed(() => heatOf(this.tracks()));
-  protected readonly preview = computed(() => heatPreview(this.heat(), 240, 104));
-
-  protected readonly verdict = computed(() => {
-    const places = this.places(), n = this.tracks().length;
-    if (!this.acts().length) return 'Pas encore de sortie sur la période.';
-    const parts = [`${num(n)} tracé${n > 1 ? 's' : ''} GPS`, `${places.length} lieu${places.length > 1 ? 'x' : ''} de départ`];
-    if (this.heat().max > 1) parts.push(`jusqu'à ${num(this.heat().max)} passages au même endroit`);
-    return parts.join(' · ');
-  });
 
   constructor() {
     this.store.loadRoutes();

@@ -283,7 +283,7 @@ const read = (k: string) => {
                 @if (live(); as e) {
                   @if (e.probability !== null) {
                     @let p = e.withoutPlan?.probability ?? e.probability;
-                    <p class="muted small">Objectif {{ clock(e.goal.targetSec!) }} : {{ num(p! * 100) }} % de chances si tu continues comme ces 4 dernières semaines.
+                    <p class="muted small">{{ e.goal.targetSec ? 'Objectif' : 'Barrière' }} {{ clock(e.goal.targetSec ?? e.goal.cutoffSec!) }} : {{ num(p! * 100) }} % de chances si tu continues comme ces 4 dernières semaines.
                       {{ advisedAmbitious() ? 'Le mode ambitieux t’aide à combler l’écart.' : 'Le mode normal suffit pour le tenir.' }}</p>
                   }
                 } @else {

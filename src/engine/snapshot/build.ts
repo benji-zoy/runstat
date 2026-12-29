@@ -13,6 +13,7 @@
 //                       zone snapshot (timelines/<clé>.json.gz, comparaison de tracés) par writeSnapshot
 //   splits/, laps/   -> splits et tours au km Coros des sorties sans FIT
 //   results/         -> classements officiels
+//   run-notes/       -> ressenti, type corrigé et paire d'une sortie, dans `journal` ; shoes.json -> `shoes` ; gear.json -> paire de la montre, `gear`
 //   weather/         -> météo horaire Open-Meteo (scripts/fetch-weather.mjs), altitude, prévisions des objectifs
 //   health.json      -> santé & sommeil (scripts/import-health.mjs, export Google Takeout)
 //   health-api.json  -> santé & sommeil synchronisés par l'API Google Health, prioritaires
@@ -33,6 +34,8 @@ import type { WatchHr } from '../parsers/garmin.ts';
 import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
+import type { WeekForecast } from '../week-forecast.ts';
+import type { RunNote, Shoe, ShoesFile } from '../journal.ts';
 import type { RunnerCard, RunnerCardsFile } from '../runner-card.ts';
 import { fileKey, normalizeSources, snapshotTimelinePath, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
@@ -94,6 +97,10 @@ export interface SnapshotActivity {
   result?: Record<string, unknown>;
   weather?: Weather;
   startAlt?: number;
+  /** Saisi par l'athlète (run-notes/<clé>.json) */
+  journal?: RunNote;
+  /** Paire choisie sur la montre en fin de sortie (gear.json) */
+  gear?: string;
 }
 
 /** Objectif de course (goals.json), plus la prévision météo du jour J */
@@ -126,6 +133,10 @@ export interface Snapshot {
   planLinks?: PlanLinksFile;
   /** Cartes de coureur générées (runner-cards.json), absent sans carte */
   runnerCards?: RunnerCard[];
+  /** Prévision des prochains jours pour les séances du plan (weather/week.json) */
+  weekForecast?: WeekForecast;
+  /** Paires de chaussures (shoes.json), absent sans paire */
+  shoes?: Shoe[];
   /** Historique EvoLab de la montre (evolab.txt) : VO2max, niveau et seuil jour par jour ; absent sans historique */
   evolab?: EvoLabDay[];
   /** FC max, de repos et au seuil réglées dans Garmin Connect (garmin/heart-rate.json), si Garmin est une des sources */
@@ -283,6 +294,15 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
     if (s) a.splits = s.km;
   }
 
+  // Notes des sorties et paire de la montre (gear.json : { "<id>": nom, ou null si aucune paire n'a été choisie })
+  const noted = new Set(await raw.list('run-notes'));
+  const gear = (await readJson<Record<string, string | null>>(raw, 'gear.json')) ?? {};
+  for (const a of activities) {
+    const f = `${fileKey(a.id)}.json`;
+    if (noted.has(f)) a.journal = (await readJson<RunNote>(raw, `run-notes/${f}`)) ?? undefined;
+    if (gear[a.id]) a.gear = gear[a.id]!;
+  }
+
   // Classements officiels (results/<id>.json, ou date-AAAA-MM-JJ-<km>.json rattaché par la date et la distance)
   let withResult = 0;
   for (const f of (await raw.list('results')).filter((x) => x.endsWith('.json'))) {
@@ -437,6 +457,10 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   if (links?.links?.length) snapshot.planLinks = links;
   const cards = await readJson<RunnerCardsFile>(raw, 'runner-cards.json');
   if (cards?.cards?.length) snapshot.runnerCards = cards.cards;
+  const shoes = await readJson<ShoesFile>(raw, 'shoes.json');
+  if (shoes?.shoes?.length) snapshot.shoes = shoes.shoes;
+  const week = await readJson<WeekForecast>(raw, 'weather/week.json');
+  if (week?.hours?.length) snapshot.weekForecast = week;
   return { snapshot, routes, timelines, missing: external ? null : missing, stats: { withFit, withLaps, withWeather, withResult }, warnings };
 }
 

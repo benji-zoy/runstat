@@ -1,6 +1,7 @@
 import { Component, ElementRef, afterRenderEffect, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Location } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 
 export interface SubTab {
   id: string;
@@ -18,16 +19,14 @@ export interface SubTab {
  */
 @Component({
   selector: 'app-subtabs',
-  imports: [RouterLink],
   host: { '[class]': 'variant()' },
   template: `
     <nav class="bar" role="tablist" [attr.aria-label]="variant() === 'tabs' ? 'Sections' : 'Vue'">
       @for (t of tabs(); track t.id; let first = $first) {
         <a
           role="tab"
-          [routerLink]="[]"
-          [queryParams]="query(t.id, first)"
-          queryParamsHandling="merge"
+          [href]="href(t.id, first)"
+          (click)="open($event, t.id, first)"
           [class.active]="current() === t.id"
           [attr.aria-selected]="current() === t.id"
         >
@@ -76,10 +75,25 @@ export class SubTabsComponent {
   /** Paramètre d'URL du sous-onglet actif (second niveau : un autre nom, retiré lui aussi par la navigation principale) */
   readonly param = input('section');
   readonly variant = input<'tabs' | 'segment'>('tabs');
-  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly params = toSignal(this.route.queryParamMap);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  protected query = (id: string, first: boolean) => ({ [this.param()]: first ? null : id });
+  private extras = (id: string, first: boolean) => ({ relativeTo: this.route, queryParams: { [this.param()]: first ? null : id }, queryParamsHandling: 'merge' as const });
+
+  protected href(id: string, first: boolean): string {
+    this.params();
+    return this.location.prepareExternalUrl(this.router.serializeUrl(this.router.createUrlTree([], this.extras(id, first))));
+  }
+
+  /** Pas un `routerLink` : il remonterait en haut de la page, loin des onglets quand ils sont plus bas */
+  protected open(e: MouseEvent, id: string, first: boolean): void {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void this.router.navigate([], { ...this.extras(id, first), scroll: 'manual' });
+  }
 
   readonly current = computed(() => {
     const id = this.params()?.get(this.param());

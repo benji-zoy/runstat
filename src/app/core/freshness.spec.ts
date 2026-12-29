@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acwr } from './science';
-import { LOW_READINESS, STALE_DAYS, acwrReading, dataAge, dayVerdict, daysBetween, indexTrend } from './freshness';
+import { LOW_READINESS, STALE_DAYS, acwrReading, dataAge, dayVerdict, daysBetween, indexTrend, isFrozen, knownUntil, staleCause } from './freshness';
 
 const today = new Date(2026, 10, 11);
 
@@ -23,6 +23,52 @@ describe('dataAge', () => {
     expect(old.label).toMatch(/^au 24 oct/);
     expect(dataAge(new Date(2026, 10, 11 - STALE_DAYS), today)!.stale).toBe(false);
     expect(dataAge(null, today)).toBeNull();
+  });
+});
+
+describe('knownUntil', () => {
+  const at = (d: number, h = 9) => new Date(2026, 10, d, h).toISOString();
+  it('un repos de dix jours avec une synchro qui marche ne fige rien', () => {
+    const k = knownUntil({ lastSuccess: at(11, 6), generatedAt: at(11, 6), lastRun: '2026-11-01', today });
+    expect(k).toBe('2026-11-11');
+    expect(isFrozen(k, today)).toBe(false);
+  });
+  it('fige au-delà de trois jours sans synchro réussie, même si la reconstruction tourne encore', () => {
+    expect(isFrozen(knownUntil({ lastSuccess: at(8), generatedAt: at(11), today }), today)).toBe(false);
+    const k = knownUntil({ lastSuccess: at(7), generatedAt: at(11), lastRun: '2026-11-05', today });
+    expect(k).toBe('2026-11-07');
+    expect(isFrozen(k, today)).toBe(true);
+  });
+  it("prend l'instantané quand le service ne répond pas, ou quand le calcul échoue", () => {
+    expect(knownUntil({ generatedAt: at(4), today })).toBe('2026-11-04');
+    expect(knownUntil({ lastSuccess: at(11), generatedAt: at(4), today })).toBe('2026-11-04');
+  });
+  it('une sortie reçue autrement repousse la date, sans dépasser aujourd’hui', () => {
+    expect(knownUntil({ lastSuccess: at(2), lastRun: '2026-11-10', today })).toBe('2026-11-10');
+    expect(knownUntil({ lastSuccess: at(14), today })).toBe('2026-11-11');
+  });
+  it('sans aucune date, rien n’est figé', () => {
+    expect(isFrozen(knownUntil({ today }), today)).toBe(false);
+  });
+});
+
+describe('staleCause', () => {
+  const base = { reachable: true, readOnly: false, source: 'COROS', byKey: false, connected: true, reauth: false };
+  it('donne la raison réelle et le geste qui répare', () => {
+    expect(staleCause({ ...base, reauth: true, lastError: 'HTTP 401' })).toEqual({ text: 'COROS demande une nouvelle connexion.', button: 'Reconnecter COROS', repair: 'connect' });
+    expect(staleCause({ ...base, reachable: false }).repair).toBe('retry');
+    expect(staleCause({ ...base, lastError: 'délai dépassé' }).text).toBe('La synchro COROS échoue : délai dépassé.');
+    expect(staleCause({ ...base, connected: false }).repair).toBe('settings');
+    expect(staleCause(base).repair).toBe('sync');
+  });
+  it('archive importée sans connexion : une invitation, pas une panne', () => {
+    const c = staleCause({ reachable: true, readOnly: false, source: 'Strava', byKey: false, connected: false, archive: true, reauth: false });
+    expect(c).toMatchObject({ button: 'Importer une archive', repair: 'settings' });
+    expect(c.text).not.toMatch(/connect|échoue/);
+  });
+  it('clé Garmin : dans les réglages ; réseau local : par l’adresse Tailscale', () => {
+    expect(staleCause({ ...base, source: 'Garmin', byKey: true, reauth: true }).repair).toBe('settings');
+    expect(staleCause({ ...base, reauth: true, readOnly: true }).repair).toBe('tailnet');
   });
 });
 

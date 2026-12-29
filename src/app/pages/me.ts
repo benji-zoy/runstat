@@ -6,6 +6,7 @@ import { MeService } from '../core/me.service';
 import { EntriesService } from '../core/entries.service';
 import { AccountService } from '../core/account.service';
 import { ThemePref, ThemeService } from '../core/theme.service';
+import { DisplayService } from '../core/display.service';
 import { SyncService } from '../core/sync.service';
 import { ShellService } from '../core/shell.service';
 import { FriendsService } from '../core/friends.service';
@@ -85,7 +86,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </button>
         }
-        @if (local) {
+        @if (local && !demo()) {
           <button type="button" class="row" [class.warn]="!!account.lastError()" (click)="shell.open('account')">
             <app-icon name="cloud" />
             <span>
@@ -95,7 +96,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </button>
         }
-        @if (me.admin()) {
+        @if (me.admin() && !demo()) {
           <button type="button" class="row" (click)="shell.open('users')">
             <app-icon name="users" />
             <span><b>Proches</b><small class="muted">Comptes hébergés sur ce serveur et invitations</small></span>
@@ -109,12 +110,28 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </a>
         }
+        @if (!local) {
+          <a class="row" routerLink="/moi/notifications">
+            <app-icon name="bell" />
+            <span><b>Notifications</b><small class="muted">Sortie analysée, bilan du dimanche, synchro en panne</small></span>
+            <app-icon name="arrow" />
+          </a>
+        }
         <div class="row">
           <app-icon [name]="theme.theme() === 'dark' ? 'moon' : 'sun'" />
           <span><b>Apparence</b><small class="muted">{{ theme.pref() === 'system' ? 'Comme l’appareil' : 'Toujours ' + (theme.pref() === 'dark' ? 'sombre' : 'clair') }}</small></span>
           <div class="seg" role="group" aria-label="Thème">
             @for (o of themes; track o.id) {
               <button type="button" [class.active]="theme.pref() === o.id" [attr.aria-pressed]="theme.pref() === o.id" (click)="theme.set(o.id)">{{ o.label }}</button>
+            }
+          </div>
+        </div>
+        <div class="row">
+          <app-icon name="chart" />
+          <span><b>Affichage</b><small class="muted">Simple garde les verdicts et cache TRIMP, découplage, monotonie, exposant de fatigue et R²</small></span>
+          <div class="seg" role="group" aria-label="Affichage">
+            @for (o of displays; track o.id) {
+              <button type="button" [class.active]="display.mode() === o.id" [attr.aria-pressed]="display.mode() === o.id" (click)="display.set(o.id)">{{ o.label }}</button>
             }
           </div>
         </div>
@@ -126,7 +143,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
       </div>
       <!-- La date des données est déjà dans le pied de page : ici, seulement l'état de la synchro -->
       @if (sync.available()) {
-        <p class="muted small">{{ sync.title() }}</p>
+        <p class="muted small" style="white-space: pre-line">{{ sync.title() }}</p>
       }
     </section>
     <a class="soon-note muted" routerLink="/club/amis">
@@ -209,9 +226,12 @@ export class MePage {
   protected readonly account = inject(AccountService);
   protected readonly theme = inject(ThemeService);
   protected readonly themes: { id: ThemePref; label: string }[] = [{ id: 'dark', label: 'Sombre' }, { id: 'light', label: 'Clair' }, { id: 'system', label: 'Système' }];
+  protected readonly display = inject(DisplayService);
+  protected readonly displays = [{ id: 'simple', label: 'Simple' }, { id: 'expert', label: 'Expert' }] as const;
   protected readonly sync = inject(SyncService);
   protected readonly shell = inject(ShellService);
   protected readonly local = LOCAL_MODE;
+  protected readonly demo = this.store.demo;
   protected readonly num = num;
   protected readonly km = km;
   protected readonly year = this.today.getFullYear();

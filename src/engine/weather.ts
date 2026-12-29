@@ -1,8 +1,10 @@
 // Météo horaire (Open-Meteo, gratuit, sans clé, CORS ouvert) pour chaque lieu de départ, coordonnées arrondies à 0,1°
 // (≈ 10 km) : weather/<lat>_<lon>.json ; altitude des points de départ (API elevation, à 0,01° près) : weather/elevation.json ;
-// prévision des objectifs des 15 prochains jours : weather/forecast-<id>.json. Sur le NAS (scripts/fetch-weather.mjs) comme
+// prévision des objectifs des 15 prochains jours : weather/forecast-<id>.json ; prévision de la semaine au lieu habituel, pour
+// les séances du plan : weather/week.json (week-forecast.ts). Sur le NAS (scripts/fetch-weather.mjs) comme
 // dans le navigateur (mode local-first), avec le cache déjà présent : seuls les jours manquants sont demandés.
 import { readJson, type FileStore } from './storage/types.ts';
+import { WEEK_REFRESH_MS, forecastAge, type HourForecast, type WeekForecast } from './week-forecast.ts';
 
 const HOURLY = 'temperature_2m,dew_point_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m';
 
@@ -192,6 +194,26 @@ export async function fetchWeather(raw: FileStore, snapshot: FileStore, { fetch:
       log(`Prévision ${g.name} (${g.date}) : ${lat}, ${lon}${g.lat == null ? ' (lieu habituel)' : ''}`);
     } catch (e) {
       errors.push(`prévision ${g.name} : ${(e as Error).message}`);
+    }
+  }
+
+  // Semaine à venir au lieu habituel, en heure locale du lieu. Une saisie relance une reconstruction : pas de nouvel appel
+  // tant que la prévision est récente.
+  const weekFile = 'weather/week.json';
+  if (home && !(forecastAge(await readJson<WeekForecast>(raw, weekFile), now) < WEEK_REFRESH_MS)) {
+    try {
+      const { hourly: h } = await json<{ hourly: { time: string[]; temperature_2m: (number | null)[]; wind_speed_10m: (number | null)[]; precipitation: (number | null)[] } }>(
+        `https://api.open-meteo.com/v1/forecast?latitude=${home.lat}&longitude=${home.lon}&forecast_days=8&hourly=temperature_2m,wind_speed_10m,precipitation&timezone=auto`,
+      );
+      // Open-Meteo donne la pluie de l'heure écoulée : celle qui tombe à partir de 18 h est sur la ligne de 19 h
+      const week = h.time.flatMap((t, i): HourForecast[] => {
+        const [temp, wind] = [h.temperature_2m[i], h.wind_speed_10m[i]];
+        return temp == null || wind == null ? [] : [[t.slice(0, 13), temp, wind, h.precipitation[i + 1] ?? 0]];
+      });
+      await raw.write(weekFile, JSON.stringify({ fetchedAt: now.toISOString(), hours: week } satisfies WeekForecast));
+      log(`Prévision de la semaine : ${week.length} heures`);
+    } catch (e) {
+      errors.push(`prévision de la semaine : ${(e as Error).message}`);
     }
   }
   if (errors.length) throw new Error(`météo incomplète : ${errors.join(' | ')}`);

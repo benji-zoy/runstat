@@ -34,6 +34,9 @@ describe('carte d’ami', () => {
     }
     for (const word of ['hrv', 'rhr', 'sleep', 'weight', 'poids', 'lat', 'lon', 'name', 'startTime', 'hr']) expect(text).not.toMatch(new RegExp(`"${word}"`));
     expect(text).not.toMatch(/T\d{2}:\d{2}(?!:00\.000Z)/);
+    // Le ressenti et la note libre n'y entrent pas : la carte est la même avec et sans
+    const felt = acts.map((a) => ({ ...a, journal: { rpe: 8, legs: 'heavy' as const, pain: 'knee' as const, note: 'Genou sensible' } }));
+    expect(buildFriendCard({ ...input, acts: felt, share: all }, '2026-03-11T08:00:00.000Z')).toEqual(card);
     // Le serveur la garde telle quelle
     expect(validateCard(card)).toEqual(card);
   });

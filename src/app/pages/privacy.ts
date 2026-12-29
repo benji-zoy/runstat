@@ -27,7 +27,7 @@ import { LOCAL_MODE } from '../core/runtime';
         <li>Tout reste <b>sur ton appareil</b> (stockage du navigateur) : sorties, tracés, santé, objectifs, réglages ; les calculs s'y font.</li>
         <li>Avec un compte, le NAS reçoit une <b>sauvegarde chiffrée de bout en bout</b> (AES-GCM, clé tirée de ta phrase de passe, qui ne
           quitte jamais l'appareil). Le propriétaire ne peut pas la lire ; il voit seulement ton nom de compte, le nom de tes appareils, la
-          taille, le nombre et la date des envois. Tes jetons de connexion aux services sont dans cette sauvegarde, chiffrés, ainsi que le suivi de ton plan : séances COROS passées (<code>planned-history.json</code>), plans importés, cycles et associations séances ↔ sorties que tu as faites ou corrigées (<code>plan-links.json</code>, y compris les motifs des séances sautées), et les cartes de coureur que tu as générées (<code>runner-cards.json</code> : des chiffres, ni lieu ni nom de sortie).</li>
+          taille, le nombre et la date des envois. Tes jetons de connexion aux services sont dans cette sauvegarde, chiffrés, ainsi que le suivi de ton plan : séances COROS passées (<code>planned-history.json</code>), plans importés, cycles et associations séances ↔ sorties que tu as faites ou corrigées (<code>plan-links.json</code>, y compris les motifs des séances sautées), et les cartes de coureur que tu as générées (<code>runner-cards.json</code> : des chiffres, ni lieu ni nom de sortie), et ce que tu notes sur tes sorties (<code>run-notes/</code> : effort, jambes, douleur, note libre, type corrigé).</li>
         <li>Google Health passe par un relais du NAS (l'appli Google du propriétaire) : tes jetons Google y <b>transitent en clair</b> à
           chaque renouvellement, sans y être conservés.</li>
         <li>Garmin refuse les appels depuis un navigateur : chaque synchro Garmin passe par un relais du NAS. Ta clé Garmin, le jeton
@@ -44,17 +44,19 @@ import { LOCAL_MODE } from '../core/runtime';
         <li>Tes données sont <b>en clair</b> dans ton dossier sur le NAS : le propriétaire, administrateur de la machine, peut les lire.</li>
         <li>Tes jetons de connexion (COROS, Strava, Google) et ta clé Garmin y sont gardés, jamais affichés.</li>
         <li>Le suivi de ton plan y est aussi : séances COROS passées gardées un an (<code>planned-history.json</code>), plans importés, cycles, et les associations séances ↔ sorties que tu as faites ou corrigées, avec le motif des séances sautées (<code>plan-links.json</code>), et les cartes de coureur que tu as générées (<code>runner-cards.json</code>).</li>
+        <li>Ton ressenti après une sortie (effort, jambes, douleur, note libre) et le type que tu corriges y sont aussi (<code>run-notes/</code>), jusqu'à ce que tu les effaces, ainsi que tes paires de chaussures (<code>shoes.json</code>, <code>gear.json</code>).</li>
         <li>Par le réseau local de la maison (HTTP, sans identification), l'export de tes données, la connexion des sources et l'import d'archive
           sont refusés : ils ne se font que par l'adresse Tailscale.</li>
       </ul>
 
       <h2>Services contactés, seulement ceux que tu choisis</h2>
       <ul>
-        <li><b>COROS</b> (activités, fichiers FIT, santé, séances prévues au calendrier, gardées un an une fois passées pour suivre ton plan) et <b>Strava</b> (activités, tracés) : lecture seule, avec ton autorisation. Seule exception, à ta demande : « Envoyer dans COROS » écrit le plan d'entraînement importé (séances de course, sans le renfo) dans ton calendrier COROS, sous le nom « RunStat · &lt;course&gt; ».</li>
+        <li><b>COROS</b> (activités, paire de chaussures choisie sur la montre, fichiers FIT, santé, séances prévues au calendrier, gardées un an une fois passées pour suivre ton plan) et <b>Strava</b> (activités, tracés, nom de la paire de chaussures) : lecture seule, avec ton autorisation. Seule exception, à ta demande : « Envoyer dans COROS » écrit le plan d'entraînement importé (séances de course, sans le renfo) dans ton calendrier COROS, sous le nom « RunStat · &lt;course&gt; ».</li>
         <li><b>Google Health</b> (santé et sommeil) : lecture seule, par le relais du NAS (voir plus haut).</li>
         <li><b>Garmin Connect</b> (activités, fichiers FIT, santé, poids, réglages de fréquence cardiaque) : lecture seule, avec ta clé personnelle ; dans l'appli
           publique, par le relais du NAS (voir plus haut).</li>
-        <li><b>Open-Meteo</b> (météo de tes sorties et de tes courses) : coordonnées arrondies à 0,1° (environ 10 km) et dates.</li>
+        <li><b>Notifications</b>, seulement si tu les actives (Moi › Notifications, comptes hébergés) : le serveur envoie un court texte chiffré (distance et temps de ta sortie, total de ta semaine, synchro en panne ; jamais un nom de sortie, un lieu ni ta santé) par le service de ton navigateur (Apple, Google, Mozilla ou Microsoft). L'adresse de ton appareil est gardée sur le serveur (<code>push.json</code>) jusqu'à ce que tu désactives.</li>
+        <li><b>Open-Meteo</b> (météo de tes sorties, de tes courses et de ta semaine d'entraînement, au lieu où tu cours le plus souvent) : coordonnées arrondies à 0,1° (environ 10 km) et dates.</li>
         <li><b>OpenStreetMap</b> (fonds de carte) : ton adresse IP, la zone affichée et l’adresse du site (sans la page consultée).</li>
       </ul>
       <p>Chacun applique sa propre politique de confidentialité. RunStat n'écrit jamais chez eux.</p>
@@ -64,7 +66,7 @@ import { LOCAL_MODE } from '../core/runtime';
         Les boutons « … avec une IA » (fiche d'une sortie, d'un objectif, Moi) préparent un texte avec tes chiffres, à copier,
         télécharger ou partager toi-même vers l'assistant de ton choix. <b>RunStat n'envoie rien à aucune IA.</b> Le texte ne
         contient ni coordonnées GPS, ni lieu, ni nom de sortie (seul le nom d'une épreuve officielle ou d'un objectif y figure),
-        ni nom d'autres coureurs. Avec un plan suivi, il dit ton assiduité des quatre dernières semaines, les séances prévues sans sortie, le motif des séances que tu as sautées et le bilan du plan (prévu et fait par qualité, constats avec le nom et la date des séances prévues). Il donne aussi les qualités travaillées par la sortie, ce qui est à garder ou à corriger (ou le bilan d'une course : temps, record, prédiction de la veille, niveau) et tes niveaux par qualité face à ta prochaine course, calculés sur ton appareil ou ton NAS comme le reste. Ta santé (sommeil, VFC, FC de repos, poids) n'y est que si la case est cochée ; relis l'aperçu
+        ni nom d'autres coureurs. Avec un plan suivi, il dit ton assiduité des quatre dernières semaines, les séances prévues sans sortie, le motif des séances que tu as sautées et le bilan du plan (prévu et fait par qualité, constats avec le nom et la date des séances prévues). Il donne aussi les qualités travaillées par la sortie, ce qui est à garder ou à corriger (ou le bilan d'une course : temps, record, prédiction de la veille, niveau) et tes niveaux par qualité face à ta prochaine course, calculés sur ton appareil ou ton NAS comme le reste. Ta santé (sommeil, VFC, FC de repos, poids, ressenti de tes sorties, avec ta note libre telle que tu l'as écrite) n'y est que si la case est cochée ; relis l'aperçu
         avant de l'envoyer. Une fois transmis, le texte relève de la politique de confidentialité de l'assistant choisi.
       </p>
 
@@ -76,7 +78,7 @@ import { LOCAL_MODE } from '../core/runtime';
         chronos probables), volume et régularité (km, heures et dénivelé par jour sur 90 jours et par semaine sur un an), profil coureur
         (scores de la Runner Matrix), ancienneté (kilomètres, sorties, dénivelé et meilleurs chronos de chaque année de pratique, comptée depuis ta
         première sortie : seulement le rang des années, jamais leurs dates, pour se comparer à ancienneté égale). <b>Cette carte est gardée en clair sur le NAS</b>, contrairement à ta sauvegarde : le
-        propriétaire du NAS peut techniquement la lire. Elle ne contient jamais ta santé, ton poids, tes lieux, tes tracés
+        propriétaire du NAS peut techniquement la lire. Elle ne contient jamais ta santé, ton ressenti, ton poids, tes lieux, tes tracés
         d'entraînement (les tracés de courses se partagent à part, voir ci-dessous), tes heures de sortie, ni le nom ou l'identifiant de tes sorties. Rien n'est partagé tant que tu ne coches
         rien ; décocher une partie l'efface aussitôt du NAS. Retirer un ami ou
         supprimer ton compte efface aussi le lien entre vous, ton code et ta carte.

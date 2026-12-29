@@ -1,7 +1,7 @@
-import { Component, computed, inject } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ScienceService } from '../core/science.service';
-import { GoalEvaluation } from '../core/goals';
+import { GoalEvaluation, confidenceNote, confidenceText } from '../core/goals';
 import { DistanceKey, REFERENCE_DISTANCES } from '../core/history';
 import { officialDistance } from '../core/science';
 import { clock, num } from '../core/format';
@@ -11,76 +11,92 @@ import { GoalFormComponent } from '../ui/forms/goal-form';
 import { ResultFormComponent } from '../ui/forms/result-form';
 import { IconComponent } from '../ui/icon';
 import { PredictionHistoryComponent } from '../sections/prediction-history';
-import { CountUpDirective } from '../ui/count-up';
 import { MorphDirective, SignatureDirective } from '../ui/motion';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 
 const TONE: Record<string, string> = { good: 'var(--good)', neutral: 'var(--series-1)', warning: 'var(--warning)', serious: 'var(--serious)' };
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
+const nextFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+const shortFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 /**
- * Courses : une petite carte par objectif (à venir, puis passés) qui ouvre sa fiche (`/courses/:id`), et la courbe des
- * chronos estimés sur les distances de référence. Les classements (barème FFA) sont dans Comprendre › classements.
+ * Courses à venir (avec la courbe des chronos estimés), cycles, ou courses passées, selon `part` : la prochaine en grand, les autres en lignes ; chacune
+ * qui ouvre sa fiche (`/courses/:id`). Chronos sur les distances de référence. Les classements (barème FFA) sont dans Comprendre › classements.
  */
 @Component({
   selector: 'app-goals',
-  imports: [RouterLink, GoalFormComponent, ResultFormComponent, IconComponent, PredictionHistoryComponent, CountUpDirective, MorphDirective, SignatureDirective, PlanWizardComponent],
+  imports: [RouterLink, GoalFormComponent, ResultFormComponent, IconComponent, PredictionHistoryComponent, MorphDirective, SignatureDirective, PlanWizardComponent],
   template: `
-    <header class="page-head">
-      <h1>Courses</h1>
-      <p class="lede">Ton niveau et ton indice de préparation, calculés sur tes données, mis à jour à chaque synchro. Touche une course pour son détail.</p>
-      @if (entries.available()) {
-        <div class="add">
-          <button type="button" class="btn small" (click)="resultForm.declare()"><app-icon name="flag" />Course passée</button>
-          <button type="button" class="btn small" (click)="wizard.openCycle(null)"><app-icon name="training" />Cycle sans course</button>
-          <button type="button" class="btn small" (click)="goalForm.open()"><app-icon name="plus" />Objectif</button>
-        </div>
-      }
-    </header>
+    @if (entries.available() && part() !== 'upcoming') {
+      <div class="add">
+        @switch (part()) {
+          @case ('past') { <button type="button" class="btn" (click)="resultForm.declare()"><app-icon name="flag" />Course passée</button> }
+          @case ('cycles') { <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="plus" />Préparer un cycle</button> }
+        }
+      </div>
+    }
     <app-goal-form #goalForm />
     <app-result-form #resultForm />
     <app-plan-wizard #wizard />
 
-    <section class="section">
-      <h2>À venir</h2>
-      <div class="tiles">
-        @for (e of upcoming(); track e.goal.id) {
-          <a class="card tile" [routerLink]="['/courses', e.goal.id]" [style.--tone]="tone(e)" [appMorph]="'goal:' + e.goal.id">
-            <div class="head">
-              <h3>{{ e.goal.name }}</h3>
-              <span class="days display">{{ e.daysLeft > 0 ? 'J-' + e.daysLeft : 'Jour J' }}</span>
-            </div>
-            <span class="muted small">{{ fmt(e.goal.date) }} · {{ km(e) }}{{ mainOf(e.goal.parent) ? ' · préparation de ' + mainOf(e.goal.parent) : '' }}{{ e.goal.plan?.sessions?.length ? ' · plan importé' : '' }}</span>
-            <div class="figures">
-              <div><span class="v" [appCountUp]="clock(e.predicted)"></span><span class="muted small">niveau le jour J</span></div>
-              <div>
-                <span class="v tone"><span>{{ e.index }}</span><small>{{ e.goal.targetSec ? '%' : '/100' }}</small></span>
-                <span class="muted small">confiance</span>
-              </div>
-            </div>
-            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-            <span class="verdict">{{ e.verdict.label }}@if (e.goal.targetSec) {<span class="muted"> · objectif {{ clock(e.goal.targetSec) }}</span>} <app-icon name="arrow" /></span>
+    @if (part() === 'upcoming') {
+    <section class="upcoming" aria-label="Courses à venir">
+      @if (upcoming()[0]; as e) {
+        <article class="card next" [style.--tone]="tone(e)" [appMorph]="'goal:' + e.goal.id">
+          <a class="top" [routerLink]="['/courses', e.goal.id]">
+            <span class="days display">{{ countdown(e) }}</span>
+            <span class="who"><h2>{{ e.goal.name }}</h2><span class="muted">{{ when(e) }}</span></span>
           </a>
-        } @empty {
-          <div class="card empty">
-            @if (entries.available()) {
-              <p>Pas d'objectif à venir : ajoute ta prochaine course pour suivre ta préparation et ton chrono probable, ou prépare un
-                cycle d'entraînement sans course (reprendre, endurance, vitesse, entretien, trail).</p>
-              <div class="empty-actions">
-                <button type="button" class="btn primary" (click)="goalForm.open()"><app-icon name="plus" />Ajouter un objectif</button>
-                <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="training" />Préparer un cycle</button>
-              </div>
-            } @else {
-              <p>Ajoute tes prochains objectifs dans <code>data-raw/goals.json</code> puis lance <code>npm run data</code> :</p>
-              <pre>[{{ '{' }} "id": "semi-2027", "name": "Semi", "date": "2027-05-16", "startTime": "09:30",
-  "distanceKm": 21.0975, "targetSec": 6300, "kind": "road" {{ '}' }}]</pre>
+          <div class="figures">
+            @if (e.goal.targetSec ?? e.goal.cutoffSec; as t) {
+              <div><span class="v">{{ clock(t) }}</span><span class="muted">{{ e.goal.targetSec ? 'ton objectif' : 'barrière horaire' }}</span></div>
             }
+            <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable</span></div>
+            <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
           </div>
+          @if (e.probability !== null) {
+            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+          }
+          <div class="two">
+            <a class="btn primary" [routerLink]="['/courses', e.goal.id]" [queryParams]="{ partie: 'strategie' }">Stratégie</a>
+            <a class="btn" [routerLink]="['/courses', e.goal.id, 'et-si']">Et si… ?</a>
+          </div>
+        </article>
+      } @else {
+        <div class="card nocourse">
+          <h2>Sans course en vue ?</h2>
+          <p>Prépare un cycle : reprendre, gagner en vitesse, tenir plus longtemps.</p>
+          @if (entries.available()) {
+            <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="repeat" />Préparer un cycle</button>
+          } @else {
+            <p>Ou ajoute tes prochains objectifs dans <code>data-raw/goals.json</code> puis lance <code>npm run data</code> :</p>
+            <pre>[{{ '{' }} "id": "semi-2027", "name": "Semi", "date": "2027-05-16", "startTime": "09:30",
+  "distanceKm": 21.0975, "targetSec": 6300, "kind": "road" {{ '}' }}]</pre>
+          }
+        </div>
+      }
+      <div class="others">
+        @for (e of upcoming().slice(1); track e.goal.id) {
+          <a class="card row" [routerLink]="['/courses', e.goal.id]" [style.--tone]="tone(e)" [appMorph]="'goal:' + e.goal.id">
+            <span class="days display">{{ countdown(e) }}</span>
+            <span class="who"><b>{{ e.goal.name }}</b><span class="muted">{{ shortDay(e.goal.date) }} · {{ e.goal.targetSec ? clock(e.goal.targetSec) : num(e.goal.distanceKm, e.goal.distanceKm % 1 ? 1 : 0) + ' km' }}{{ mainOf(e.goal.parent) ? ' · prépare ' + mainOf(e.goal.parent) : '' }}</span></span>
+            <span class="conf"><b [class.word]="e.probability === null">{{ confidenceText(e) }}</b><span [class.tone]="e.probability !== null" [class.muted]="e.probability === null">{{ confidenceNote(e) }}</span></span>
+          </a>
+        }
+        @if (entries.available()) {
+          <button type="button" class="btn" (click)="goalForm.open()"><app-icon name="plus" />Ajouter une course</button>
         }
       </div>
     </section>
 
-    @if (cycles().length) {
+    }
+
+    @if (part() === 'cycles' && !cycles().length) {
+      <p class="card">Pas de course en vue ? Un cycle te donne un but : reprendre, gagner en endurance ou en vitesse, entretenir, préparer le trail.</p>
+    }
+    @if (part() === 'cycles' && cycles().length) {
       <section class="section">
         <h2>Cycles sans course</h2>
         <div class="tiles">
@@ -103,7 +119,10 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
       </section>
     }
 
-    @if (past().length) {
+    @if (part() === 'past' && !past().length) {
+      <p class="card">Pas encore de course terminée. Son bilan arrivera ici dès que la sortie sera synchronisée.</p>
+    }
+    @if (part() === 'past' && past().length) {
       <section class="section">
         <h2>Passées <small class="muted">{{ past().length }}</small></h2>
         <div class="tiles">
@@ -130,6 +149,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
       </section>
     }
 
+    @if (part() === 'upcoming') {
     <section class="section">
       <h2>Chronos estimés</h2>
       <p class="muted intro">Ce que les modèles prédisaient sur chaque distance, recalculé à chaque date avec les seules données connues ce jour-là.</p>
@@ -139,9 +159,9 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
     </section>
 
     <details class="card method">
-      <summary>Comment l'indice est calculé</summary>
+      <summary>Comment la confiance est calculée</summary>
       <ul>
-        <li><b>Objectif chrono, une méthode par type de course</b>. Route : plusieurs modèles prédisent le temps (Coros, VDOT de Daniels,
+        <li><b>Objectif chrono, une méthode par type de course</b>. Route : plusieurs modèles prédisent le temps ({{ sci.caps().corosFitness ? 'Coros, ' : '' }}VDOT de Daniels,
           Riegel avec ton exposant pondéré, VDOT actualisé par ta progression d'efficacité, vitesse critique, Tanda et Vickers au marathon),
           corrigés du profil du parcours. Trail : tes trails récents ramenés en distance équivalent plat avec ta courbe vitesse / pente
           (mesurée sur tes FIT à FC égale), extrapolés (Riegel, exposant 1,10 jusqu'à 6 h d'effort, puis plus fort jusqu'à 1,20 à 20 h : nuit, arrêts et gestion pèsent sur les longues courses) et pondérés par la ressemblance du terrain, plus ton niveau
@@ -155,25 +175,26 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
           marge ; 30 à 70 %, à ton niveau ; 10 à 30 %, au-delà de ton niveau ; moins de 10 %, hors de portée.</li>
         <li><b>Tracé GPX</b> (Modifier l'objectif) : le profil et les points de passage servent à la prédiction et aux temps de passage ;
           seul le profil est gardé, pas les coordonnées.</li>
-        <li><b>Indice sur 100</b> : la préparation, pour tous les objectifs, pondérée (volume, sortie la plus longue, D+, expérience en km-effort,
-          sorties de nuit, durabilité, régularité, récupération).</li>
+        <li><b>Finir avec une barrière horaire</b> : le même calcul, avec la barrière à la place du chrono visé. Il ignore les abandons
+          (blessure, chute, estomac) : il dit si ton allure suffit, pas si tu iras au bout.</li>
+        <li><b>Finir sans barrière</b> : pas de temps à battre, donc pas de pourcentage. Un mot résume ta préparation (volume, qualités
+          travaillées, expérience, sorties de nuit, régularité, récupération).</li>
         <li><b>Course de référence</b> : ta dernière course sur la même distance (moins de 2 ans) est un modèle à part entière, de poids 1,5
           (le plus spécifique). Son chrono, ramené à des conditions neutres (Hadley), donne ton niveau de ce jour-là ; il est projeté à
           aujourd'hui en comparant les 8 semaines qui l'ont précédé aux 8 dernières : effet du volume (Tanda) × progrès de forme
           (moyenne de l'allure moyenne d'entraînement et de la moitié du gain d'efficacité aérobie), plafonné à ±10 %.</li>
         <li><b>Chronos estimés</b> : consensus des mêmes modèles (sans la prédiction de la montre, qui n'est qu'un instantané du jour)
-          rejoué à chaque date ; l'évolution de l'indice d'une course est rejouée de la même façon, semaine après semaine.</li>
+          rejoué à chaque date ; l'évolution de la confiance d'une course est rejouée de la même façon, semaine après semaine.</li>
         <li><b>Stratégie</b> : allure par tronçon calée pour que la somme fasse le chrono visé (route : départ 2-3 s/km plus lent, final plus
           rapide ; trail : profil, usure, nuit et arrêts, tronçons entre les ravitaillements du GPX), zones de FC selon la distance, glucides 30-60 g/h jusqu'à 2 h 30 puis 60-90 g/h (ACSM, Burke), recharge 7-12 g/kg.</li>
-        <li>Les seuils de préparation sont des repères d'entraînement usuels, pas des lois : l'indice indique où porter l'effort.</li>
+        <li>Les seuils de préparation sont des repères d'entraînement usuels, pas des lois : ils indiquent où porter l'effort.</li>
       </ul>
     </details>
+    }
   `,
   styles: `
     :host { display: grid; gap: 1.25rem; }
-    .page-head { margin-top: 1.75rem; position: relative; }
-    .add { position: absolute; right: 0; top: 0.2rem; display: flex; gap: 0.4rem; }
-    @media (max-width: 600px) { .add { position: static; margin-top: 0.75rem; } }
+    .add { display: flex; justify-content: flex-end; margin-top: 1rem; }
     .all { justify-self: start; display: inline-flex; align-items: center; min-height: 24px; gap: 0.3rem; color: var(--accent-text); font-weight: 600; font-size: var(--fs-m); text-decoration: none; --icon: 0.9rem; }
     .section { display: grid; gap: 0.75rem; }
     .section h2 small { font-size: var(--fs-m); margin-left: 0.3rem; }
@@ -197,10 +218,25 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
     .verdict { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-m); font-weight: 600; color: var(--tone, var(--accent-text)); --icon: 0.9rem; }
     .past .verdict { color: var(--text-secondary); }
     .past[data-tone='good'] .verdict { color: var(--good-text, var(--good)); }
-    .past[data-tone='warning'] .verdict { color: var(--warning); }
-    .empty { display: grid; gap: 0.75rem; justify-items: start; grid-column: 1 / -1; }
-    .empty p { margin: 0; }
-    .empty-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .upcoming, .others { display: grid; gap: 0.75rem; align-content: start; }
+    .upcoming { margin-top: 1rem; }
+    .upcoming .btn { justify-content: center; min-height: 46px; text-decoration: none; }
+    @media (min-width: 1024px) { .upcoming { grid-template-columns: 1fr 1fr; gap: 1rem; } }
+    .next, .nocourse { display: grid; gap: 1rem; align-content: start; }
+    .nocourse h2 { font: 700 var(--fs-s) var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); }
+    .nocourse p { margin: 0; }
+    .top, .row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.3rem 0.75rem; color: inherit; text-decoration: none; }
+    .top .days { font-size: var(--fs-4xl); line-height: 1; }
+    .row { grid-template-columns: 4rem minmax(0, 1fr) auto; padding-block: 0.9rem; }
+    .who, .conf { display: grid; gap: 0.15rem; min-width: 0; }
+    .who h2 { font: 700 var(--fs-l) var(--font-body); text-transform: none; letter-spacing: 0; }
+    .who .muted, .conf span, .next .figures .muted { font-size: var(--fs-s); }
+    .conf { justify-items: end; text-align: right; }
+    .conf b:not(.word), .next .v { font-family: var(--font-mono); font-stretch: normal; font-weight: 700; font-size: var(--fs-l); }
+    .next .v { font-size: var(--fs-xl); }
+    .next .v.word { font-family: var(--font-body); font-size: var(--fs-l); }
+    .next .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); align-items: end; gap: 0.6rem; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
     .cycle { --tone: var(--accent); }
     .cycle.done { --tone: var(--text-muted); }
     .method ul { gap: 0.5rem; }
@@ -222,16 +258,10 @@ export class GoalsPage {
     return id ? (this.sci.goals().find((x) => x.goal.id === id)?.goal.name ?? null) : null;
   }
 
-  constructor() {
-    const route = inject(ActivatedRoute);
-    const router = inject(Router);
-    const section = route.snapshot.queryParamMap.get('section');
-    // Anciennes adresses : Courses › Classements, et un sous-onglet par objectif
-    if (section === 'classements') void router.navigateByUrl('/comprendre/classements', { replaceUrl: true });
-    else if (section && section !== 'archives') void router.navigate(['/courses', section], { replaceUrl: true });
-  }
+  /** Partie affichée : à venir et cycles dans Plan, passées dans Journal */
+  readonly part = input<'upcoming' | 'cycles' | 'past'>('upcoming');
 
-  private readonly sci = inject(ScienceService);
+  protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
   protected readonly clock = clock;
   protected readonly num = num;
@@ -243,10 +273,10 @@ export class GoalsPage {
       const d = this.sci.debriefs().get(e.goal.id) ?? null;
       const official = d?.official ?? null;
       const target = e.goal.targetSec ?? null;
-      const label = official === null ? 'Voir l\'indice de la veille'
+      const label = official === null ? 'Voir la confiance de la veille'
         : target === null ? 'Terminé · voir le bilan'
-        : official <= target ? 'Objectif atteint · voir le bilan' : `Manqué de ${clock(official - target)} · voir le bilan`;
-      const tone = official === null ? null : target === null || official <= target ? 'good' : 'warning';
+        : official <= target ? 'Objectif atteint · voir le bilan' : `À ${clock(official - target)} de l'objectif · voir le bilan`;
+      const tone = official === null ? null : target === null || official <= target ? 'good' : null;
       return { e, official, fromChip: d?.fromChip ?? false, label, tone };
     }),
   );
@@ -260,6 +290,13 @@ export class GoalsPage {
   });
 
   protected tone = (e: GoalEvaluation) => TONE[e.verdict.tone];
+  protected readonly confidenceText = confidenceText;
+  protected readonly confidenceNote = confidenceNote;
+  protected countdown = (e: GoalEvaluation) => (e.daysLeft > 0 ? `J-${e.daysLeft}` : 'Jour J');
+  protected shortDay = (iso: string) => cap(shortFmt.format(parseDay(iso)));
+  /** « Dim. 21 février, 9 h 30 · 10 km » */
+  protected when = (e: GoalEvaluation) =>
+    cap(nextFmt.format(parseDay(e.goal.date))) + (e.goal.startTime ? `, ${Number(e.goal.startTime.slice(0, 2))} h ${e.goal.startTime.slice(3)}` : '') + ` · ${this.km(e)}`;
   protected fmt = (iso: string) => dayFmt.format(parseDay(iso));
   protected km = (e: GoalEvaluation) =>
     `${num(e.goal.distanceKm, e.goal.distanceKm % 1 ? 1 : 0)} km${e.goal.elevGain ? ` · ${num(e.goal.elevGain)} m D+` : ''}`;

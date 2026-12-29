@@ -52,6 +52,17 @@ describe('archive Strava : bornes', () => {
   });
 });
 
+describe('archive Strava : chaussures', () => {
+  it('colonne « Activity Gear » → gear.json, sans remplacer ce que l’API a dit', async () => {
+    const line = (id: number, gear: string) => `${id},"Jan 5, 2026, 7:30:12 AM",Footing,Run,600,2.00,${gear},`;
+    const csv = [HEAD.replace('Filename', 'Activity Gear,Filename'), line(1, 'Paire A'), line(2, 'Paire A'), line(3, '')].join('\n');
+    const raw = new MemoryStore({ 'gear.json': '{"strava:2":"Paire B"}' });
+    await importStravaArchive(blobSource(await zipOf([{ path: 'activities.csv', data: new TextEncoder().encode(csv) }])), raw);
+    expect(JSON.parse((await raw.readText('gear.json'))!)).toEqual({ 'strava:1': 'Paire A', 'strava:2': 'Paire B' });
+    expect(await raw.readText('strava/activities.json')).not.toContain('gear');
+  });
+});
+
 describe('archive Strava : cache d’analyse', () => {
   it('un tracé nouveau ou changé oublie l’analyse en cache, un tracé identique la garde', async () => {
     const blob = await zipOf([csvOf([row(1, 'activities/1.gpx')]), { path: 'activities/1.gpx', data: gpx(10) }]);

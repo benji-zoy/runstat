@@ -41,8 +41,8 @@ describe('météo Open-Meteo', () => {
     expect(paris.hourly['2026-03-09T08:00'].t).toBe(9);
     expect(paris.hourly['2025-01-01T12:00']).toBeUndefined();
     expect(paris.hourly['2026-03-10T05:00'].t).toBe(106);
-    // Aucun appel pour la case française (cache converti, complet)
-    expect(calls.some((c) => c.includes('latitude=45.0&'))).toBe(false);
+    // Aucun appel pour la case française (cache converti, complet), hors prévision de la semaine
+    expect(calls.some((c) => c.includes('latitude=45.0&') && !c.includes('timezone=auto'))).toBe(false);
     // New York : retéléchargé en UTC
     const ny = JSON.parse((await raw.readText('weather/40.7_-74.0.json'))!);
     expect(ny.utc).toBe(true);
@@ -52,5 +52,32 @@ describe('météo Open-Meteo', () => {
     expect(calls.find((c) => c.includes('latitude=40.7&'))).toContain('start_date=2026-03-08');
     // L'altitude a été demandée malgré la case en échec
     expect(JSON.parse((await raw.readText('weather/elevation.json'))!)['45.01_5.02']).toBe(200);
+  });
+
+  it('prévision de la semaine au lieu le plus fréquent : arrondie, en heure locale, pas redemandée avant 3 h, jamais bloquante', async () => {
+    const raw = new MemoryStore({});
+    const run = (lat: number, lon: number) => ({ date: '2026-03-09', lat, lon });
+    const snapshot = new MemoryStore({ 'coros.json': JSON.stringify({ activities: [run(45.02, 3.01), run(45.03, 2.98), run(44.1, 3.9)] }) });
+    const calls: URL[] = [];
+    const fetch = (async (input: string) => {
+      const u = new URL(String(input));
+      if (u.searchParams.get('timezone') !== 'auto') return new Response('panne', { status: 500 });
+      calls.push(u);
+      const time = ['2026-03-20T17:00', '2026-03-20T18:00', '2026-03-20T19:00'];
+      return new Response(JSON.stringify({ hourly: { time, temperature_2m: [8, 7, null], wind_speed_10m: [10, 25, 20], precipitation: [0, 0.4, 1.2] } }));
+    }) as typeof globalThis.fetch;
+    const at = (iso: string) => fetchWeather(raw, snapshot, { fetch, now: new Date(iso) }).catch(() => undefined);
+
+    await at('2026-03-20T12:00:00Z');
+    expect([calls[0].searchParams.get('latitude'), calls[0].searchParams.get('longitude')]).toEqual(['45.0', '3.0']);
+    // La pluie de 18 h à 19 h est celle qu'Open-Meteo range à 19 h ; une heure sans température est écartée
+    expect(JSON.parse((await raw.readText('weather/week.json'))!)).toEqual({
+      fetchedAt: '2026-03-20T12:00:00.000Z',
+      hours: [['2026-03-20T17', 8, 10, 0.4], ['2026-03-20T18', 7, 25, 1.2]],
+    });
+    await at('2026-03-20T14:00:00Z');
+    expect(calls).toHaveLength(1);
+    await at('2026-03-20T16:00:00Z');
+    expect(calls).toHaveLength(2);
   });
 });

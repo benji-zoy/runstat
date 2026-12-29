@@ -1,12 +1,12 @@
 import { PlanLink, PlanLinksFile, sessionKey } from '../../engine/plan/links';
 import { PlanMatch, SessionMatch, SessionState, weekOf } from '../../engine/plan/match';
-import { ZONE_HR, doneBlocks } from '../../engine/plan/structure';
+import { ZONE_HR, doneBlocks, plannedWork } from '../../engine/plan/structure';
 import { PlanKind, Step, StepPart, parseSteps } from '../../engine/plan/plan';
 import { Activity, PlannedSession } from './models';
 import { duration } from './format';
 
 /**
- * Vue du plan suivi (Journal › Plan, fiche d'une séance) : semaines, anneaux, graphique des étapes, liens saisis à la main.
+ * Vue du plan suivi (Plan › Semaine, fiche d'une séance) : semaines, anneaux, graphique des étapes, liens saisis à la main.
  * Fonctions pures autour du rapprochement (src/engine/plan/match.ts).
  */
 
@@ -17,6 +17,7 @@ export const STATE_LABELS: Record<SessionState, string> = {
   late: 'À rattraper',
   missed: 'Manquée',
   skipped: 'Sautée',
+  unsynced: 'Pas encore synchronisée',
 };
 
 /** Couleur d'une note de complétion : vert dès 80, jaune dès 50, sinon orange */
@@ -37,6 +38,8 @@ export function sessionIndex(match: PlanMatch, key: string): { date: string; n: 
 }
 
 export const sessionLink = (match: PlanMatch, key: string) => {
+  const run = match.sessions.find((s) => s.key === key)?.runs[0];
+  if (run) return ['/sortie', run];
   const i = sessionIndex(match, key);
   return i ? ['/seance', i.date, String(i.n)] : null;
 };
@@ -200,6 +203,29 @@ export function plannedBlocks(
   return [{ sec, level, rest: false, label: p.durationSec ? `${Math.round(p.durationSec / 60)} min` : `${p.distanceKm} km`, ...(p.durationSec ? {} : { m: p.distanceKm! * 1000 }) }];
 }
 
+/**
+ * Cible d'une séance en quelques mots : « blocs à 4:35-4:45 », « blocs en Z4 », « 5:35-5:55 /km » (footing, sortie longue : l'étape
+ * la plus longue, ni les lignes droites ni la fin rapide). Null si les étapes n'en donnent pas.
+ */
+export function sessionTarget(p: Pick<PlannedSession, 'steps' | 'kind'>): string | null {
+  const hard = p.kind === 'quality' || p.kind === 'race';
+  const steps = (p.steps && parseSteps(p.steps)) || [];
+  // Durée comparable d'une étape en distance : à 5 min/km
+  const size = ({ target: t }: Step) => (t.type === 'time' ? t.sec : t.m * 0.3);
+  const longest = steps.flatMap((x) => ('step' in x && x.step.intensity ? [x.step] : [])).sort((a, b) => size(b) - size(a))[0];
+  const work = hard ? (plannedWork(p.steps) ?? []) : [];
+  const w = work[0];
+  const it = w ? null : longest?.intensity;
+  const pace = w?.pace ?? (it?.type === 'pace' ? [it.from, it.to] : null);
+  const hr = w?.hr ?? (it?.type === 'hr' ? [it.from, it.to] : null);
+  const zone = w?.zone ?? (it?.type === 'zone' ? it.zone : null);
+  const range = ([a, b]: number[], f: (n: number) => string) => (a === b ? f(a) : `${f(a)}-${f(b)}`);
+  const blocks = work.length > 1;
+  if (pace) return blocks ? `blocs à ${range(pace, mmss)}` : `${range(pace, mmss)} /km`;
+  if (hr) return `${blocks ? 'blocs à ' : ''}FC ${range(hr, String)}`;
+  return zone ? `${blocks ? 'blocs en ' : ''}Z${zone}` : null;
+}
+
 // ---------------------------------------------------------------------------
 // Liens saisis à la main
 // ---------------------------------------------------------------------------
@@ -314,6 +340,8 @@ export interface LightInput {
   readiness?: number | null;
   /** Sommeil moyen des 7 dernières nuits (min) */
   sleepAvg?: number | null;
+  /** Signaux du ressenti des derniers jours (core/light.ts) */
+  notes?: { strong: string[]; weak: string[] } | null;
 }
 
 export interface SessionLight {
@@ -358,8 +386,8 @@ const PLAN_B: Partial<Record<PlanKind, Record<'orange' | 'red', string>>> = {
  * la fraîcheur seule décide (et c'est dit).
  */
 export function sessionLight(i: LightInput): SessionLight {
-  const strong: string[] = [];
-  const weak: string[] = [];
+  const strong: string[] = [...(i.notes?.strong ?? [])];
+  const weak: string[] = [...(i.notes?.weak ?? [])];
   if (i.hrv === 'critical') strong.push('VFC nettement sous ta base');
   else if (i.hrv === 'warning') weak.push('VFC sous ta base');
   if (i.rhr === 'critical') strong.push('FC de repos nettement en hausse');

@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { PlanSession, mergePlan, mergePlanDays, parsePlanMarkdown } from '../../../engine/plan/plan';
 import { EntriesService } from '../../core/entries.service';
-import { GoalEvaluation, confidenceText } from '../../core/goals';
+import { confidenceText } from '../../core/goals';
 import { PeriodService } from '../../core/period.service';
 import { PLAN_KIND_LABELS, PlanTarget } from '../../core/plan';
 import { ScienceService } from '../../core/science.service';
@@ -189,8 +189,7 @@ export class PlanImportComponent {
     if (!e || !m) return null;
     const next = this.sci.evaluate(e.goal, m);
     if (!next) return null;
-    const fmt = (x: GoalEvaluation) => confidenceText(x);
-    return { before: fmt(e), after: fmt(next) };
+    return { before: confidenceText(e), after: confidenceText(next) };
   });
 
   open(t: PlanTarget): void {

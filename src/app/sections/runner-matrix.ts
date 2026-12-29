@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
+import { DisplayService } from '../core/display.service';
 import { ScienceService } from '../core/science.service';
 import {
   BranchId, BranchScore, GRID_DURATIONS, MatrixCell, MetricScore, MetricUnit, REF_TEMP, Sample, WINDOW_DAYS, WORLD_RECORDS, worldLevel,
@@ -34,14 +35,14 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
   }
 }
 
-/** Runner Matrix : radar des six branches, détail des métriques et grille durée × terrain (Performance › Profil). */
+/** Runner Matrix : radar des six branches, détail des métriques et grille durée × terrain (Comprendre › Est-ce que je progresse ? › Profil). */
 @Component({
   selector: 'app-runner-matrix',
   imports: [ChartComponent],
   template: `
     @let m = sci.matrix();
     <section class="section">
-      <h2>Runner Matrix <small>six branches · par rapport à ton propre historique</small></h2>
+      <h2 id="runner-matrix">Runner Matrix <small>six branches · par rapport à ton propre historique</small></h2>
       <details class="method">
         <summary>Comment lire les notes</summary>
         <p>Chaque note est le <b class="txt">rang de ta forme actuelle parmi toutes tes périodes</b> depuis
@@ -127,7 +128,7 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
                 </tr>
               </thead>
               <tbody>
-                @for (x of b.metrics; track x.def.id) {
+                @for (x of metrics(); track x.def.id) {
                   <tr>
                     <td class="wrap">
                       {{ x.def.label }}
@@ -155,13 +156,15 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
               </tbody>
             </table>
           </div>
-          <p class="muted small">Lecture absolue : {{ b.absolute }}</p>
+          @if (display.expert() || b.id !== 'resilience') {
+            <p class="muted small">Lecture absolue : {{ b.absolute }}</p>
+          }
         </div>
       }
     </section>
 
     <section class="section">
-      <h2>Matrice durée × terrain <small>meilleur effort des {{ windowDays }} derniers jours face à ton record · fichiers FIT</small></h2>
+      <h2 id="duree-terrain">Matrice durée × terrain <small>meilleur effort des {{ windowDays }} derniers jours face à ton record · fichiers FIT</small></h2>
       <p class="muted small">
         Plat : meilleure allure ajustée à la pente (Minetti) tenue pendant la durée. Montée et descente : plus grand D+ / D−
         cumulé pendant la durée, en mètres par heure (altimètre lissé, seuil d'1 m contre le bruit). La couleur donne
@@ -256,6 +259,7 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
 })
 export class RunnerMatrixSection {
   protected readonly sci = inject(ScienceService);
+  protected readonly display = inject(DisplayService);
   protected readonly selected = signal<BranchId>('endurance');
   /** Radar : rang dans ton historique ou pourcentage du niveau mondial */
   protected readonly mode = signal<'rel' | 'abs'>('rel');
@@ -284,6 +288,8 @@ export class RunnerMatrixSection {
   ];
 
   protected readonly branch = computed<BranchScore | null>(() => this.sci.matrix().branches.find((b) => b.id === this.selected()) ?? null);
+  /** Affichage Simple : sans le découplage, qui compte toujours dans la note */
+  protected readonly metrics = computed(() => (this.branch()?.metrics ?? []).filter((x) => this.display.expert() || x.def.id !== 'decoupling'));
   protected readonly firstDate = computed(() => {
     const h = this.sci.matrix().history;
     return h.length ? day(h[0].date) : '–';

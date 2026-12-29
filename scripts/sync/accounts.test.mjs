@@ -230,6 +230,25 @@ test('API : cartes de coureur de B (validées, cloisonnées)', async () => {
   assert.equal((await api('tailnet', '/api/runner-cards', { login: 'bob@exemple.fr', method: 'PUT', body: { v: 1, cards: [card, card] } })).status, 400);
 });
 
+test('API : note de sortie et chaussures de B (validées, cloisonnées, note vide effacée)', async () => {
+  const put = (path, body) => api('tailnet', path, { login: 'bob@exemple.fr', method: 'PUT', body });
+  const note = { rpe: 7, legs: 'normal', note: 'Vent de face', type: 'tempo' };
+  assert.deepEqual((await json(await put('/api/run-notes/482913', note))).body.saved, note);
+  assert.deepEqual(JSON.parse(readFileSync(raw('bob', 'run-notes/482913.json'), 'utf8')), note);
+  assert.deepEqual((await json(await api('tailnet', '/api/run-notes/482913', { login: 'alice@exemple.fr' }))).body, {});
+  for (const bad of [{ rpe: 11 }, { rpe: 6.5 }, { legs: 'molles' }, { type: 'sieste' }, { note: 'x'.repeat(501) }, { autre: 1 }]) assert.equal((await put('/api/run-notes/482913', bad)).status, 400);
+  assert.equal((await put('/api/run-notes/..%2Fathlete', note)).status, 400);
+  // « Aucune paire » choisi à la main
+  assert.deepEqual((await json(await put('/api/run-notes/482913', { shoe: '-' }))).body.saved, { shoe: '-' });
+  assert.equal((await put('/api/run-notes/482913', { shoe: '--' })).status, 400);
+  assert.equal((await put('/api/run-notes/482913', {})).status, 200);
+  assert.equal(existsSync(raw('bob', 'run-notes/482913.json')), false);
+  const file = { v: 1, shoes: [{ id: 'tous-les-jours', name: 'Tous les jours', use: 'daily', startKm: 120, limitKm: 700, gear: 'Paire A', since: '2026-03-01', retired: true, until: '2026-09-01' }] };
+  assert.deepEqual((await json(await put('/api/shoes', file))).body.saved, file);
+  assert.deepEqual((await json(await api('tailnet', '/api/shoes', { login: 'alice@exemple.fr' }))).body, { v: 1, shoes: [] });
+  for (const shoes of [[file.shoes[0], file.shoes[0]], [{ ...file.shoes[0], use: 'plage' }], [{ ...file.shoes[0], limitKm: 0 }], [{ ...file.shoes[0], since: 'hier' }]]) assert.equal((await put('/api/shoes', { v: 1, shoes })).status, 400);
+});
+
 test('API : plan importé de B (écriture cloisonnée, suppression, envoi COROS en file)', async () => {
   const plan = { importedAt: '2026-11-11T08:00:00.000Z', sessions: [{ date: '2026-11-17', kind: 'easy', name: 'Footing', durationMin: 45 }] };
   const put = await json(await api('tailnet', '/api/plans/semi-b', { login: 'bob@exemple.fr', method: 'PUT', body: plan }));
@@ -563,7 +582,7 @@ test('zone lan en lecture seule : écritures, export, connexions et Club refusé
   }
   // Lecture seule en lan : la lecture reste ouverte, toute écriture est refusée (saisie, synchro, tracé d'une sortie)
   assert.equal((await api('lan', '/api/goals')).status, 200);
-  for (const [method, path] of [['PUT', '/api/goals'], ['PUT', '/api/athlete'], ['POST', '/api/sync'], ['POST', '/api/fit?id=123'], ['PUT', '/api/me']]) {
+  for (const [method, path] of [['PUT', '/api/goals'], ['PUT', '/api/athlete'], ['POST', '/api/sync'], ['POST', '/api/fit?id=123'], ['PUT', '/api/me'], ['PUT', '/api/push']]) {
     assert.equal((await call('lan', method, path)).status, 403, `${method} ${path} en lan`);
   }
   assert.equal((await api('lan', '/api/sync')).status, 200);

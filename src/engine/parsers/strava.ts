@@ -5,6 +5,9 @@
 /** Fuseau des dates locales (comme build-data et les sorties COROS) */
 export const TIME_ZONE = 'Europe/Paris';
 
+/** Longueur d'un nom de paire (`gear` d'une paire enregistrée) */
+export const GEAR_MAX = 120;
+
 /** Sortie Strava de data-raw/strava/activities.json */
 export interface StravaActivity {
   /** « strava:123 » */
@@ -35,6 +38,8 @@ export interface StravaActivity {
   laps?: boolean;
   /** Chemin du tracé dans l'archive, le temps de l'import */
   filename?: string | null;
+  /** Paire de chaussures dans l'archive, le temps de l'import (gear.json) */
+  gear?: string;
 }
 
 const localDate = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: TIME_ZONE });
@@ -73,6 +78,8 @@ const COLUMNS = {
   name: /^(activity name|nom de l activite)$/,
   type: /^(activity type|type d activite|type de l activite)$/,
   filename: /^(filename|nom du fichier|nom de fichier)$/,
+  // En-tête français supposé (pas d'archive française avec matériel sous la main) : non reconnu, la paire manque seulement
+  gear: /^(activity gear|(materiel|equipement) (de|pour) l activite)$/,
   elapsed: /^(elapsed time|temps ecoule|duree ecoulee)$/,
   moving: /^(moving time|duree de deplacement|temps de deplacement)$/,
   distance: /^distance$/,
@@ -151,7 +158,9 @@ export function parseActivitiesCsv(text: string): StravaActivity[] {
     const elapsed = number(get('elapsed'));
     const moving = number(get('moving')) ?? elapsed;
     if (!distM || !moving) continue;
+    const gear = String(get('gear') ?? '').trim().slice(0, GEAR_MAX);
     out.push({
+      ...(gear && { gear }),
       id: `strava:${id}`,
       sportType,
       name: String(get('name') ?? '').trim(),
@@ -197,6 +206,10 @@ export interface StravaApiActivity {
   average_watts?: number;
   start_latlng?: number[];
   workout_type?: number | null;
+  /** Matériel de la sortie ; null = aucun */
+  gear_id?: string | null;
+  /** Dans DetailedActivity seulement */
+  gear?: { name?: string } | null;
 }
 
 /** Activité de l'API REST (SummaryActivity ou DetailedActivity) → sortie, ou null si ce n'est pas de la course */

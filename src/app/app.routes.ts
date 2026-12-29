@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
-import { Router, Routes, UrlTree } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, Routes, UrlTree } from '@angular/router';
 import { IconName } from './ui/icon';
-import { topicById } from './core/topics';
+import { questionById, souvenirById, topicPlace } from './core/topics';
 
 export interface Tab {
   path: string;
@@ -12,8 +12,8 @@ export interface Tab {
 /** Quatre espaces au quotidien ; « Moi » (profil, amis, album, réglages) est l'avatar de l'en-tête */
 export const TABS: Tab[] = [
   { path: 'aujourdhui', label: "Aujourd'hui", icon: 'today' },
+  { path: 'plan', label: 'Plan', icon: 'calendar' },
   { path: 'journal', label: 'Journal', icon: 'list' },
-  { path: 'courses', label: 'Courses', icon: 'flag' },
   { path: 'comprendre', label: 'Comprendre', icon: 'chart' },
 ];
 
@@ -41,7 +41,7 @@ export const SPACES: Space[] = [
 ];
 
 /** Pages propres à l'Entraînement ; les autres (Moi, Album, Confidentialité…) gardent l'espace courant */
-const TRAINING_PATHS = /^\/(aujourdhui|journal|courses|cycles|comprendre|sortie|seance|comparer)(\/|$|\?|#)/;
+const TRAINING_PATHS = /^\/(aujourdhui|plan|chaussures|journal|courses|cycles|comprendre|sortie|seance|comparer)(\/|$|\?|#)/;
 
 /** Espace d'une adresse, ou null pour une page commune aux deux */
 export function spaceOfUrl(url: string): SpaceId | null {
@@ -68,7 +68,7 @@ export const TAB_PARAMS = { section: null, onglet: null, course: null, partie: n
  */
 const LEGACY: Record<string, [string, string | null, string | null]> = {
   apercu: ['aujourdhui', null, null],
-  objectifs: ['courses', null, null],
+  objectifs: ['plan', 'courses', null],
   sorties: ['journal', null, null],
   records: ['comprendre/records', null, null],
   'records?efforts': ['comprendre/records', null, 'segments'],
@@ -105,13 +105,33 @@ const LEGACY: Record<string, [string, string | null, string | null]> = {
   'performance?profil': ['comprendre/profil', null, null],
 };
 
+/** Courses a laissé la place à Plan (à venir) et Journal (passées) : `?section=` = une course, Archives ou Classements */
+function coursesUrl({ queryParams }: { queryParams: Record<string, string> }): UrlTree {
+  const { section, ...rest } = queryParams;
+  const router = inject(Router);
+  if (section === 'classements') return router.createUrlTree(['/comprendre/classements']);
+  if (section === 'archives') return router.createUrlTree(['/journal'], { queryParams: { ...rest, section: 'courses' } });
+  if (section) return router.createUrlTree(['/courses', section], { queryParams: rest });
+  return router.createUrlTree(['/plan'], { queryParams: { ...rest, section: 'courses' } });
+}
+
+/** Les anciens sujets de Comprendre sont des sous-onglets de leur question (`/comprendre/charge` → `/comprendre/forme?section=charge`) */
+function topicGuard({ params, queryParams, fragment }: ActivatedRouteSnapshot): true | UrlTree {
+  const place = topicPlace(params['sujet']);
+  const router = inject(Router);
+  if (!place) return router.createUrlTree(['/comprendre']);
+  if (place.sujet === params['sujet']) return true;
+  return router.createUrlTree(['/comprendre', place.sujet], { queryParams: { ...queryParams, section: place.section }, fragment: fragment ?? undefined });
+}
+
 function legacy(old: string) {
   return (route: { queryParams: Record<string, string> }): UrlTree => {
     const { section, ...rest } = route.queryParams;
     const exact = LEGACY[`${old}?${section}`];
     const [path, mapped, onglet] = exact ?? LEGACY[old];
-    // Objectifs : les sous-onglets (un par course, Archives) gardent leur identifiant
-    const newSection = exact || old !== 'objectifs' ? mapped : (section ?? null);
+    // Objectifs : un sous-onglet par course, devenu sa fiche
+    if (old === 'objectifs' && section) return coursesUrl(route);
+    const newSection = mapped;
     return inject(Router).createUrlTree(['/' + path], {
       queryParams: { ...rest, ...(newSection ? { section: newSection } : {}), ...(onglet ? { onglet } : {}) },
     });
@@ -126,24 +146,40 @@ export const routes: Routes = [
   // Adresse nue : le dernier espace ouvert sur cet appareil
   { path: '', pathMatch: 'full', redirectTo: () => (lastSpace() === 'club' ? 'club' : 'aujourdhui') },
   { path: 'aujourdhui', title: "Aujourd'hui · RunStat", loadComponent: () => import('./pages/today').then((m) => m.TodayPage) },
-  { path: 'journal', title: 'Journal · RunStat', loadComponent: () => import('./pages/journal').then((m) => m.JournalPage) },
-  { path: 'courses', title: 'Courses · RunStat', loadComponent: () => import('./pages/goals').then((m) => m.GoalsPage) },
+  { path: 'plan', title: 'Plan · RunStat', loadComponent: () => import('./pages/plan-space').then((m) => m.PlanSpacePage) },
+  {
+    path: 'journal',
+    title: 'Journal · RunStat',
+    // Le plan était un sous-onglet du Journal
+    canActivate: [(r: ActivatedRouteSnapshot) => r.queryParamMap.get('section') !== 'plan' || inject(Router).createUrlTree(['/plan'])],
+    loadComponent: () => import('./pages/journal').then((m) => m.JournalPage),
+  },
+  { path: 'courses', pathMatch: 'full', redirectTo: coursesUrl },
+  { path: 'courses/:id/et-si', title: 'Et si… ? · RunStat', loadComponent: () => import('./pages/what-if').then((m) => m.WhatIfPage) },
   { path: 'courses/:id', title: 'Course · RunStat', loadComponent: () => import('./pages/goal').then((m) => m.GoalPage) },
   { path: 'cycles/:id', title: 'Cycle · RunStat', loadComponent: () => import('./pages/cycle').then((m) => m.CyclePage) },
   { path: 'comprendre', title: 'Comprendre · RunStat', loadComponent: () => import('./pages/understand').then((m) => m.UnderstandPage) },
+  { path: 'comprendre/analyses', title: 'Toutes les analyses · RunStat', loadComponent: () => import('./pages/analyses').then((m) => m.AnalysesPage) },
   {
     path: 'comprendre/:sujet',
-    title: (route) => `${topicById(route.paramMap.get('sujet'))?.question ?? 'Comprendre'} · RunStat`,
+    title: ({ params }) => `${questionById(params['sujet'])?.question ?? souvenirById(params['sujet'])?.label} · RunStat`,
+    canActivate: [topicGuard],
     loadComponent: () => import('./pages/topic').then((m) => m.TopicPage),
   },
   { path: 'sortie/:id', title: 'Sortie · RunStat', loadComponent: () => import('./pages/run').then((m) => m.RunPage) },
+  { path: 'sortie/:id/ressenti', title: 'Ressenti · RunStat', loadComponent: () => import('./pages/run-feeling').then((m) => m.RunFeelingPage) },
+  { path: 'sortie/:id/type', title: 'Type de séance · RunStat', loadComponent: () => import('./pages/run-type').then((m) => m.RunTypePage) },
+  { path: 'chaussures', title: 'Mes chaussures · RunStat', loadComponent: () => import('./pages/shoes').then((m) => m.ShoesPage) },
+  { path: 'chaussures/ajouter', title: 'Paire de chaussures · RunStat', loadComponent: () => import('./pages/shoe-form').then((m) => m.ShoeFormPage) },
   { path: 'seance/:date/:n', title: 'Séance · RunStat', loadComponent: () => import('./pages/session').then((m) => m.SessionPage) },
+  { path: 'seance/:date/:n/ajuster', title: 'Ajuster une séance · RunStat', loadComponent: () => import('./pages/adjust').then((m) => m.AdjustPage) },
   { path: 'comparer/:id', title: 'Comparer · RunStat', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },
   { path: 'club', title: 'Club · RunStat', data: { part: 'fil' }, loadComponent: () => import('./pages/club').then((m) => m.ClubPage) },
   { path: 'club/amis', title: 'Amis · RunStat', loadComponent: () => import('./pages/friends').then((m) => m.FriendsPage) },
   { path: 'club/amis/:id', title: 'Ami · RunStat', loadComponent: () => import('./pages/friend').then((m) => m.FriendPage) },
   { path: 'club/ajouter', title: 'Ajouter un ami · RunStat', loadComponent: () => import('./pages/club-add').then((m) => m.ClubAddPage) },
   { path: 'club/defis', title: 'Défis · RunStat', loadComponent: () => import('./pages/challenges').then((m) => m.ChallengesPage) },
+  { path: 'moi/notifications', title: 'Notifications · RunStat', loadComponent: () => import('./pages/notifications').then((m) => m.NotificationsPage) },
   { path: 'moi/partage', title: 'Partage avec mes amis · RunStat', loadComponent: () => import('./pages/sharing').then((m) => m.SharingPage) },
   { path: 'moi', title: 'Moi · RunStat', loadComponent: () => import('./pages/me').then((m) => m.MePage) },
   { path: 'album', title: 'Album · RunStat', loadComponent: () => import('./pages/memories').then((m) => m.MemoriesPage) },

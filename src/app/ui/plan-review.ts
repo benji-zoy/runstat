@@ -5,7 +5,7 @@ import { IconComponent } from './icon';
 
 /**
  * Bilan du plan sur une période (core/plan-review.ts) : verdict, prévu face au fait par qualité, à garder, à corriger, effet.
- * Partagé par Journal › Plan (semaine, tout le plan), la fiche d'un cycle et le bilan d'une course.
+ * Partagé par Plan › Semaine (semaine, tout le plan), la fiche d'un cycle et le bilan d'une course.
  */
 @Component({
   selector: 'app-plan-review',

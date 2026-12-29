@@ -20,7 +20,7 @@
     { "src": "favicon-piste.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Courses", "url": "./courses", "icons": [{ "src": "icons/icon-192-piste.png", "sizes": "192x192" }] },
+    { "name": "Plan", "url": "./plan", "icons": [{ "src": "icons/icon-192-piste.png", "sizes": "192x192" }] },
     { "name": "Journal", "url": "./journal", "icons": [{ "src": "icons/icon-192-piste.png", "sizes": "192x192" }] }
   ]
 }

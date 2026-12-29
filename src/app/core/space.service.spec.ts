@@ -6,6 +6,7 @@ describe('espaces', () => {
     expect(spaceOfUrl('/club')).toBe('club');
     expect(spaceOfUrl('/club/amis?x=1')).toBe('club');
     expect(spaceOfUrl('/aujourdhui')).toBe('training');
+    expect(spaceOfUrl('/plan?section=courses')).toBe('training');
     expect(spaceOfUrl('/sortie/123')).toBe('training');
     expect(spaceOfUrl('/comparer/123')).toBe('training');
     expect(spaceOfUrl('/comprendre/records?onglet=segments')).toBe('training');

@@ -475,7 +475,7 @@ const isTrail = isTrailRun;
 const ULTRA_STOPS = 0.05;
 
 const ageLabel = (days: number) => (days < 60 ? `il y a ${days} j` : `il y a ${Math.round(days / 30.4)} mois`);
-const isRaceLike = (a: Activity, ctx: GoalContext) => ctx.types.get(a.id) === 'race' || /trail (des|de|du)/i.test(a.name);
+const isRaceLike = (a: Activity, ctx: GoalContext) => ctx.types.get(a.id) === 'race' || (!a.journal?.type && /trail (des|de|du)/i.test(a.name));
 const notQuality = (a: Activity, ctx: GoalContext) => !['interval', 'tempo'].includes(ctx.types.get(a.id) ?? '');
 
 /** Usure : perte d'efficacité par heure (médiane des sorties régulières de ≥ 1 h 30 sur 16 semaines), 1,5 à 4 %/h */
@@ -822,7 +822,7 @@ function qualityAdvice(q: Quality, w: number, by: string, paceTxt: string, thrTx
     case 'descent': return { lever: `Des descentes : ≈ ${n} min par semaine`, advice: `Des descentes travaillées (pente de 8 % et plus, en relâchant) pour les quadriceps : ≈ ${n} min par semaine d'ici le ${by}.` };
     case 'economy': return {
       lever: 'Renfo et pliométrie 2 fois par semaine',
-      advice: `Ce qui améliore le plus l'économie : renfo des jambes et pliométrie 2 fois par semaine (squats, fentes, mollets, sauts : 20 à 30 min, à cocher dans Journal › Plan), puis le seuil et les intervalles longs, des côtes courtes et intenses, des lignes droites après un footing : ≈ ${n} min équivalentes par semaine d'ici le ${by}.`,
+      advice: `Ce qui améliore le plus l'économie : renfo des jambes et pliométrie 2 fois par semaine (squats, fentes, mollets, sauts : 20 à 30 min, à cocher dans Plan › Semaine), puis le seuil et les intervalles longs, des côtes courtes et intenses, des lignes droites après un footing : ≈ ${n} min équivalentes par semaine d'ici le ${by}.`,
     };
     default: return { lever: QUALITY_INFO[q].label, advice: '' };
   }
@@ -1110,7 +1110,10 @@ export function targetVerdict(p: number): { label: string; tone: Tone } {
     : { label: 'Hors de portée', tone: 'serious' };
 }
 
-/** Lecture de l'indice de préparation (0-100) */
+/** Barrière horaire : même lecture que le chrono pour le ton, mais ce qui est mesuré est « finir à temps » */
+export const CUTOFF_LABEL = 'Finir à temps';
+
+/** Lecture de la préparation projetée (0-100, jamais montrée en chiffre) : objectif « finir » sans barrière */
 export function readinessVerdict(index: number): { label: string; tone: Tone } {
   return index >= 80 ? { label: 'Prêt', tone: 'good' }
     : index >= 60 ? { label: 'En bonne voie', tone: 'good' }
@@ -1342,7 +1345,7 @@ export interface GoalEvaluation {
   /** Chrono avec 8 chances sur 10 de faire mieux, et avec 1 chance sur 4 */
   safe: number;
   bold: number;
-  /** Probabilité (0-1) de passer sous le chrono visé, avec le niveau projeté au jour J */
+  /** Probabilité (0-1) de passer sous le chrono visé ou la barrière horaire, avec le niveau projeté au jour J (abandons ignorés) ; null pour « finir » sans barrière */
   probability: number | null;
   /** Probabilité de passer sous le chrono ambitieux de la fourchette */
   stretchProbability: number | null;
@@ -1364,8 +1367,8 @@ export interface GoalEvaluation {
   /** Le plan (calendrier qui couvre la préparation) sert à la projection */
   plannedPrep: boolean;
   /**
-   * Confiance (0-100) : chances de faire le chrono visé le jour J avec le niveau projeté (plan, sinon ce que tu fais) ;
-   * objectif « finir » : préparation projetée
+   * Confiance (0-100) : chances de faire le chrono visé, ou d'arriver avant la barrière, le jour J avec le niveau projeté
+   * (plan, sinon ce que tu fais) ; « finir » sans barrière : préparation projetée, à dire en un mot (`confidenceText`)
    */
   index: number;
   /** Lecture de la confiance */
@@ -1386,8 +1389,29 @@ export interface GoalEvaluation {
   result: Activity | null;
 }
 
-/** Confiance écrite : « 41 % » pour un chrono visé, « 72/100 » pour finir */
-export const confidenceText = (e: Pick<GoalEvaluation, 'index' | 'goal'>) => `${e.index}${e.goal.targetSec ? ' %' : '/100'}`;
+/** Confiance écrite : « 41 % » pour un chrono visé ou une barrière horaire, sinon un mot sur la préparation (« En bonne voie »), sans chiffre */
+export const confidenceText = (e: { index: number; probability: number | null }) =>
+  e.probability !== null ? `${e.index} %` : readinessVerdict(e.index).label;
+
+/** Ce que dit cette confiance, à écrire dessous : « À ton niveau », « Finir à temps », « Pour finir » */
+export const confidenceNote = (e: Pick<GoalEvaluation, 'probability' | 'verdict'>) => (e.probability !== null ? e.verdict.label : 'Pour finir');
+
+/** La même, dans une phrase */
+export function confidencePhrase(e: Pick<GoalEvaluation, 'index' | 'probability' | 'verdict' | 'goal'>): string {
+  if (e.goal.targetSec) return `confiance ${confidenceText(e)} pour ${clock(e.goal.targetSec)} (${e.verdict.label.toLowerCase()})`;
+  if (e.goal.cutoffSec) return `${confidenceText(e)} de chances de finir avant la barrière de ${clock(e.goal.cutoffSec)}`;
+  return `préparation : ${confidenceText(e).toLowerCase()} (pas de barrière horaire)`;
+}
+
+/** Objectif écrit : « 1:45:00 », « finir avant 4:30:00 », « finir » */
+export const goalAim = (g: Pick<Goal, 'targetSec' | 'cutoffSec'>) =>
+  g.targetSec ? clock(g.targetSec) : g.cutoffSec ? `finir avant ${clock(g.cutoffSec)}` : 'finir';
+
+/** Km par semaine sur les 6 semaines avant l'affûtage : ce qui est fait, puis `ahead` pendant les `days` jours qui restent */
+const blendWeeks = (now: number, ahead: number, days: number) => {
+  const left = Math.max(0, Math.min(1, days / 42));
+  return now * (1 - left) + ahead * left;
+};
 
 /** Coût d'une préparation spécifique vide (%) : proportionnel à ce qui manque */
 const PREP_COST = 4;
@@ -1398,8 +1422,37 @@ const weighted = (items: ReadinessItem[], key: (i: ReadinessItem) => number) => 
   return w ? items.reduce((s, i) => s + key(i) * i.weight, 0) / w : 1;
 };
 
-/** `all` : toutes les sorties, pour retrouver le résultat d'un objectif passé */
-export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Activity[]): GoalEvaluation | null {
+/** Réglages de « Et si… ? » : km par semaine d'ici l'affûtage, part des séances du plan tenues (0,6 à 1, comme `planFollow`) */
+export interface WhatIf {
+  kmPerWeek?: number;
+  follow?: number;
+}
+
+/** Km par semaine que la projection prend avant l'assiduité : le plan tel qu'écrit, sinon ton rythme actuel ; null en affûtage */
+export const plannedKmPerWeek = (e: Pick<GoalEvaluation, 'projection'>): number | null =>
+  e.projection.scenario === 'taper' || e.projection.aheadKmPerWeek === null ? null : e.projection.aheadKmPerWeek / e.projection.follow;
+
+/**
+ * « Et si… ? » : la même évaluation avec d'autres entrées. Avec un plan, le volume étire ses séances (même composition) et
+ * l'assiduité remplace la sienne ; sans plan, `evaluateGoal` prend ce volume au lieu de celui des 4 dernières semaines.
+ */
+export function evaluateWhatIf(goal: Goal, ctx: GoalContext, today: Date, base: GoalEvaluation, w: WhatIf): GoalEvaluation | null {
+  if (!base.plannedPrep) return evaluateGoal(goal, ctx, today, [], w.kmPerWeek);
+  const km = plannedKmPerWeek(base);
+  const x = w.kmPerWeek !== undefined && km ? w.kmPerWeek / km : 1;
+  const by = (v: number | null) => (v === null ? null : v * x);
+  return evaluateGoal(goal, {
+    ...ctx,
+    calendar: ctx.calendar && x !== 1
+      ? { ...ctx.calendar, sessions: ctx.calendar.sessions.map((s) => (s.date > base.projection.taperStart ? s
+          : { ...s, distanceKm: by(s.distanceKm), durationSec: by(s.durationSec), load: by(s.load) })) }
+      : ctx.calendar,
+    follow: w.follow === undefined ? ctx.follow : { done: 0, due: 0, ...ctx.follow, factor: w.follow },
+  }, today, []);
+}
+
+/** `all` : toutes les sorties, pour retrouver le résultat d'un objectif passé ; `kmPerWeek` : volume à venir essayé dans « Et si… ? », sans plan */
+export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Activity[], kmPerWeek?: number): GoalEvaluation | null {
   const race = parseDay(goal.date);
   const daysLeft = daysBetween(today, race);
   const ke = goalKmEffort(goal);
@@ -1418,7 +1471,9 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
   const planned = raw.some((i) => i.planned) && daysLeft > taperDays(goal);
   const advised = planned ? readiness(goal, { ...ctx, calendar: null }, c.seconds, left) : raw;
   const items: ReadinessItem[] = raw.map((i) => {
-    const projected = planned ? i.projected : i.score;
+    const projected = planned ? i.projected
+      : kmPerWeek !== undefined && i.volume ? Math.min(1, blendWeeks(i.volume.now, kmPerWeek, daysBetween(ctx.ref, deadline)) / i.volume.aim)
+      : i.score;
     const adv = advised.find((a) => a.label === i.label)?.projected ?? i.score;
     return { ...i, projected, reachable: Math.max(projected, adv) };
   });
@@ -1427,7 +1482,7 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
   // Préparation spécifique (sortie longue, allure, durabilité…) : le volume est déjà dans le niveau projeté
   const prepOf = (list: ReadinessItem[]) => weighted(list.filter((i) => i.label !== 'Volume'), (i) => i.projected);
 
-  const projection = trainingProjection(goal, ctx, { scenario: planned ? 'plan' : 'trend' });
+  const projection = trainingProjection(goal, ctx, { scenario: planned ? 'plan' : 'trend', aheadKmPerWeek: kmPerWeek });
   const fixedAdj = adjustments(goal, ctx, left, course, c.seconds);
   // Extrapolation : au-delà de ta plus longue sortie de l'année, +4 % d'écart-type par facteur e de durée (ultra)
   const longest = ctx.acts.filter((a) => daysFromIso(a.date, ctx.ref) <= 365).reduce((m, a) => Math.max(m, a.durationSec), 0);
@@ -1441,7 +1496,7 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
       adj.push({
         label: 'Préparation',
         pct: PREP_COST * (1 - prep),
-        note: `préparation spécifique ${Math.round(prep * 100)}/100 au début de l'affûtage${planned ? ' avec ton plan' : ', si tu continues comme maintenant'} (hors volume, déjà compté dans l'entraînement)`,
+        note: `préparation spécifique faite à ${Math.round(prep * 100)} % au début de l'affûtage${planned ? ' avec ton plan' : ', si tu continues comme maintenant'} (hors volume, déjà compté dans l'entraînement)`,
       });
     }
     const predicted = c.seconds * trainFactor * adj.reduce((f, a) => f * (1 + a.pct / 100), 1);
@@ -1452,7 +1507,9 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
       projection: projectionSd,
     };
     const sigma = Math.hypot(uncertainty.models, uncertainty.day, uncertainty.extrapolation, uncertainty.projection);
-    const probability = goal.targetSec ? chance(goal.targetSec, predicted, sigma) : null;
+    // Chrono visé, ou barrière horaire d'un objectif « finir » (validés exclusifs) : même loi, sans modèle d'abandon
+    const limit = goal.targetSec ?? goal.cutoffSec;
+    const probability = limit ? chance(limit, predicted, sigma) : null;
     const index = Math.round(100 * (probability ?? ready));
     return { adj, predicted, uncertainty, sigma, probability, index };
   };
@@ -1535,8 +1592,9 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
     probability, stretchProbability: goal.stretchSec ? chance(goal.stretchSec, predicted, sigma) : null,
     uncertainty: main.uncertainty, category: course.category, method: METHODS[course.category],
     effortKm: course.effortKm, course, readiness: items, readinessScore, readinessProjected, demand: goalDemand(goal, c.seconds), calendar: ctx.calendar, plannedPrep: planned,
-    index, verdict: probability !== null ? targetVerdict(probability) : readinessVerdict(index),
-    targetVerdict: probability !== null ? targetVerdict(probability) : null, withoutPlan, levers, advice, raceRefs,
+    index,
+    verdict: probability === null ? readinessVerdict(index) : goal.targetSec ? targetVerdict(probability) : { label: CUTOFF_LABEL, tone: targetVerdict(probability).tone },
+    targetVerdict: probability !== null && goal.targetSec ? targetVerdict(probability) : null, withoutPlan, levers, advice, raceRefs,
     progression: goal.kind === 'road' && raceRefs.length ? progressionSince(raceRefs[0], ctx) : null,
     plan: racePlan({ goal, daysLeft, ke, predicted, probability, raceRefs, athlete: ctx.athlete, acts: ctx.acts, course }),
     result: race <= today ? goalResult(goal, all) : null,

@@ -99,8 +99,8 @@ const day = (a: Activity) => a.date.slice(0, 10);
 const fr = (x: number, d = 0) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('fr-FR');
 const isRunning = (m: SessionMatch) => m.kind !== 'strength' && m.kind !== 'other';
 const isDone = (m: SessionMatch) => m.state === 'done' || m.state === 'adapted';
-/** Échue : la date est passée (une séance « en retard » de la semaine en cours ne l'est pas encore) */
-const isDue = (m: SessionMatch, to: string) => m.date <= to && m.state !== 'upcoming' && m.state !== 'late';
+/** Échue : la date est passée (une séance « en retard » de la semaine en cours, ou pas encore synchronisée, ne l'est pas) */
+const isDue = (m: SessionMatch, to: string) => m.date <= to && !['upcoming', 'late', 'unsynced'].includes(m.state);
 const HARD_TYPES: SessionType[] = ['interval', 'tempo', 'race', 'long'];
 const HILL_NAME = /c[oô]tes?\b|hill|mont[ée]es?|d[ée]nivel/i;
 const FATIGUE = /fatigu|cr[eè]v|[ée]puis|malade|douleur|bless|gêne|gene|lourd/i;

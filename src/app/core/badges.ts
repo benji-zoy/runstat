@@ -22,7 +22,7 @@ export const LEVELS: Level[] = [
   { name: 'Vert', min: 250, color: '#2fbf4a' },
   { name: 'Bleu', min: 1000, color: C.s1 },
   { name: 'Violet', min: 2500, color: '#9b6bff' },
-  { name: 'Noir', min: 5000, color: '#f2f2f2' },
+  { name: 'Noir', min: 5000, color: 'var(--text-primary)' },
   { name: 'Volt', min: 15000, color: '#d4ff3a' },
 ];
 
@@ -317,7 +317,7 @@ export function palindromeTime(sec: number): boolean {
 }
 
 /**
- * Identifiants des courses déclarées (classement saisi ou sortie d'un objectif passé, comme `declaredRace`), calculés une fois par
+ * Identifiants des courses déclarées (classement saisi, sortie d'un objectif passé ou type « course » choisi à la main), calculés une fois par
  * liste de sorties : `goalResult` parcourt toutes les sorties, l'appeler pour chaque sortie et chaque badge prenait des secondes.
  */
 const racesCache = new WeakMap<Activity[], { goals: Goal[]; ids: Set<string> }>();
@@ -329,6 +329,7 @@ function declaredRaceIds(acts: Activity[], goals: Goal[]): Set<string> {
     const a = goalResult(g, acts);
     if (a) ids.add(a.id);
   }
+  for (const a of acts) if (a.journal?.type) a.journal.type === 'race' ? ids.add(a.id) : ids.delete(a.id);
   racesCache.set(acts, { goals, ids });
   return ids;
 }

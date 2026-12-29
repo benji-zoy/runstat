@@ -46,6 +46,7 @@ const colorOf = (b: Look) => (b.rest ? 'var(--neutral)' : LEVEL_COLOR[b.level - 
         </div>
       }
     </div>
+    @if (!bare()) {
     <div class="total">{{ total() }}</div>
     <div class="legend">
       @if (compare()) {
@@ -57,11 +58,12 @@ const colorOf = (b: Look) => (b.rest ? 'var(--neutral)' : LEVEL_COLOR[b.level - 
       @for (l of levels(); track l.label) { <span><i class="fill-key" [style.--c]="l.color"></i>{{ l.label }}</span> }
       @if (hasRest()) { <span><i class="fill-key" style="--c: var(--neutral)"></i>récup</span> }
     </div>
+    }
   `,
   styles: `
     :host { display: grid; gap: 0.4rem; }
     .row { display: flex; gap: 2px; }
-    .bars { height: 104px; padding-bottom: 8px; }
+    .bars { height: var(--bars-h, 104px); padding-bottom: 8px; }
     .slot { position: relative; flex: 0 1 0; min-width: 4px; }
     .slot > i { position: absolute; bottom: 0; left: 0; box-sizing: border-box; border-radius: var(--radius-s); overflow: hidden; }
     .fill, .fill-key { background: color-mix(in srgb, var(--c, var(--text-muted)) 80%, var(--surface-1)); }
@@ -84,6 +86,8 @@ export class PlanBlocksComponent {
   readonly slots = input.required<Slot[]>();
   /** Durée des sorties faites (s), même quand leurs blocs ne sont pas lus */
   readonly doneSec = input<number | null>(null);
+  /** Barres seules, sans total ni légende (Aujourd'hui) */
+  readonly bare = input(false);
 
   /** Le fait est connu bloc par bloc : prévu en clair, fait par-dessus */
   protected readonly compare = computed(() => this.slots().some((s) => s.parts.length));

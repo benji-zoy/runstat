@@ -183,7 +183,7 @@ export type FunMetric = 'meters' | 'steps' | 'calories' | 'minutes';
 export const FUN_GROUPS: { metric: FunMetric; icon: string; title: string; how: string }[] = [
   { metric: 'meters', icon: '📏', title: 'En distance', how: 'les kilomètres parcourus, mis bout à bout' },
   { metric: 'steps', icon: '👟', title: 'En pas', how: 'estimés : cadence moyenne × durée de chaque sortie' },
-  { metric: 'calories', icon: '🔥', title: 'En calories', how: 'dépense estimée par la montre Coros' },
+  { metric: 'calories', icon: '🔥', title: 'En calories', how: 'dépense estimée par ta montre' },
   { metric: 'minutes', icon: '⏱️', title: 'En temps', how: 'le temps passé à courir' },
 ];
 

@@ -162,6 +162,25 @@ export function parseSteps(text: string): StepPart[] | null {
   return parts.length ? parts : null;
 }
 
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+/** « 8 min », « 1 min 30 », « 30 s », « 1000 m », « 5 km » */
+export function targetText({ target: t }: Step): string {
+  if (t.type === 'distance') return t.m >= 3000 ? `${String(t.m / 1000).replace('.', ',')} km` : `${t.m} m`;
+  const [min, sec] = [Math.floor(t.sec / 60), t.sec % 60];
+  return min ? `${min} min${sec ? ` ${sec}` : ''}` : `${sec} s`;
+}
+
+/** Étapes au format court : l'inverse de `parseSteps` */
+export function formatSteps(parts: StepPart[]): string {
+  const one = (s: Step) => {
+    const it = s.intensity;
+    const how = !it ? '' : it.type === 'zone' ? ` Z${it.zone}` : it.type === 'pace' ? ` @ ${mmss(it.from)}-${mmss(it.to)}` : ` @ FC ${it.from}-${it.to}`;
+    return targetText(s) + how;
+  };
+  return parts.map((p) => ('step' in p ? one(p.step) : `${p.repeat}×(${p.steps.map(one).join(' / ')})`)).join(' + ');
+}
+
 // ---------------------------------------------------------------------------
 // Lecture du plan
 // ---------------------------------------------------------------------------

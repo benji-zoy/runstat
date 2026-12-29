@@ -1,7 +1,7 @@
 import { matchPlan } from '../../engine/plan/match';
 import { sessionKey } from '../../engine/plan/links';
 import { Activity, PlannedSession } from './models';
-import { doneSteps, planWeek, plannedBlocks, planWeekNumber, planWeekStarts, sessionAt, sessionLight, sessionLink, stepBlocks, withLink, withoutLinks } from './plan-view';
+import { doneSteps, planWeek, plannedBlocks, planWeekNumber, planWeekStarts, sessionAt, sessionLight, sessionLink, sessionTarget, stepBlocks, withLink, withoutLinks } from './plan-view';
 
 const at = '2026-12-14T08:00:00Z';
 
@@ -21,6 +21,16 @@ describe('stepBlocks', () => {
     expect(stepBlocks('1h40 @ FC 135-145', 330, 190)![0].level).toBe(2);
     expect(stepBlocks('n’importe quoi', 330, 190)).toBeNull();
     expect(stepBlocks(undefined, 330, 190)).toBeNull();
+  });
+});
+
+describe('sessionTarget', () => {
+  it('blocs d’une séance dure, étape la plus longue sinon', () => {
+    expect(sessionTarget({ kind: 'quality', steps: "15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1" })).toBe('blocs à 4:10-4:15');
+    expect(sessionTarget({ kind: 'quality', steps: "20' Z1 + 5×(3' Z5 / 2' Z1) + 10' Z1" })).toBe('blocs en Z5');
+    expect(sessionTarget({ kind: 'easy', steps: "40' @ 5:35-5:55 + 5×(20\" Z5 / 1' Z1)" })).toBe('5:35-5:55 /km');
+    expect(sessionTarget({ kind: 'long', steps: "1h20 @ FC 130-140 + 10' @ 4:40-4:45" })).toBe('FC 130-140');
+    expect(sessionTarget({ kind: 'easy', steps: undefined })).toBeNull();
   });
 });
 
@@ -63,6 +73,9 @@ describe('semaine du plan', () => {
     expect(w.rings.quality).toEqual({ value: 58, max: 60 });
     expect(w.unplanned.map((a) => a.id)).toEqual(['x']);
     expect(sessionLink(m, sessionKey('2026-12-09', 'Renfo'))).toEqual(['/seance', '2026-12-09', '1']);
+    // Séance courue : une seule fiche, celle de la sortie
+    const ran = m.sessions.find((s) => s.runs.length)!;
+    expect(sessionLink(m, ran.key)).toEqual(['/sortie', ran.runs[0]]);
     expect(sessionAt(m, '2026-12-09', 0)?.name).toBe('Footing');
   });
 });

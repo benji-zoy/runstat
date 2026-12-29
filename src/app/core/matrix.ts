@@ -39,7 +39,7 @@ export const BRANCHES: { id: BranchId; label: string; text: string; absolute: st
     absolute: 'Allure sur 5 et 20 min face à la vitesse des records du monde sur la même durée.',
   },
   {
-    id: 'resilience', label: 'Résilience', text: 'Durabilité des sorties ≥ 1 h : perte d’efficacité en fin de sortie, dérive cardiaque, découplage.',
+    id: 'resilience', label: 'Résilience', text: 'Durabilité des sorties ≥ 1 h : perte d’efficacité en fin de sortie et dérive cardiaque.',
     absolute: 'Pas d’échelle mondiale. Repère (Friel) : découplage < 5 % = bonne endurance aérobie, > 10 % = au-dessus du seuil aérobie.',
   },
   {

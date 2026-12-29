@@ -30,12 +30,9 @@ export function topPct(rank: number | null, count: number | null): number | null
   selector: 'app-race-standing',
   imports: [ResultFormComponent],
   template: `
-    @if (compact()) {
-      <p class="verdict">{{ verdict() }}</p>
-    } @else {
     <app-result-form #resultForm />
     <section class="section">
-      <h2>Se situer <small>barème FFA · classements officiels de tes courses</small></h2>
+      <h2 id="niveau-ffa">Se situer <small>barème FFA · classements officiels de tes courses</small></h2>
       <details class="method">
         <summary>Méthode et sources</summary>
         <p>Niveau : <a [href]="baremeUrl()" target="_blank" rel="noopener">barème FFA des courses sur route</a> (classement des
@@ -70,7 +67,7 @@ export function topPct(rank: number | null, count: number | null): number | null
         </div>
       }
 
-      <div class="card">
+      <div class="card" id="classements-officiels">
         <div class="table-wrap">
           <table>
             <thead>
@@ -144,7 +141,7 @@ export function topPct(rank: number | null, count: number | null): number | null
         </div>
       </div>
 
-      <details class="card">
+      <details class="card" id="bareme">
         <summary>Barème FFA {{ sexLabel().toLowerCase() }} complet</summary>
         <div class="table-wrap">
           <table class="bareme">
@@ -171,7 +168,6 @@ export function topPct(rank: number | null, count: number | null): number | null
         <p class="muted small">Case surlignée : ton meilleur niveau sur la distance. Un niveau s'obtient avec un temps inférieur ou égal à la limite.</p>
       </details>
     </section>
-    }
   `,
   styles: `
     :host { display: block; }
@@ -192,8 +188,6 @@ export function topPct(rank: number | null, count: number | null): number | null
   `,
 })
 export class RaceStandingSection {
-  /** Carte de Comprendre : le constat en une phrase et une vignette, sans le détail */
-  readonly compact = input(false);
   /** Filtre d'année de la page Records */
   readonly year = input<number | null>(null);
 
@@ -217,10 +211,10 @@ export class RaceStandingSection {
   protected readonly sexLabel = computed(() => (this.sex() === 'F' ? 'Femmes' : 'Hommes'));
   protected readonly baremeUrl = computed(() => BAREME_URL[this.sex()]);
 
-  /** Courses : sorties classées « course » ou qui ont un classement officiel */
+  /** Courses : sorties classées « course » (un classement saisi en est une, sauf type corrigé à la main) */
   private readonly races = computed(() => {
     const types = this.sci.types();
-    return this.store.activities().filter((a) => types.get(a.id) === 'race' || a.result);
+    return this.store.activities().filter((a) => types.get(a.id) === 'race');
   });
 
   private readonly perfs = computed(() => racePerformances(this.races(), this.sex(), this.sci.chip()));
@@ -264,12 +258,4 @@ export class RaceStandingSection {
     const l = ffaLimits(this.sex(), distM);
     return l ? clock(l[i]) : '–';
   }
-
-  /** Phrase de la carte : niveau FFA acquis (2 perfs sur 12 mois) ou meilleur niveau atteint */
-  protected readonly verdict = computed(() => {
-    const confirmed = this.confirmed(), best = this.bestLevel();
-    if (confirmed) return `Niveau FFA acquis : ${confirmed}${best && best !== confirmed ? `, déjà ${best} sur une course` : ''}.`;
-    if (best) return `Meilleur niveau FFA : ${best} (il faut 2 courses sur 12 mois pour l'acquérir).`;
-    return 'Pas encore de course au barème FFA.';
-  });
 }

@@ -565,6 +565,47 @@ details.method {
   }
 }
 
+// Partie repliée d'une fiche (sortie) : titre, l'essentiel à droite, contenu au toucher
+details.fold-row {
+  border-top: 1px solid var(--border);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 50px;
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+    --icon: 1rem;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    > .muted {
+      margin-left: auto;
+      font-size: var(--fs-s);
+      font-weight: 400;
+      text-align: right;
+    }
+
+    > app-icon {
+      flex: none;
+      color: var(--text-muted);
+      transition: transform var(--dur, 0.2s);
+    }
+  }
+
+  &[open] > summary > app-icon {
+    transform: rotate(45deg);
+  }
+
+  &[open] {
+    padding-bottom: 1rem;
+  }
+}
+
 // Saisie (objectif, bilan, classement, réglages) : fenêtre <dialog>, plein écran en bas sur téléphone
 // Composants qui ne contiennent qu'une fenêtre fermée : hors de la mise en page, sinon chacun compte comme une ligne
 // des grilles de page (un écart de plus par fenêtre, un trou sous l'en-tête)
@@ -724,6 +765,7 @@ dialog.sheet {
 }
 
 .btn {
+  text-decoration: none;
   font: 600 0.88rem var(--font-body);
   color: var(--text-primary);
   background: var(--surface-2);
@@ -762,31 +804,10 @@ dialog.sheet {
   }
 }
 
-// Cartes de Comprendre : le constat en une phrase, puis une vignette (graphique, radar, chiffres)
+// Constat d'une carte en une phrase
 .verdict {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-m);
   line-height: 1.4;
-}
-
-.mini-records {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.4rem 1rem;
-  margin: 0.2rem 0 0;
-
-  div {
-    display: grid;
-  }
-
-  dt {
-    color: var(--text-muted);
-    font-size: var(--fs-s);
-  }
-
-  dd {
-    margin: 0;
-    font: 600 1.05rem var(--font-mono);
-  }
 }

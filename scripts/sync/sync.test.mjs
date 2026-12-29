@@ -298,6 +298,23 @@ test('tracé seul : run.mjs refuse un identifiant invalide', async () => {
   assert.match(bad.stderr, /--fit <labelId/);
 });
 
+test('nouveau compte sans profil : la reconstruction donne quand même un instantané', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdirSync, mkdtempSync, readFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const base = mkdtempSync(join(tmpdir(), 'runstat-vide-'));
+  const env = { ...process.env, RUNSTAT_RAW: join(base, 'raw'), RUNSTAT_SNAPSHOT: join(base, 'snapshot'), RUNSTAT_SECRETS: join(base, 'secrets') };
+  try {
+    mkdirSync(join(base, 'raw'));
+    const r = spawnSync(process.execPath, [new URL('run.mjs', import.meta.url).pathname, '--rebuild'], { encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(base, 'snapshot', 'coros.json'), 'utf8')).activities, []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton renouvelé et état écrit', async () => {
   const { createServer } = await import('node:http');
   const { execFile } = await import('node:child_process');
@@ -325,6 +342,7 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
       const texts = {
         querySportRecords: 'Sport Records — x\n\n1. Outdoor Run — 2026-03-09\n   LabelId: 300001 | SportType: 100',
         queryActivitySummary: 'Training Load: 70',
+        queryActivityDetail: 'Gear: Paire A, shoes, Paire A',
         'queryEvoLab:overview': 'VO2max: 52',
         'queryEvoLab:history': 'EvoLab — x\n2026-03-09: VO2max 52, running level 85, threshold pace 4:30 /km, threshold HR 175 bpm',
         'queryEvoLab:trainingLoad': '2026-03-09\nLoad Ratio: 1.0',
@@ -357,6 +375,7 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
     assert.match(readFileSync(join(raw, 'fitness.txt'), 'utf8'), /VO2max: 52/);
     assert.match(readFileSync(join(raw, 'load.txt'), 'utf8'), /2026-03-09\nLoad Ratio: 1.0/);
     assert.doesNotMatch(out, /indisponible/);
+    assert.deepEqual(JSON.parse(readFileSync(join(raw, 'gear.json'), 'utf8')), { 300001: 'Paire A' });
     assert.match(readFileSync(join(raw, 'evolab.txt'), 'utf8'), /2026-03-09: VO2max 52/);
     assert.equal(JSON.parse(readFileSync(join(secrets, 'coros-tokens.json'), 'utf8')).refresh_token, 'ref-1');
     assert.ok(JSON.parse(readFileSync(join(raw, 'sync-state.json'), 'utf8')).coros.lastSuccess);
@@ -398,6 +417,7 @@ test('objectifs : erreurs (fourchette, date, doublon, champ inconnu, lieu incomp
   };
   assert.match(errs([goal({ targetSec: 5640, stretchSec: 6000 })]), /stretchSec : doit être plus rapide/);
   assert.match(errs([goal({ stretchSec: 5000 })]), /chrono visé manquant/);
+  assert.match(errs([goal({ targetSec: 5640, cutoffSec: 9000 })]), /cutoffSec : réservée/);
   assert.match(errs([goal({ date: '2026-02-30' })]), /date inexistante/);
   assert.match(errs([goal(), goal()]), /identifiant en double/);
   assert.match(errs([goal({ coureur: 'X' })]), /coureur : champ inconnu/);
@@ -435,6 +455,14 @@ test('réglages : bornes et poids des courses', () => {
   assert.throws(() => en.validateAthlete({ ...a, hrMax: undefined }), /hrMax : obligatoire/);
   assert.deepEqual(en.validateAthlete({ ...a, homeCity: 'Lyon' }), { ...a, homeCity: 'Lyon' });
   assert.throws(() => en.validateAthlete({ ...a, homeCity: 'x'.repeat(41) }), /homeCity/);
+  // Équivalences de la personne
+  const lap = { name: 'tours du lac', icon: '🦆', metric: 'meters', value: 3200 };
+  assert.deepEqual(en.validateAthlete({ ...a, equivalences: [lap] }), { ...a, equivalences: [lap] });
+  assert.deepEqual(en.validateAthlete({ ...a, equivalences: [] }), a);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: [{ ...lap, name: '<b>' }] }), /equivalences\[0\]\.name/);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: [{ ...lap, value: 0 }] }), /value/);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: [{ ...lap, metric: 'litres' }] }), /metric/);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: Array(31).fill(lap) }), /30 au plus/);
   // Prénom affiché sans compte : espaces réduits, balises refusées
   assert.deepEqual(en.validateAthlete({ ...a, name: '  Jo   Coureur ' }), { ...a, name: 'Jo Coureur' });
   assert.throws(() => en.validateAthlete({ ...a, name: '<i>Jo</i>' }), /name/);

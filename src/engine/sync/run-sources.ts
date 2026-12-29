@@ -11,7 +11,7 @@ import * as pc from '../parsers/coros.ts';
 import { DAILY_TYPES, healthFromGoogle, mergeHealth, type HealthData } from '../parsers/google.ts';
 import { healthFromCoros } from '../parsers/coros-health.ts';
 import { activityFromGarmin, healthFromGarmin, watchHrFromGarmin, type GarminActivity } from '../parsers/garmin.ts';
-import { activityFromApi, mergeStravaActivities, type StravaActivity } from '../parsers/strava.ts';
+import { activityFromApi, GEAR_MAX, mergeStravaActivities, type StravaActivity, type StravaApiActivity } from '../parsers/strava.ts';
 import { gzip } from '../archive/zip.ts';
 import { gunzip } from '../fit/fit-magic.ts';
 import { fileKey, normalizeSources, STRAVA_FILE, type Sources } from '../sources.ts';
@@ -46,6 +46,10 @@ export interface SourceState {
   streamFailures?: Record<string, number>;
   /** Historique EvoLab repris jusqu'à la première sortie (evolab.txt) : ensuite, seulement les derniers jours */
   evolabDone?: boolean;
+  /** Lectures de paire en échec (gear.json) : redemandées après les autres sorties */
+  gearFailures?: Record<string, number>;
+  /** Paires Strava déjà nommées, par `gear_id` : une seule requête par paire */
+  gearNames?: Record<string, string>;
 }
 
 export type SyncState = Partial<Record<SourceKey, SourceState>> & Record<string, any>;
@@ -66,6 +70,8 @@ export interface SyncOptions {
   /** Taille au plus d'un FIT COROS téléchargé (MAX_FIT_BYTES) */
   maxFitBytes?: number;
   detailsPerRun?: number;
+  /** Paires de chaussures lues par synchro COROS (une requête par sortie) */
+  gearPerRun?: number;
   streamsPerRun?: number;
   /** Conserver les réponses brutes (raw/<source>/…) : sur le NAS, pas sur l'appareil (sauvegarde plus légère) */
   stage?: boolean;
@@ -140,6 +146,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     fitPerRun = 50,
     maxFitBytes = MAX_FIT_BYTES,
     detailsPerRun = 60,
+    gearPerRun = 40,
     streamsPerRun = 40,
     stage: keepRaw = true,
     log = (...m: unknown[]) => console.log(...m),
@@ -340,6 +347,12 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     // 4. Fichiers FIT : nouvelles sorties d'abord, puis la file triée par utilité (fit-queue.txt)
     const fits = await syncFits(s, merged, all);
 
+    // 5. Paire de chaussures de chaque sortie, en dernier : rien d'autre n'en dépend
+    let gear = '';
+    const gearFailed = await optionalStep('chaussures', async () => {
+      gear = await syncGear(s, all);
+    });
+
     return [
       `${fetchedCount} activités du ${from} au ${to}`,
       merged.added.length && `${merged.added.length} nouvelles`,
@@ -348,10 +361,12 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       evolab,
       plan,
       fits,
+      gear,
       detailsFailed,
       fitnessFailed,
       loadFailed,
       evolabFailed,
+      gearFailed,
     ]
       .filter(Boolean)
       .join(', ');
@@ -391,6 +406,43 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     }
     await raw.write('evolab.txt', text!);
     return `${added} jour${added > 1 ? 's' : ''} EvoLab${s.evolabDone ? '' : ' (historique en cours)'}`;
+  }
+
+  /**
+   * Paire choisie sur la montre → gear.json ({ "<id>": nom, ou null si aucune }). Les sorties les plus récentes d'abord, puis
+   * l'historique par lots. Une sortie des 14 derniers jours sans paire est relue : on peut la choisir plus tard dans COROS.
+   */
+  async function syncGear(s: SourceState, all: pc.RecordBlock[]): Promise<string> {
+    const gear = (await readJson<Record<string, string | null>>(raw, 'gear.json')) ?? {};
+    const failed = (s.gearFailures ??= {});
+    const recent = addDays(today(), -14);
+    const todo = all
+      .filter((r) => gear[r.id] === undefined || (gear[r.id] === null && (r.date ?? '') >= recent))
+      .sort((a, b) => (failed[a.id] ?? 0) - (failed[b.id] ?? 0) || b.start - a.start);
+    let read = 0;
+    try {
+      for (const r of todo.slice(0, gearPerRun)) {
+        // Comptée en échec avant l'appel : une sortie qui fait échouer l'outil ne bloque pas les autres à la synchro suivante
+        failed[r.id] = (failed[r.id] ?? 0) + 1;
+        const d = await toolText('queryActivityDetail', { labelId: r.id, sportType: r.sportType });
+        const name = d.isError ? undefined : pc.parseGear(d.text);
+        if (name !== undefined) {
+          gear[r.id] = name;
+          delete failed[r.id];
+          read++;
+        } else if (pc.isRateLimit(d.text)) {
+          delete failed[r.id];
+          log('  chaussures : limite de débit COROS, suite à la prochaine synchro');
+          break;
+        }
+        await sleep(300);
+      }
+    } finally {
+      // Gardé même si l'étape s'arrête en route (réseau, ré-autorisation)
+      if (read) await writeJson('gear.json', gear);
+    }
+    const left = all.filter((r) => gear[r.id] === undefined).length;
+    return read ? `chaussures de ${read} sortie${read > 1 ? 's' : ''}${left ? ` (reste ${left})` : ''}` : '';
   }
 
   async function syncFits(s: SourceState, merged: { added: { id: string }[] }, all: pc.RecordBlock[]): Promise<string> {
@@ -475,6 +527,43 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     a.laps = true;
   }
 
+  /**
+   * Paire de chaussures des sorties reçues → gear.json, comme pour COROS. Les activités ne portent que `gear_id` : le nom vient
+   * du détail d'une sortie qui la porte (GET /activities/<id>, permis par activity:read_all ; la doc ne dit pas l'autorisation
+   * de GET /gear/<id>). Jamais bloquant : un refus ou une limite de débit sera jugé par la suite de la synchro.
+   */
+  async function syncStravaGear(s: SourceState, list: StravaApiActivity[]): Promise<string> {
+    const gear = (await readJson<Record<string, string | null>>(raw, 'gear.json')) ?? {};
+    const names = (s.gearNames ??= {});
+    const failed = (s.gearFailures ??= {});
+    const asked = new Set<string>();
+    let stopped = false;
+    let changed = 0;
+    for (const a of list) {
+      if (a.gear_id === undefined || !activityFromApi(a)) continue;
+      const g = a.gear_id;
+      if (g && !names[g] && !asked.has(g) && !stopped && (failed[g] ?? 0) < 3) {
+        asked.add(g);
+        try {
+          const name = (await need(clients.strava, 'strava').get(`/activities/${a.id}`))?.gear?.name;
+          if (typeof name !== 'string' || !name.trim()) throw new Error('nom absent');
+          names[g] = name.trim().slice(0, GEAR_MAX);
+          delete failed[g];
+        } catch (e) {
+          if (e instanceof RateLimited || e instanceof ReauthRequired) stopped = true;
+          else failed[g] = (failed[g] ?? 0) + 1;
+          log(`  paire de chaussures Strava illisible : ${(e as Error).message}`);
+        }
+      }
+      const name = g ? names[g] : null;
+      if (name === undefined || gear[`strava:${a.id}`] === name) continue;
+      gear[`strava:${a.id}`] = name;
+      if (name) changed++;
+    }
+    await writeJson('gear.json', gear);
+    return changed ? `chaussures de ${changed} sortie${changed > 1 ? 's' : ''}` : '';
+  }
+
   async function syncStrava(s: SourceState): Promise<string> {
     const strava = need(clients.strava, 'strava');
     const existing = (await readJson<StravaActivity[]>(raw, STRAVA_FILE)) ?? [];
@@ -490,6 +579,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const complete = /activity:read_all/.test((await clients.tokens.read('strava-tokens.json'))?.scope ?? '');
     const merged = mergeStravaActivities(existing, fetched, { window: complete ? { from, to } : null });
     await writeJson(STRAVA_FILE, merged.list);
+    const gear = await syncStravaGear(s, list);
 
     // Streams (seconde par seconde) : nouvelles sorties et 14 derniers jours d'abord, puis le reste de l'historique
     const have = await tracked();
@@ -542,6 +632,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       merged.added.length && `${merged.added.length} nouvelles`,
       merged.removed.length && `${merged.removed.length} retirées (supprimées dans Strava)`,
       `${ok} tracés${rest > 0 ? ` (reste ${rest})` : ''}${limited}`,
+      gear,
       lapped && `tours ajoutés à ${lapped} tracés${noLaps.length > lapped ? ` (reste ${noLaps.length - lapped})` : ''}`,
     ]
       .filter(Boolean)
@@ -905,9 +996,11 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     const strava = need(clients.strava, 'strava');
     const existing = (await readJson<StravaActivity[]>(raw, STRAVA_FILE)) ?? [];
     const after = Math.floor(Date.parse(`${addDays(from, -1)}T00:00:00Z`) / 1000);
-    const fetched = (await strava.activitiesSince(after)).map(activityFromApi).filter((a): a is StravaActivity => a != null);
+    const list = await strava.activitiesSince(after);
+    const fetched = list.map(activityFromApi).filter((a): a is StravaActivity => a != null);
     // Sans fenêtre : on rafraîchit seulement, on ne retire rien
     const merged = mergeStravaActivities(existing, fetched).list;
+    await syncStravaGear((state.strava ??= {}), list);
     const recent = merged.filter((a) => a.date >= from);
     let ok = 0;
     let limited = '';

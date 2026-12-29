@@ -27,7 +27,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
   selector: 'app-cycle',
   imports: [RouterLink, IconComponent, TrainingPlanComponent, PlanWizardComponent, PlanReviewComponent],
   template: `
-    <a class="back" routerLink="/courses"><app-icon name="back" />Courses</a>
+    <a class="back" routerLink="/plan" [queryParams]="{ section: 'cycles' }"><app-icon name="back" />Cycles</a>
     <app-plan-wizard #wizard />
 
     @if (cycle(); as c) {
@@ -93,7 +93,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
               </div>
             }
           </div>
-          <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance est faite quand une sortie de la semaine la réalise, même un autre jour (Journal › Plan)</p>
+          <p class="legend muted"><span class="dot planned"></span> prévu <span class="dot done"></span> fait · une séance est faite quand une sortie de la semaine la réalise, même un autre jour (Plan › Semaine)</p>
         }
         @if (review(); as r) {
           <h3 class="sub">{{ st.status === 'done' ? 'Ce qu’on en retient' : 'Ce qu’on en retient, à ce jour' }}</h3>
@@ -207,7 +207,7 @@ export class CyclePage {
 
   protected async remove(): Promise<void> {
     const c = this.cycle();
-    if (!c || !confirm(`Supprimer « ${c.name} », son plan et son test ? Un plan déjà envoyé reste dans COROS.`)) return;
+    if (!c || !confirm(`Supprimer « ${c.name} », son plan et son test ?${c.plan?.coros?.sentAt ? ' Le plan déjà envoyé reste dans COROS.' : ''}`)) return;
     try {
       const d = this.data.data()?.goals ?? [];
       const test = cycleTest(c, d);

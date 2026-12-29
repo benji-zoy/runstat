@@ -4,6 +4,7 @@ import { QUALITY_INFO } from './qualities';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
+import { hasFeeling } from './feeling';
 import { Activity } from './models';
 import { GoalEvaluation } from './goals';
 import { PlanTarget } from './plan';
@@ -32,14 +33,15 @@ export class AiExportService {
   private readonly sci = inject(ScienceService);
   private readonly today = inject(PeriodService).today;
 
-  /** La santé n'est proposée que si l'instance en a (source choisie et données présentes) */
-  readonly hasHealth = computed(() => this.sci.sources().health !== 'none' && !!this.store.data()?.health && Object.keys(this.store.data()!.health!.days).length > 0);
+  /** La santé n'est proposée que si l'instance en a : mesurée (source choisie et données présentes) ou ressenti saisi */
+  readonly hasHealth = computed(() => this.measured() || this.store.activities().some((a) => hasFeeling(a.journal)));
+  private readonly measured = computed(() => this.sci.sources().health !== 'none' && !!this.store.data()?.health && Object.keys(this.store.data()!.health!.days).length > 0);
 
   private readonly input = computed<AiInput>(() => ({
     acts: this.store.activities(),
     types: this.sci.types(),
     athlete: this.sci.athlete(),
-    health: this.hasHealth() ? this.store.data()?.health ?? null : null,
+    health: this.measured() ? this.store.data()?.health ?? null : null,
     fitness: this.store.data()?.fitness ?? null,
     caps: this.sci.caps(),
     today: this.today,
