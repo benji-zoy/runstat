@@ -221,6 +221,8 @@ lit l'état de l'appareil : `sync-state.json`, présence des jetons). « Affiner
   direct (secret depuis l'appareil) ; Google seulement avec un compte : identifiant du client et adresses de retour par
   `GET /relay/google/client`, échange et renouvellement par le relais (le propriétaire déclare `<appli>connexion/google` dans la console
   Google Cloud). Retour vers `/aujourdhui?<source>=ok|refus&raison=…`, puis synchro.
+  Au retour, `clients()` attend `AccountService.loaded` (compte relu dans IndexedDB), sinon Google échouait sans rien envoyer au relais ; refus Google
+  affiché tel quel par la page de retour.
 - Tests : `src/engine/sync/sync.spec.ts` (fetch bouchonné : COROS complet, quota FIT, listes blanches, rotation du jeton avec deux appels
   simultanés, renouvellement refusé, pause « ré-autorisation » puis reprise, Strava et limite de débit, Google par le relais, Garmin : FIT
   du zip, santé, clé refusée puis remplacée, jeton redemandé une fois, « Affiner »), `parsers/garmin.spec.ts`, snapshot Garmin = celui de
