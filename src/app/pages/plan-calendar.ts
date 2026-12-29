@@ -3,6 +3,9 @@ import { RouterLink } from '@angular/router';
 import { sessionKey } from '../../engine/plan/links';
 import { SessionMatch } from '../../engine/plan/match';
 import { duration, num } from '../core/format';
+import { DataService } from '../core/data.service';
+import { RUN_KIND } from '../core/free-week';
+import { Activity } from '../core/models';
 import { PLAN_KIND_LABELS } from '../core/plan';
 import { STATE_LABELS, sessionLink } from '../core/plan-view';
 import { PeriodService } from '../core/period.service';
@@ -13,12 +16,12 @@ import { IconComponent } from '../ui/icon';
 const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-/** Plan › Calendrier : les séances du plan suivi, mois par mois ; une séance ouvre sa fiche. */
+/** Plan › Calendrier : les séances du plan suivi, mois par mois, ou les sorties faites quand il n'y a pas de plan. */
 @Component({
   selector: 'app-plan-calendar',
   imports: [RouterLink, IconComponent],
   template: `
-    @if (sessions().length) {
+    @if (months().length) {
       <div class="nav">
         <button type="button" class="icon-btn" [disabled]="month() <= first()" (click)="step(-1)" aria-label="Mois précédent"><app-icon name="back" /></button>
         <h2 aria-live="polite">{{ title() }}</h2>
@@ -29,9 +32,9 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
         @for (d of days(); track d.date) {
           <div class="cell" [class.out]="!d.inMonth" [class.today]="d.date === today" [class.empty]="!d.items.length">
             <span class="n">{{ d.n }}</span>
-            @for (s of d.items; track s.m.key) {
-              <a [routerLink]="s.link" [attr.data-kind]="s.m.kind" [attr.data-state]="s.m.state" [attr.aria-label]="s.aria" [title]="s.m.name">
-                <span class="long">{{ s.m.name }}</span><span class="short">{{ s.short }}</span>
+            @for (s of d.items; track s.key) {
+              <a [routerLink]="s.link" [attr.data-kind]="s.kind" [attr.data-state]="s.state" [attr.aria-label]="s.aria" [title]="s.name">
+                <span class="long">{{ s.name }}</span><span class="short">{{ s.short }}</span>
               </a>
             }
           </div>
@@ -40,9 +43,9 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
       <ul class="legend">
         @for (k of kinds(); track k) { <li><i [attr.data-kind]="k"></i>{{ labels[k] }}</li> }
       </ul>
-      <p class="muted small">Barrée : manquée ou sautée.<span class="short"> Les chiffres sont des km (ou des minutes, avec « ′ »).</span></p>
+      <p class="muted small">@if (sessions().length) { Barrée : manquée ou sautée. } @else { Tes sorties faites. Un plan, s’il y en a un, s’affichera à leur place. }<span class="short"> Les chiffres sont des km (ou des minutes, avec « ′ »).</span></p>
     } @else {
-      <p class="card">Pas encore de plan : ses séances apparaîtront ici, mois par mois.</p>
+      <p class="card">Tes sorties apparaîtront ici, mois par mois.</p>
     }
   `,
   styles: `
@@ -83,6 +86,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
 })
 export class PlanCalendarComponent {
   private readonly sci = inject(ScienceService);
+  private readonly store = inject(DataService);
   private readonly date = inject(PeriodService).today;
   protected readonly today = isoDay(this.date);
   protected readonly week = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -91,7 +95,7 @@ export class PlanCalendarComponent {
   protected readonly sessions = computed(() => this.sci.planMatch()?.sessions ?? []);
   /** Mois affiché, « AAAA-MM » ; borné à ceux du plan */
   private readonly chosen = signal(this.today.slice(0, 7));
-  private readonly months = computed(() => this.sessions().map((s) => s.date.slice(0, 7)).sort());
+  protected readonly months = computed(() => (this.sessions().length ? this.sessions() : this.store.activities()).map((s) => s.date.slice(0, 7)).sort());
   protected readonly first = computed(() => this.months()[0] ?? '');
   protected readonly last = computed(() => this.months().at(-1) ?? '');
   protected readonly month = computed(() => [this.first(), this.chosen(), this.last()].sort()[1]);
@@ -105,23 +109,31 @@ export class PlanCalendarComponent {
       const p = planned.get(m.key);
       const km = m.kind !== 'strength' && p?.distanceKm ? p.distanceKm : null;
       return {
-        m,
-        link: sessionLink(match!, m.key),
+        key: m.key, kind: m.kind, state: m.state as string, name: m.name,
+        link: sessionLink(match!, m.key) as unknown[] | null,
         short: km ? num(km) : p?.durationSec ? `${Math.round(p.durationSec / 60)}′` : PLAN_KIND_LABELS[m.kind].slice(0, 5),
         aria: [m.name, dayFmt.format(parseDay(m.date)), km ? `${num(km, 1)} km` : p?.durationSec ? duration(p.durationSec) : null, STATE_LABELS[m.state].toLowerCase()].filter(Boolean).join(', '),
       };
     };
+    const done = (a: Activity) => {
+      const name = a.name || 'Sortie';
+      return {
+        key: a.id, kind: RUN_KIND[this.sci.types().get(a.id) ?? 'easy'], state: 'done', name, link: ['/sortie', a.id] as unknown[] | null, short: num(a.distanceKm),
+        aria: `${name}, ${dayFmt.format(parseDay(a.date.slice(0, 10)))}, ${num(a.distanceKm, 1)} km`,
+      };
+    };
+    const itemsOf = (date: string) => (this.sessions().length ? this.sessions().filter((s) => s.date === date).map(item) : this.store.activities().filter((a) => a.date.slice(0, 10) === date).map(done));
     const out = [];
     for (let i = 0; i < 42; i++) {
       const d = addDays(start, i);
       const date = isoDay(d);
       // Le mois finit avec sa dernière semaine
       if (i % 7 === 0 && i > 0 && date.slice(0, 7) > this.month()) break;
-      out.push({ date, n: d.getDate(), inMonth: date.startsWith(this.month()), items: this.sessions().filter((s) => s.date === date).map(item) });
+      out.push({ date, n: d.getDate(), inMonth: date.startsWith(this.month()), items: itemsOf(date) });
     }
     return out;
   });
-  protected readonly kinds = computed(() => [...new Set(this.days().flatMap((d) => d.items.map((i) => i.m.kind)))]);
+  protected readonly kinds = computed(() => [...new Set(this.days().flatMap((d) => d.items.map((i) => i.kind)))]);
 
   protected step(n: number): void {
     const [y, m] = this.month().split('-').map(Number);

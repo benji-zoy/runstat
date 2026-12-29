@@ -2,6 +2,8 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
+import { NO_SHOE } from '../../engine/journal';
+import { ScienceService } from '../core/science.service';
 import type { Activity } from '../core/models';
 import { shoeOf } from '../core/shoes';
 import { errorList } from './forms/form-dialog';
@@ -15,7 +17,8 @@ import { IconComponent } from './icon';
     @if (entries.available() && shoes().length) {
       <label class="line"><app-icon name="shoe" /><span>Chaussures</span>
         <select [disabled]="entries.saving()" (change)="save($any($event.target).value)">
-          <option value="" [selected]="!manual()">{{ watch() ? watch() + ' (montre)' : 'Aucune paire' }}</option>
+          @if (auto(); as n) { <option value="" [selected]="!manual()">{{ n }}</option> }
+          <option [value]="auto() ? none : ''" [selected]="auto() ? manual() === none : !manual()">Aucune paire</option>
           @for (s of choices(); track s.id) {
             <option [value]="s.id" [selected]="manual() === s.id">{{ s.name }}{{ s.retired ? ' (rangée)' : '' }}</option>
           }
@@ -41,14 +44,20 @@ export class RunShoeComponent {
   readonly run = input.required<Activity>();
   private readonly store = inject(DataService);
   protected readonly entries = inject(EntriesService);
+  private readonly sci = inject(ScienceService);
+  protected readonly none = NO_SHOE;
   protected readonly error = signal('');
 
   protected readonly shoes = computed(() => this.store.data()?.shoes ?? []);
   /** Paire choisie à la main, si elle existe encore */
-  protected readonly manual = computed(() => this.shoes().find((s) => s.id === this.run().journal?.shoe)?.id ?? null);
-  /** Paire de la montre, sous le nom donné dans Mes chaussures */
-  protected readonly watch = computed(() => (this.run().gear ? (shoeOf({ gear: this.run().gear }, this.shoes())?.name ?? this.run().gear) : undefined));
-  protected readonly current = computed(() => shoeOf(this.run(), this.shoes())?.name ?? this.run().gear);
+  protected readonly manual = computed(() => (this.run().journal?.shoe === NO_SHOE ? NO_SHOE : (this.shoes().find((s) => s.id === this.run().journal?.shoe)?.id ?? null)));
+  /** Sans choix à la main : la paire de la source sous le nom donné dans Mes chaussures, ou la seule possible (corrigeable) */
+  protected readonly auto = computed(() => {
+    const { journal, ...run } = this.run();
+    const name = shoeOf(run, this.shoes(), this.sci.types())?.name;
+    return run.gear ? `${name ?? run.gear} (${this.sci.caps().label})` : name ? `${name} (par défaut)` : null;
+  });
+  protected readonly current = computed(() => (this.manual() === NO_SHOE ? null : (shoeOf(this.run(), this.shoes(), this.sci.types())?.name ?? this.run().gear)));
   protected readonly choices = computed(() => this.shoes().filter((s) => !s.retired || s.id === this.manual()));
 
   protected async save(id: string): Promise<void> {

@@ -16,7 +16,7 @@ import { IconComponent } from '../ui/icon';
 
 const SESSION: Partial<Record<PlanKind, string>> = { easy: 'ton footing', long: 'ta sortie longue', quality: 'ta séance rapide', race: 'ta course' };
 
-/** Mes chaussures (`/chaussures`) : paires reçues de COROS à compléter, kilomètres et usure de chacune, règles de conseil. */
+/** Mes chaussures (`/chaussures`) : paires reçues de la source à compléter, kilomètres et usure de chacune, règles de conseil. */
 @Component({
   selector: 'app-shoes',
   imports: [RouterLink, IconComponent],
@@ -24,7 +24,7 @@ const SESSION: Partial<Record<PlanKind, string>> = { easy: 'ton footing', long: 
     <a class="back" routerLink="/journal"><app-icon name="back" />Journal</a>
     <header class="page-head">
       <h1>Mes chaussures</h1>
-      <p class="lede">{{ coros() ? 'La paire choisie sur ta montre arrive avec la sortie.' : 'Choisis ta paire sur la fiche d’une sortie : RunStat compte ses kilomètres.' }}</p>
+      <p class="lede">{{ coros() ? 'La paire choisie sur ta montre arrive avec la sortie.' : 'RunStat compte leurs kilomètres et te dit quand les remplacer.' }}</p>
     </header>
 
     @if (entries.available()) {
@@ -32,7 +32,7 @@ const SESSION: Partial<Record<PlanKind, string>> = { easy: 'ton footing', long: 
         <section class="new">
           <app-icon name="sync" />
           <div class="txt">
-            <h2>Nouvelle paire reçue de COROS</h2>
+            <h2>Nouvelle paire reçue de {{ source() }}</h2>
             <p>« {{ g.gear }} », {{ g.runs }} sortie{{ g.runs > 1 ? 's' : '' }}, {{ num(g.km) }} km. {{ isNew() === g.gear ? 'Tu la portes pour quoi ?' : 'Tu la portais déjà avant ?' }}</p>
           </div>
           <div class="actions">
@@ -95,6 +95,7 @@ const SESSION: Partial<Record<PlanKind, string>> = { easy: 'ton footing', long: 
       <ul class="rules">
         <li><b>Plusieurs paires possibles :</b> la moins portée récemment, pour les faire tourner.</li>
         <li><b>Paire à remplacer :</b> 50 km avant sa limite, elle n’est plus conseillée, sauf si c’est ta seule pour cet usage.</li>
+        <li><b>Paire pas choisie :</b> la sortie compte pour ta seule paire de cet usage. Si tu en as plusieurs, choisis-la sur la fiche de la sortie.</li>
         <li><b>Aucune paire adaptée :</b> rien ne s’affiche sur la séance.</li>
       </ul>
     </section>
@@ -144,6 +145,7 @@ export class ShoesPage {
 
   private readonly shoes = computed<Shoe[]>(() => this.store.data()?.shoes ?? []);
   protected readonly coros = computed(() => this.sci.sources().activities === 'coros');
+  protected readonly source = computed(() => this.sci.caps().label);
   protected readonly news = computed(() => newGears(this.shoes(), this.store.activities()));
   /** Sans saisie possible (réseau local), la carte n'ouvre rien */
   protected readonly editLink = computed(() => (this.entries.available() ? '/chaussures/ajouter' : null));
@@ -158,7 +160,7 @@ export class ShoesPage {
     return out;
   });
   private readonly cards = computed(() => {
-    const wear = shoeWear(this.shoes(), this.store.activities());
+    const wear = shoeWear(this.shoes(), this.store.activities(), this.sci.types());
     return this.shoes().map((shoe) => {
       const w = wear.get(shoe.id)!;
       return { shoe, wear: w, pct: Math.min(100, (w.km / shoe.limitKm) * 100), foot: this.foot(shoe, w) };
@@ -185,12 +187,12 @@ export class ShoesPage {
       : `le ${parseDay(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
   }
 
-  /** Paire neuve reçue de COROS : aucun kilomètre avant, limite par défaut */
+  /** Paire neuve reçue de la source : aucun kilomètre avant, limite par défaut */
   protected async addNew(gear: string, use: ShoeUse): Promise<void> {
     this.errors.set([]);
     const name = gear.slice(0, 80);
     try {
-      await this.entries.saveShoes([...this.shoes(), { id: goalId(name, isoDay(this.today), this.shoes().map((s) => s.id)), name, use, limitKm: DEFAULT_LIMIT_KM, gear }]);
+      await this.entries.saveShoes([...this.shoes(), { id: goalId(name, isoDay(this.today), this.shoes().map((s) => s.id)), name, use, limitKm: DEFAULT_LIMIT_KM, gear, since: isoDay(this.today) }]);
       this.isNew.set(null);
     } catch (e) {
       this.errors.set(errorList(e));

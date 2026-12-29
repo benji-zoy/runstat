@@ -44,14 +44,14 @@ import { LOCAL_MODE } from '../core/runtime';
         <li>Tes données sont <b>en clair</b> dans ton dossier sur le NAS : le propriétaire, administrateur de la machine, peut les lire.</li>
         <li>Tes jetons de connexion (COROS, Strava, Google) et ta clé Garmin y sont gardés, jamais affichés.</li>
         <li>Le suivi de ton plan y est aussi : séances COROS passées gardées un an (<code>planned-history.json</code>), plans importés, cycles, et les associations séances ↔ sorties que tu as faites ou corrigées, avec le motif des séances sautées (<code>plan-links.json</code>), et les cartes de coureur que tu as générées (<code>runner-cards.json</code>).</li>
-        <li>Ton ressenti après une sortie (effort, jambes, douleur, note libre) et le type que tu corriges y sont aussi (<code>run-notes/</code>), jusqu'à ce que tu les effaces.</li>
+        <li>Ton ressenti après une sortie (effort, jambes, douleur, note libre) et le type que tu corriges y sont aussi (<code>run-notes/</code>), jusqu'à ce que tu les effaces, ainsi que tes paires de chaussures (<code>shoes.json</code>, <code>gear.json</code>).</li>
         <li>Par le réseau local de la maison (HTTP, sans identification), l'export de tes données, la connexion des sources et l'import d'archive
           sont refusés : ils ne se font que par l'adresse Tailscale.</li>
       </ul>
 
       <h2>Services contactés, seulement ceux que tu choisis</h2>
       <ul>
-        <li><b>COROS</b> (activités, paire de chaussures choisie sur la montre, fichiers FIT, santé, séances prévues au calendrier, gardées un an une fois passées pour suivre ton plan) et <b>Strava</b> (activités, tracés) : lecture seule, avec ton autorisation. Seule exception, à ta demande : « Envoyer dans COROS » écrit le plan d'entraînement importé (séances de course, sans le renfo) dans ton calendrier COROS, sous le nom « RunStat · &lt;course&gt; ».</li>
+        <li><b>COROS</b> (activités, paire de chaussures choisie sur la montre, fichiers FIT, santé, séances prévues au calendrier, gardées un an une fois passées pour suivre ton plan) et <b>Strava</b> (activités, tracés, nom de la paire de chaussures) : lecture seule, avec ton autorisation. Seule exception, à ta demande : « Envoyer dans COROS » écrit le plan d'entraînement importé (séances de course, sans le renfo) dans ton calendrier COROS, sous le nom « RunStat · &lt;course&gt; ».</li>
         <li><b>Google Health</b> (santé et sommeil) : lecture seule, par le relais du NAS (voir plus haut).</li>
         <li><b>Garmin Connect</b> (activités, fichiers FIT, santé, poids, réglages de fréquence cardiaque) : lecture seule, avec ta clé personnelle ; dans l'appli
           publique, par le relais du NAS (voir plus haut).</li>

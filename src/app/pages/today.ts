@@ -8,6 +8,7 @@ import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
 import { clock, day, duration, km, num, pace } from '../core/format';
 import { daysBetween } from '../core/freshness';
+import { dayIdea, freeWeek, weekTitleFree } from '../core/free-week';
 import { FriendsService } from '../core/friends.service';
 import { confidenceNote, confidenceText } from '../core/goals';
 import { PlannedSession } from '../core/models';
@@ -86,9 +87,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                 <p class="display title">{{ w.title }}</p>
                 <app-week-strip [days]="days()" />
                 <dl class="figures">
-                  <div><dd>{{ w.rings.km.value }} km</dd><dt>sur {{ w.rings.km.max }} prévus</dt></div>
-                  <div><dd>{{ w.time }}</dd><dt>de course</dt></div>
-                  <div><dd>{{ w.rings.sessions.value }} / {{ w.rings.sessions.max }}</dd><dt>séances</dt></div>
+                  @for (f of w.figures; track f[1]) { <div><dd>{{ f[0] }}</dd><dt>{{ f[1] }}</dt></div> }
                 </dl>
                 @if (w.findings.length) {
                   <ul class="findings">
@@ -129,7 +128,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                     <p class="line">{{ n.text }}</p>
                     <app-session-hints [session]="n.p" />
                   } @else if (!hasPlan()) {
-                    <p class="line">Cours à l’envie : ta sortie apparaîtra ici.</p>
+                    <p class="line">{{ idea() }}</p>
                   }
                 </div>
               }
@@ -209,11 +208,11 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
           </section>
         } @else if (entries.available()) {
           <section class="card race">
-            <h2 class="label">Pas de course prévue</h2>
-            <p class="line">Prépare un cycle sans course, de 4 à 16 semaines : reprendre, endurance, vitesse, entretien ou trail.</p>
+            <h2 class="label">Envie d’un but ?</h2>
+            <p class="line">Un cycle de 4 à 16 semaines sans course (endurance, vitesse, trail…), ou une course.</p>
             <div class="actions">
               <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="training" />Préparer un cycle</button>
-              <a class="btn" routerLink="/courses">Ajouter une course</a>
+              <a class="btn" routerLink="/plan" [queryParams]="{ section: 'courses' }">Ajouter une course</a>
             </div>
           </section>
         }
@@ -387,7 +386,7 @@ export class TodayPage {
     linked: this.doneMatch() !== null,
     race: this.doneRuns().some((a) => this.sci.types().get(a.id) === 'race'),
     left: this.todo().some((s) => s.p.kind !== 'strength' && s.p.kind !== 'other'),
-    planned: !!this.week()?.rings.sessions.max,
+    planned: this.hasPlan() ? !!this.week()?.rings.sessions.max : this.free().runs.length > 0,
   }));
 
   protected readonly lede = computed(() => {
@@ -519,18 +518,28 @@ export class TodayPage {
     const s = this.weekSum();
     return r?.sessions.max
       ? `${r.sessions.value} séance${r.sessions.value > 1 ? 's' : ''} sur ${r.sessions.max} · ${r.km.value} km sur ${r.km.max}`
-      : `${s.count} sortie${s.count > 1 ? 's' : ''} · ${km(s.km)}`;
+      : `${s.count} sortie${s.count > 1 ? 's' : ''} · ${km(s.km)}${this.free().avgKm !== null ? `, ta moyenne est de ${km(this.free().avgKm!)} par semaine` : ''}`;
   });
+
+  // Sans plan : la semaine face à ses habitudes, et une idée pour aujourd'hui
+  private readonly free = computed(() => freeWeek(this.acts(), this.today));
+  protected readonly idea = computed(() => dayIdea(this.acts(), this.sci.types(), this.today, ['orange', 'red'].includes(this.sci.light()?.color ?? '')));
 
   protected readonly weekReview = computed(() => {
     const w = this.week();
     const r = this.sci.planReview(this.monday, this.iso);
-    if (!w) return null;
+    const time: [string, string] = [duration(this.weekSum().sec), 'de course'];
+    if (!w?.rings.sessions.max) {
+      const f = this.free();
+      const avg: [string, string][] = f.avgKm === null ? [] : [[km(f.avgKm), 'ta moyenne']];
+      return { title: weekTitleFree(f), figures: [[km(f.km), 'cette semaine'] as [string, string], time, ...avg], findings: [] };
+    }
     const { rings } = w;
     const fix = (r?.fix ?? []).map((f) => ({ ...f, fix: true }));
     const keep = (r?.keep ?? []).map((f) => ({ ...f, fix: false }));
     return {
-      rings, time: duration(this.weekSum().sec), title: weekTitle(rings.sessions.value, rings.sessions.max),
+      title: weekTitle(rings.sessions.value, rings.sessions.max),
+      figures: [[`${rings.km.value} km`, `sur ${rings.km.max} prévus`] as [string, string], time, [`${rings.sessions.value} / ${rings.sessions.max}`, 'séances'] as [string, string]],
       // Trois constats, dont un à corriger s'il y en a
       findings: [...keep.slice(0, fix.length ? 2 : 3), ...fix].slice(0, 3),
     };

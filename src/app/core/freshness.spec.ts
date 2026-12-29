@@ -61,6 +61,11 @@ describe('staleCause', () => {
     expect(staleCause({ ...base, connected: false }).repair).toBe('settings');
     expect(staleCause(base).repair).toBe('sync');
   });
+  it('archive importée sans connexion : une invitation, pas une panne', () => {
+    const c = staleCause({ reachable: true, readOnly: false, source: 'Strava', byKey: false, connected: false, archive: true, reauth: false });
+    expect(c).toMatchObject({ button: 'Importer une archive', repair: 'settings' });
+    expect(c.text).not.toMatch(/connect|échoue/);
+  });
   it('clé Garmin : dans les réglages ; réseau local : par l’adresse Tailscale', () => {
     expect(staleCause({ ...base, source: 'Garmin', byKey: true, reauth: true }).repair).toBe('settings');
     expect(staleCause({ ...base, reauth: true, readOnly: true }).repair).toBe('tailnet');

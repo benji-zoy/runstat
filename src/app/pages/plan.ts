@@ -19,6 +19,7 @@ import { SessionHintsComponent } from '../ui/session-hints';
 import { SessionFormComponent } from '../ui/forms/session-form';
 import { LinkDialogComponent } from '../ui/forms/link-dialog';
 import { errorList } from '../ui/forms/form-dialog';
+import { FreeWeekComponent } from '../sections/free-week';
 import { PlanReviewComponent } from '../ui/plan-review';
 
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
@@ -36,7 +37,7 @@ const plusDays = (iso: string, n: number) => {
  */
 @Component({
   selector: 'app-plan',
-  imports: [RouterLink, IconComponent, LinkDialogComponent, PlanReviewComponent, PlanBlocksComponent, SessionHintsComponent, SessionFormComponent],
+  imports: [RouterLink, IconComponent, LinkDialogComponent, PlanReviewComponent, PlanBlocksComponent, SessionHintsComponent, SessionFormComponent, FreeWeekComponent],
   template: `
     <app-link-dialog #links />
     <app-session-form #editor />
@@ -171,11 +172,7 @@ const plusDays = (iso: string, n: number) => {
       }
       <p class="muted small foot">Une sortie est rapprochée de la séance qu'elle réalise dans la semaine, même un autre jour ou dans le désordre. En cas de doute, la question est posée ici.</p>
     } @else {
-      <section class="card empty">
-        <h2>Pas encore de plan</h2>
-        <p class="muted">Prépare un plan pour une course (Courses › fiche de l'objectif) ou un cycle sans course, ou connecte le calendrier COROS : tes séances prévues apparaîtront ici, rapprochées de tes sorties.</p>
-        <a class="btn" routerLink="/plan" [queryParams]="{ section: 'courses' }">Voir les courses</a>
-      </section>
+      <app-free-week />
     }
   `,
   styles: `

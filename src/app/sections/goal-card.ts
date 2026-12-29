@@ -381,8 +381,8 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
           travaillé (détail sur sa fiche) : une mémoire qui s'efface, de moitié en 15 à 29 jours selon la qualité, face à un repère par
           semaine propre à la course ; chacune pèse son poids dans la course (Comprendre › Quelles qualités je travaille ?). La base
           aérobie n'y figure pas : le volume la dit déjà.</p>
-        <p>Seul ce que le calendrier (COROS ou plan importé) dit vraiment est projeté : les volumes et durées, et le travail lu dans les
-          étapes d'un plan importé, même envoyé dans COROS (minutes au seuil, à la VMA, à l'allure visée, lignes droites ; côtes d'après le
+        <p>Seul ce que ton calendrier dit vraiment est projeté : les volumes et durées, et le travail lu dans les
+          étapes d'un plan importé (minutes au seuil, à la VMA, à l'allure visée, lignes droites ; côtes d'après le
           nom). Une séance sans étapes vaut ce que valent d'habitude tes séances de même nature, et le dénivelé, jamais écrit, aussi.
           Sans plan, la barre claire montre ce qui est atteignable en tenant chaque repère d'ici l'affûtage (volume +10 % par semaine au
           plus) : ce sont les leviers.</p>

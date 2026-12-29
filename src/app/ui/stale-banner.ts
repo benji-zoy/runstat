@@ -8,7 +8,7 @@ import { LOCAL_MODE } from '../core/runtime';
 import { ScienceService } from '../core/science.service';
 import { ShellService } from '../core/shell.service';
 import { SyncService } from '../core/sync.service';
-import { dayRef } from '../core/today-view';
+import { dayRef, untilDay } from '../core/today-view';
 import { IconComponent } from './icon';
 
 /** Données en retard : la raison réelle, et le bouton qui répare */
@@ -16,10 +16,10 @@ import { IconComponent } from './icon';
   selector: 'app-stale-banner',
   imports: [IconComponent],
   template: `
-    <section class="stale" role="status">
-      <app-icon name="cloud" />
+    <section class="stale" [class.archive]="archive()" role="status">
+      <app-icon [name]="archive() ? 'info' : 'cloud'" />
       <div>
-        <h2>Pas de synchro depuis {{ since() }}</h2>
+        <h2>{{ archive() ? 'Tes sorties sont connues ' + until() : 'Pas de synchro depuis ' + since() }}</h2>
         <p>{{ cause().text }} Tes données sont gardées, et tes calculs attendent ton retour.</p>
       </div>
       <button type="button" class="btn primary" [disabled]="busy() || sync.running()" (click)="repair()">
@@ -34,6 +34,8 @@ import { IconComponent } from './icon';
       background: color-mix(in srgb, var(--amber) 13%, var(--surface-1));
     }
     .stale > app-icon { --icon: 1.4rem; color: var(--amber); }
+    .stale.archive { border-color: var(--border); background: var(--surface-1); }
+    .stale.archive > app-icon { color: var(--text-secondary); }
     .stale > div { display: grid; gap: 0.2rem; }
     h2 { font: 700 var(--fs-base) / 1.35 var(--font-body); }
     p { margin: 0; font-size: var(--fs-m); color: var(--text-secondary); overflow-wrap: anywhere; }
@@ -55,6 +57,11 @@ export class StaleBannerComponent {
 
   protected readonly since = computed(() => dayRef(this.sci.asOf(), daysBetween(this.sci.asOf(), this.today) <= 6));
   private readonly source = computed(() => this.sci.sources().activities);
+  protected readonly until = computed(() => untilDay(this.sci.asOf(), daysBetween(this.sci.asOf(), this.today) <= 6));
+  protected readonly archive = computed(() => {
+    const s = this.sync.status()?.state;
+    return this.source() === 'strava' && !!s?.stravaArchive && !s.strava?.lastSuccess && !s.strava?.reauthSince;
+  });
   protected readonly cause = computed(() => {
     const st = this.sync.status();
     const key = this.source();
@@ -64,6 +71,7 @@ export class StaleBannerComponent {
       readOnly: !LOCAL_MODE && this.me.lanLocked(),
       source: this.sync.label(key),
       byKey: key === 'garmin',
+      archive: this.archive(),
       connected: st?.[`${key}Connected`] !== false,
       reauth: !!own?.reauthSince,
       lastError: own?.lastError,

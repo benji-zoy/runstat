@@ -101,7 +101,7 @@ const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord 
 
         @if (weightChart(); as w) {
           <div class="card">
-            <h3 id="poids">Poids <small class="muted">· moyenne mensuelle (Withings, Coros, Samsung)</small></h3>
+            <h3 id="poids">Poids <small class="muted">· moyenne mensuelle</small></h3>
             <app-chart [config]="w" style="--chart-h: 220px" />
           </div>
         }

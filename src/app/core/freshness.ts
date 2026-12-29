@@ -65,6 +65,8 @@ export interface StaleInput {
   /** Source connectée par une clé collée dans Réglages (Garmin), pas par une autorisation */
   byKey: boolean;
   connected: boolean;
+  /** Sorties venues d'une archive importée, sans connexion : rien n'est en panne */
+  archive?: boolean;
   reauth: boolean;
   lastError?: string | null;
   buildError?: string | null;
@@ -80,6 +82,7 @@ export interface StaleCause {
 
 /** Pourquoi les données sont en retard, et le geste qui répare */
 export function staleCause(i: StaleInput): StaleCause {
+  if (i.archive) return { text: 'Elles viennent d’une archive : importe la plus récente pour voir la suite.', button: 'Importer une archive', repair: 'settings' };
   if (!i.reachable) return { text: 'Le service de synchro ne répond pas.', button: 'Réessayer', repair: 'retry' };
   const text = i.reauth
     ? i.byKey ? `${i.source} refuse ta clé, ou elle a expiré.` : `${i.source} demande une nouvelle connexion.`

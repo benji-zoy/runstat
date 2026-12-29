@@ -18,6 +18,7 @@ import { MotionService } from '../ui/motion';
 import { LinkDialogComponent } from '../ui/forms/link-dialog';
 import { SessionQualitiesComponent } from '../ui/session-qualities';
 import { RaceReviewComponent } from '../ui/race-review';
+import { RunShoeComponent } from '../ui/run-shoe';
 import { RouteMapComponent } from '../ui/route-map';
 import { feelingText, hasFeeling } from '../core/feeling';
 import { decodePolyline } from '../core/polyline';
@@ -29,7 +30,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
 /** Fiche d'une sortie, avec sa propre adresse : liens depuis Aujourd'hui, le journal, les records */
 @Component({
   selector: 'app-run',
-  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, RouteMapComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent, SessionQualitiesComponent, RaceReviewComponent],
+  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, RouteMapComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent, SessionQualitiesComponent, RaceReviewComponent, RunShoeComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     @if (activity(); as a) {
@@ -139,6 +140,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
           <app-link-dialog #linkDialog />
         }
         <app-activity-detail [activity]="a" />
+        <app-run-shoe [run]="a" />
       </div>
 
       <app-ai-export-dialog #aiDialog />

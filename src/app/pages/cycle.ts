@@ -207,7 +207,7 @@ export class CyclePage {
 
   protected async remove(): Promise<void> {
     const c = this.cycle();
-    if (!c || !confirm(`Supprimer « ${c.name} », son plan et son test ? Un plan déjà envoyé reste dans COROS.`)) return;
+    if (!c || !confirm(`Supprimer « ${c.name} », son plan et son test ?${c.plan?.coros?.sentAt ? ' Le plan déjà envoyé reste dans COROS.' : ''}`)) return;
     try {
       const d = this.data.data()?.goals ?? [];
       const test = cycleTest(c, d);

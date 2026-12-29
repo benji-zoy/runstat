@@ -1,5 +1,6 @@
 import type { Shoe } from '../../engine/journal';
 import type { Activity, PlannedSession } from './models';
+import type { SessionType } from './science';
 import { newGears, recommendShoe, shoeOf, shoeWear } from './shoes';
 
 const shoe = (id: string, over: Partial<Shoe> = {}): Shoe => ({ id, name: `Paire ${id}`, use: 'daily', limitKm: 700, ...over });
@@ -21,6 +22,19 @@ describe('chaussures : kilomètres', () => {
   it('à remplacer 50 km avant la limite', () => {
     const w = shoeWear([shoe('x', { startKm: 649.9 }), shoe('y', { startKm: 650 })], []);
     expect([w.get('x')!.worn, w.get('y')!.worn]).toEqual([false, true]);
+  });
+  it('sortie sans paire : la seule de cet usage depuis son ajout, jamais entre deux, jamais avant', () => {
+    const t = (o: Record<string, SessionType>) => new Map(Object.entries(o));
+    const jour = shoe('jour', { since: '2026-03-02' }), vite = shoe('vite', { use: 'speed', since: '2026-03-02' });
+    const footing = run('2026-03-03', 8), seuil = run('2026-03-04', 9), avant = run('2026-03-01', 7);
+    const types = t({ '2026-03-04': 'tempo' });
+    expect([footing, seuil, avant].map((a) => shoeOf(a, [jour, vite], types)?.id)).toEqual(['jour', 'vite', undefined]);
+    expect(shoeOf(footing, [jour, shoe('autre', { since: '2026-03-02' })], types)).toBeUndefined();
+    expect(shoeOf(footing, [shoe('ancienne')], types)).toBeUndefined();
+    expect(shoeOf({ ...footing, kind: 'trail' }, [jour], types)).toBeUndefined();
+    expect(shoeOf({ ...footing, journal: { shoe: '-' } }, [jour], types)).toBeUndefined();
+    expect(shoeOf(footing, [{ ...jour, retired: true, until: '2026-03-03' }], types)?.id).toBe('jour');
+    expect(shoeOf(run('2026-03-05', 8), [{ ...jour, retired: true, until: '2026-03-03' }], types)).toBeUndefined();
   });
   it('paires inconnues reçues de COROS, la plus récente d’abord ; une sortie corrigée à la main n’en compte plus', () => {
     const acts = [run('2026-02-01', 10, { gear: 'Vieille' }), run('2026-03-01', 7, { gear: 'Neuve' }), run('2026-03-02', 8, { gear: 'Neuve' }), run('2026-03-03', 9, { gear: 'Neuve', journal: { shoe: 'b' } }), run('2026-03-04', 9, { gear: 'Montre A' })];

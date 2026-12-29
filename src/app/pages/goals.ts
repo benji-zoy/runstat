@@ -161,7 +161,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     <details class="card method">
       <summary>Comment la confiance est calculée</summary>
       <ul>
-        <li><b>Objectif chrono, une méthode par type de course</b>. Route : plusieurs modèles prédisent le temps (Coros, VDOT de Daniels,
+        <li><b>Objectif chrono, une méthode par type de course</b>. Route : plusieurs modèles prédisent le temps ({{ sci.caps().corosFitness ? 'Coros, ' : '' }}VDOT de Daniels,
           Riegel avec ton exposant pondéré, VDOT actualisé par ta progression d'efficacité, vitesse critique, Tanda et Vickers au marathon),
           corrigés du profil du parcours. Trail : tes trails récents ramenés en distance équivalent plat avec ta courbe vitesse / pente
           (mesurée sur tes FIT à FC égale), extrapolés (Riegel, exposant 1,10 jusqu'à 6 h d'effort, puis plus fort jusqu'à 1,20 à 20 h : nuit, arrêts et gestion pèsent sur les longues courses) et pondérés par la ressemblance du terrain, plus ton niveau
@@ -261,7 +261,7 @@ export class GoalsPage {
   /** Partie affichée : à venir et cycles dans Plan, passées dans Journal */
   readonly part = input<'upcoming' | 'cycles' | 'past'>('upcoming');
 
-  private readonly sci = inject(ScienceService);
+  protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
   protected readonly clock = clock;
   protected readonly num = num;

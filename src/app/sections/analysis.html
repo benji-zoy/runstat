@@ -344,7 +344,7 @@
 
 <!-- ===================================================================== -->
 <section class="section">
-  <h2 id="durabilite">Durabilité <small>garder son efficacité quand la durée s'allonge · tours au km (FIT ou Coros), 12 mois</small></h2>
+  <h2 id="durabilite">Durabilité <small>garder son efficacité quand la durée s'allonge · tours au km, 12 mois</small></h2>
   <details class="method">
     <summary>Méthode</summary>
     <p>Efficacité = vitesse ajustée à la pente / FC. On compare le dernier tiers de chaque sortie d'au moins une heure au premier
@@ -587,7 +587,7 @@
       <app-chart [config]="typesChart()" style="--chart-h: 300px" />
       <details class="method">
         <summary>Méthode</summary>
-        <p>Règles combinant le nom, {{ sci.caps().trainingEffect ? 'le focus et le TE Coros' : 'le marquage « course » de Strava' }},
+        <p>Règles combinant le nom, {{ sci.caps().trainingEffect ? 'le focus et le TE Coros' : 'le marquage « course » de ' + sci.caps().label }},
         la régularité des tours (FIT), la durée rapportée à ta médiane des 8 semaines précédentes, la FC et le dénivelé.
         Le type apparaît aussi dans le Journal.</p>
       </details>

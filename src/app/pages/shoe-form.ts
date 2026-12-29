@@ -16,7 +16,7 @@ import { IconComponent } from '../ui/icon';
 /** « 120 », « 12,5 » ou « 1 200 » → km ; vide → 0 ; illisible → NaN */
 const parseKm = (text: string): number => Number(text.replace(/\s/g, '').replace(',', '.'));
 
-/** Ajouter ou modifier une paire (`/chaussures/ajouter`, `?gear=` reçue de COROS, `?id=` déjà enregistrée) */
+/** Ajouter ou modifier une paire (`/chaussures/ajouter`, `?gear=` reçue de la source, `?id=` déjà enregistrée) */
 @Component({
   selector: 'app-shoe-form',
   imports: [RouterLink, IconComponent],
@@ -24,7 +24,7 @@ const parseKm = (text: string): number => Number(text.replace(/\s/g, '').replace
     <a class="back" routerLink="/chaussures"><app-icon name="back" />Mes chaussures</a>
     <header class="page-head">
       <h1>{{ shoe() ? 'Modifier la paire' : 'Nouvelle paire' }}</h1>
-      @if (!shoe() && gear()) { <p class="lede">Reçue de COROS, à compléter.</p> }
+      @if (!shoe() && gear()) { <p class="lede">Reçue de {{ source() }}, à compléter.</p> }
     </header>
 
     @if (entries.available()) {
@@ -57,7 +57,7 @@ const parseKm = (text: string): number => Number(text.replace(/\s/g, '').replace
           <span class="progress" [class.worn]="worn()" aria-hidden="true"><span [style.width.%]="pct()"></span></span>
           <span class="small" [class.warn]="worn()">{{ left() }}</span>
           @if (done().runs) {
-            <span class="muted small">Ce total compte aussi {{ done().runs }} sortie{{ done().runs > 1 ? 's' : '' }}{{ shoe() ? '' : ' reçue' + (done().runs > 1 ? 's' : '') + ' de COROS' }}, {{ num(done().km) }}&nbsp;km.</span>
+            <span class="muted small">Ce total compte aussi {{ done().runs }} sortie{{ done().runs > 1 ? 's' : '' }}{{ shoe() ? '' : ' reçue' + (done().runs > 1 ? 's' : '') + ' de ' + source() }}, {{ num(done().km) }}&nbsp;km.</span>
           }
         </section>
 
@@ -70,11 +70,11 @@ const parseKm = (text: string): number => Number(text.replace(/\s/g, '').replace
       @if (shoe(); as s) {
         <div class="more">
           @if (confirming()) {
-            <p class="small">Supprimer cette paire ? Tes sorties restent, sans paire{{ s.gear ? ' ; elle te sera reproposée tant que des sorties COROS la portent. Pour ne plus la voir, range-la plutôt' : '' }}.</p>
+            <p class="small">Supprimer cette paire ? Tes sorties restent, sans paire{{ s.gear ? ' ; elle te sera reproposée tant que tes sorties la portent. Pour ne plus la voir, range-la plutôt' : '' }}.</p>
             <button type="button" class="btn danger" [disabled]="entries.saving()" (click)="put(null)">Oui, supprimer</button>
             <button type="button" class="btn" (click)="confirming.set(false)">Non</button>
           } @else {
-            <button type="button" class="btn" [disabled]="entries.saving()" (click)="put({ ...s, retired: s.retired ? undefined : true })">{{ s.retired ? 'Ressortir la paire' : 'Ranger la paire' }}</button>
+            <button type="button" class="btn" [disabled]="entries.saving()" (click)="put({ ...s, retired: s.retired ? undefined : true, until: s.retired ? undefined : day })">{{ s.retired ? 'Ressortir la paire' : 'Ranger la paire' }}</button>
             <button type="button" class="btn danger" (click)="confirming.set(true)">Supprimer</button>
           }
         </div>
@@ -117,11 +117,13 @@ export class ShoeFormPage {
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   protected readonly entries = inject(EntriesService);
   protected readonly num = num;
+  protected readonly day = isoDay(this.today);
   protected readonly uses = SHOE_USES;
   protected readonly labels = SHOE_USE_LABELS;
   protected readonly errors = signal<string[]>([]);
   protected readonly confirming = signal(false);
 
+  protected readonly source = computed(() => this.sci.caps().label);
   protected readonly coros = computed(() => this.sci.sources().activities === 'coros');
   private readonly shoes = computed<Shoe[]>(() => this.store.data()?.shoes ?? []);
   protected readonly gear = computed(() => this.params()?.get('gear') ?? null);
@@ -144,7 +146,7 @@ export class ShoeFormPage {
     const s = this.shoe();
     const acts = this.store.activities();
     if (!s) return newGears(this.shoes(), acts).find((g) => g.gear === this.gear()) ?? { runs: 0, km: 0 };
-    const w = shoeWear(this.shoes(), acts).get(s.id)!;
+    const w = shoeWear(this.shoes(), acts, this.sci.types()).get(s.id)!;
     return { runs: w.runs, km: w.runKm };
   });
   protected readonly total = computed(() => {
@@ -176,6 +178,7 @@ export class ShoeFormPage {
       use: this.use(),
       startKm: startKm || undefined,
       limitKm,
+      since: s ? s.since : isoDay(this.today),
       gear: s?.gear ?? this.gear() ?? undefined,
     });
   }
