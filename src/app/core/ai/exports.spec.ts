@@ -104,6 +104,15 @@ describe('export pour une IA', () => {
     expectPrivate(md);
   });
 
+  it('« finir » : probabilité avec une barrière horaire, un mot sans barrière, jamais de note sur 100', () => {
+    const trail: Goal = { id: 'crete', name: 'Trail de Testville', date: '2026-05-10', distanceKm: 20, elevGain: 600, kind: 'road' };
+    const free = goalExport(evaluate(trail), input, full).markdown;
+    const cut = goalExport(evaluate({ ...trail, cutoffSec: 9000 }), input, full).markdown;
+    expect(cut).toMatch(/\d+ % d'arriver avant la barrière de 2:30:00/);
+    expect(free).toContain('finir, sans barrière horaire');
+    for (const md of [free, cut]) expect(md).not.toMatch(/confiance[^\n]*\/100/i);
+  });
+
   it('objectif sans la santé : ni ajustement ni conseil « Récupération », ni grammes déduits du poids', () => {
     const base = evaluate(data.goals!.find((g) => g.id === 'marathon-test')!);
     const sleep = 'Le sommeil des derniers jours est court : priorité aux nuits de 7 h et plus d\'ici la course.';

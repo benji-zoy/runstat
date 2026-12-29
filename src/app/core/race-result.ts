@@ -40,6 +40,8 @@ export function inWords(sec: number): string {
   return `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')} min` : ''}`;
 }
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 /** Séances du plan faites à ce taux ou plus : une raison du résultat */
 const PREP_KEPT = 80;
 
@@ -73,7 +75,7 @@ export function raceResult({ goal, debrief: d, review, prep, conditions }: RaceR
   // Vent et chaleur seulement : le dénivelé fait partie du parcours visé
   const weather = (conditions?.factors ?? []).filter((f) => f.key === 'wind' || f.key === 'heat');
   const worst = weather.reduce<(typeof weather)[number] | null>((w, f) => (f.pct <= -0.3 && (!w || f.pct < w.pct) ? f : w), null);
-  const points: ResultPoint[] = (review?.keep ?? []).map((f) => ({ icon: 'check', tone: 'good', text: f.text, detail: f.proof }));
+  const points: ResultPoint[] = (review?.keep ?? []).map((f) => ({ icon: 'check', tone: 'good', text: f.text, detail: cap(f.proof) }));
   if (prep && prep.pct !== null && prep.pct >= PREP_KEPT) {
     points.push({ icon: 'check', tone: 'good', text: 'Préparation tenue', detail: `${prep.done} séances faites sur ${prep.due} prévues` });
   }
@@ -83,7 +85,7 @@ export function raceResult({ goal, debrief: d, review, prep, conditions }: RaceR
       detail: `${worst.key === 'wind' ? 'Il' : 'Elle'} t'a coûté environ ${inWords((sec * -worst.pct) / 100)}`,
     });
   }
-  points.push(...(review?.fix ?? []).map((f): ResultPoint => ({ icon: 'warning', tone: 'fix', text: f.text, detail: f.proof })));
+  points.push(...(review?.fix ?? []).map((f): ResultPoint => ({ icon: 'warning', tone: 'fix', text: f.text, detail: cap(f.proof) })));
 
   const neutral = weather.reduce((s, f) => s * (1 + f.pct / 100), sec);
   const aim = target ?? cutoff;

@@ -152,7 +152,8 @@ export function goalId(name: string, date: string, taken: string[]): string {
     .shows app-icon { flex: none; color: var(--accent); --icon: 1.4rem; }
     .shows span { display: grid; }
     .shows small { color: var(--text-muted); font-size: var(--fs-s); }
-    .more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: var(--fs-m); color: var(--accent-text); }
+    .fields > .hint { font-size: var(--fs-s); color: var(--text-muted); }
+    .more summary { padding: 0.7rem 0; cursor: pointer; font-weight: 600; font-size: var(--fs-m); color: var(--accent-text); }
   `,
 })
 export class GoalFormComponent {

@@ -114,7 +114,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
     .sliders { display: grid; gap: 0.8rem; align-content: start; }
     .sliders label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; font-weight: 600; }
     .sliders output { font-size: var(--fs-l); }
-    .sliders input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--accent-fill); touch-action: pan-y; cursor: pointer; }
+    .sliders input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; cursor: pointer; }
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
     .actions .btn { justify-content: center; min-height: 46px; }
     .actions .btn:only-of-type { grid-column: 1 / -1; }
@@ -173,10 +173,10 @@ export class WhatIfPage {
 
   protected readonly delta = computed(() => {
     const b = this.base()!, r = this.result()!;
-    const ref = b.plannedPrep ? 'ton plan actuel' : 'aujourd’hui';
+    const ref = b.plannedPrep ? 'e ton plan actuel' : '’aujourd’hui';
     const d = r.index - b.index;
-    if (!d) return `Comme ${ref}`;
-    if (r.probability === null) return `${d > 0 ? 'Mieux' : 'Moins bien'} que ${ref}`;
+    if (!d) return b.plannedPrep ? 'Comme ton plan actuel' : 'Comme aujourd’hui';
+    if (r.probability === null) return `${d > 0 ? 'Mieux' : 'Moins bien'} qu${ref}`;
     return `${d > 0 ? '+' : '−'}${Math.abs(d)} point${Math.abs(d) > 1 ? 's' : ''} face ${b.plannedPrep ? 'au plan actuel' : 'à aujourd’hui'}`;
   });
 

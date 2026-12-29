@@ -52,7 +52,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
             <br /><span class="scen">{{ scenario(e) }}</span>
           </p>
           @if (e.withoutPlan; as w) {
-            <p class="plan-value">Sans le plan : <b>{{ confidenceText(w) }}</b>
+            <p class="plan-value">Sans le plan : <b>{{ confidenceText(w) }}</b>&ngsp;
               <span class="muted">· si tu continues comme ces 4 dernières semaines</span></p>
           }
           @if (e.stretchProbability !== null) {

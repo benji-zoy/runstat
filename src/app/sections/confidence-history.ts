@@ -135,7 +135,7 @@ export class ConfidenceHistoryComponent {
           y: chance
             ? { min: 0, max: 100, ticks: { stepSize: 25 } }
             // Sans probabilité, pas de note : le mot au milieu de chaque palier de `readinessVerdict`
-            : { min: 0, max: 100, afterBuildTicks: (a) => { a.ticks = [20, 50, 70, 90].map((value) => ({ value })); }, ticks: { callback: (v) => readinessVerdict(Number(v)).label } },
+            : { min: 0, max: 100, afterFit: (a) => { a.width = 96; }, afterBuildTicks: (a) => { a.ticks = [20, 50, 70, 90].map((value) => ({ value })); }, ticks: { callback: (v) => readinessVerdict(Number(v)).label } },
           // Plus rapide en haut, comme l'indice
           y1: {
             position: 'right',

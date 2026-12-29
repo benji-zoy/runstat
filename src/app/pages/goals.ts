@@ -81,7 +81,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         @for (e of upcoming().slice(1); track e.goal.id) {
           <a class="card row" [routerLink]="['/courses', e.goal.id]" [style.--tone]="tone(e)" [appMorph]="'goal:' + e.goal.id">
             <span class="days display">{{ countdown(e) }}</span>
-            <span class="who"><b>{{ e.goal.name }}</b><span class="muted">{{ shortDay(e.goal.date) }} · {{ e.goal.targetSec ? clock(e.goal.targetSec) : km(e) }}{{ mainOf(e.goal.parent) ? ' · prépare ' + mainOf(e.goal.parent) : '' }}</span></span>
+            <span class="who"><b>{{ e.goal.name }}</b><span class="muted">{{ shortDay(e.goal.date) }} · {{ e.goal.targetSec ? clock(e.goal.targetSec) : num(e.goal.distanceKm, e.goal.distanceKm % 1 ? 1 : 0) + ' km' }}{{ mainOf(e.goal.parent) ? ' · prépare ' + mainOf(e.goal.parent) : '' }}</span></span>
             <span class="conf"><b [class.word]="e.probability === null">{{ confidenceText(e) }}</b><span [class.tone]="e.probability !== null" [class.muted]="e.probability === null">{{ confidenceNote(e) }}</span></span>
           </a>
         }
@@ -227,7 +227,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     .nocourse p { margin: 0; }
     .top, .row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.3rem 0.75rem; color: inherit; text-decoration: none; }
     .top .days { font-size: var(--fs-4xl); line-height: 1; }
-    .row { grid-template-columns: 4.6rem minmax(0, 1fr) auto; padding-block: 0.9rem; }
+    .row { grid-template-columns: 4rem minmax(0, 1fr) auto; padding-block: 0.9rem; }
     .who, .conf { display: grid; gap: 0.15rem; min-width: 0; }
     .who h2 { font: 700 var(--fs-l) var(--font-body); text-transform: none; letter-spacing: 0; }
     .who .muted, .conf span, .next .figures .muted { font-size: var(--fs-s); }
