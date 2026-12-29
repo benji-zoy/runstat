@@ -30,7 +30,7 @@ import { IconComponent } from './icon';
   `,
   styles: `
     .review { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.6rem 1.25rem; }
-    .sub { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .sub { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
     .sub app-icon { width: 0.95rem; height: 0.95rem; }
     .sub.good { color: var(--good); }
     .sub.fix { color: var(--amber); }

@@ -121,7 +121,7 @@ const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord 
     .card { display: grid; gap: 0.8rem; align-content: start; }
     .label { font-size: var(--fs-s); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .big { font-size: var(--fs-3xl); }
-    .big small { font-size: 0.4em; color: var(--text-secondary); }
+    .big small { font-size: max(0.4em, var(--fs-xs)); color: var(--text-secondary); }
     .small { font-size: var(--fs-s); margin: 0; }
     .txt { color: var(--text-primary); }
     h3 small, h4 small { font-family: var(--font-body); font-size: var(--fs-s); font-weight: 400; text-transform: none; }
@@ -285,7 +285,7 @@ export class RecoveryComponent {
         ],
       },
       options: {
-        scales: { x: { grid: { display: false }, ticks: { font: { size: 10 } } }, y: { title: { display: true, text: axis } } },
+        scales: { x: { grid: { display: false }, ticks: { font: { size: 12 } } }, y: { title: { display: true, text: axis } } },
         plugins: {
           legend: { display: false },
           tooltip: { callbacks: { label: (c) => ` ${(c.parsed.y ?? 0) >= 0 ? '+' : ''}${num(c.parsed.y ?? 0, 1)} %` } },

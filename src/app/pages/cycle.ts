@@ -139,7 +139,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
     .figures > div { display: grid; gap: 0.2rem; align-content: start; }
     .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
     .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-2xl); line-height: 1; font-variant-numeric: tabular-nums; }
-    .v small { font-family: var(--font-body); font-size: 0.42em; font-weight: 600; color: var(--text-secondary); }
+    .v small { font-family: var(--font-body); font-size: max(0.42em, var(--fs-xs)); font-weight: 600; color: var(--text-secondary); }
     .v.warn { color: var(--warning); }
     .small { font-size: var(--fs-s); }
     .weeks { display: grid; gap: 0.35rem; }

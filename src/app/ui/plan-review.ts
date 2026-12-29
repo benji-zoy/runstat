@@ -83,8 +83,8 @@ import { IconComponent } from './icon';
     .bar[data-tone='low'] .done { background: var(--amber); }
     .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
     .lists li { display: grid; gap: 0.1rem; font-size: 0.92rem; }
-    .lists small { font-size: 0.8rem; }
-    .label { display: inline-flex; align-items: center; gap: 0.35rem; margin-bottom: 0.45rem; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .lists small, .v small { font-size: var(--fs-xs); }
+    .label { display: inline-flex; align-items: center; gap: 0.35rem; margin-bottom: 0.45rem; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
     .label app-icon { width: 1rem; height: 1rem; }
     .keep { color: var(--good); }
     .fix { color: var(--amber); }

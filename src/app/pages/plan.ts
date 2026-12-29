@@ -154,17 +154,19 @@ const plusDays = (iso: string, n: number) => {
     .bilan-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
     .bilan-head h2 { margin: 0; }
     .nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .nav .icon-btn { flex: none; border-color: var(--border); }
+    .nav .icon-btn:disabled { opacity: 0.35; pointer-events: none; }
     .fwd app-icon { transform: scaleX(-1); display: inline-flex; }
     .title { display: grid; justify-items: center; text-align: center; gap: 0.1rem; }
     .kicker { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
     .display { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-2xl); line-height: 1.05; }
-    .display small { font-size: 0.55em; color: var(--text-secondary); font-weight: 600; }
+    .display small { font-size: max(0.55em, var(--fs-xs)); color: var(--text-secondary); font-weight: 600; }
     .rings { display: flex; justify-content: space-around; gap: 0.5rem; }
     .tiles { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(46%, 130px), 1fr)); }
     .tiles > div { display: grid; gap: 0.1rem; padding: 0.6rem 0.7rem; border-radius: var(--radius); background: var(--surface-2); }
     .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
     .v { font-family: var(--font-mono); font-size: var(--fs-l); font-weight: 600; font-variant-numeric: tabular-nums; }
-    .v small { font-size: 0.65em; color: var(--text-secondary); }
+    .v small { font-size: max(0.65em, var(--fs-xs)); color: var(--text-secondary); }
     .note { margin: 0; }
     .days { display: grid; padding-top: 0.3rem; padding-bottom: 0.3rem; }
     .day { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: 0.6rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }

@@ -415,7 +415,7 @@ const read = (k: string) => {
     .summary { margin: 0; padding: 0.7rem 0.85rem; border-radius: var(--radius); background: var(--surface-2); font-size: var(--fs-m); line-height: 1.5; }
     .opts { display: flex; flex-wrap: wrap; align-items: end; gap: 0.9rem 1.5rem; }
     .preview summary { cursor: pointer; font-weight: 600; font-size: var(--fs-m); color: var(--accent-text); }
-    .preview pre { margin: 0.5rem 0 0; max-height: 40vh; overflow: auto; padding: 0.7rem; border-radius: 8px; background: var(--surface-2); font: 0.75rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .preview pre { margin: 0.5rem 0 0; max-height: 40vh; overflow: auto; padding: 0.7rem; border-radius: 8px; background: var(--surface-2); font: var(--fs-xs)/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
     .status { margin: 0; font-size: var(--fs-m); color: var(--accent-text); }
     /* Récapitulatif : partager, télécharger et copier sur une seule ligne, téléphone compris */
     footer.recap { flex-wrap: nowrap; }

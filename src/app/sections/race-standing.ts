@@ -185,7 +185,7 @@ export function topPct(rank: number | null, count: number | null): number | null
     .stat { display: grid; gap: 0.35rem; align-content: start; }
     .label { font-size: var(--fs-s); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
     .big { font-size: var(--fs-3xl); }
-    details summary { cursor: pointer; font-weight: 600; color: var(--text-secondary); }
+    details summary { min-height: 24px; cursor: pointer; font-weight: 600; color: var(--text-secondary); }
     details[open] summary { margin-bottom: 0.8rem; }
     table.bareme td.hit { color: var(--accent); font-weight: 700; }
     table.bareme tr.mine td:first-child b { color: var(--accent); }

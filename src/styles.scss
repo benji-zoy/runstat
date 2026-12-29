@@ -41,7 +41,7 @@
   // Rampe séquentielle (heatmap) : du plus faible au plus fort
   --seq-1: #104281;
   --seq-2: #1c5cab;
-  --seq-3: #2a78d6;
+  --seq-3: #2874d0;
   --seq-4: #5598e7;
   --seq-5: #86b6ef;
   --on-seq-lo: #ffffff;
@@ -68,9 +68,9 @@
   // Polices auto-hébergées (@fontsource, angular.json) : hors ligne et sans requête vers Google
   --font-display: 'Archivo Variable', 'Arial Narrow', system-ui, sans-serif;
   /* Échelle typographique : neuf tailles, pas d'intermédiaire (corps de base 15 px). Au-delà (chiffres géants, récap) : em, cqw ou clamp. */
-  --fs-xs: 0.72rem;
-  --fs-s: 0.8rem;
-  --fs-m: 0.88rem;
+  --fs-xs: 0.8rem; // 12 px : rien de plus petit dans les pages
+  --fs-s: 0.85rem;
+  --fs-m: 0.9rem;
   --fs-base: 1rem;
   --fs-l: 1.15rem;
   --fs-xl: 1.4rem;
@@ -136,7 +136,7 @@
   --seq-1: #d3e3f7;
   --seq-2: #a3c4ee;
   --seq-3: #6a9fe0;
-  --seq-4: #3a7acb;
+  --seq-4: #3673c2;
   --seq-5: #1f5199;
   --on-seq-lo: #121417;
   --on-seq-hi: #ffffff;
@@ -147,7 +147,7 @@
   --amber: #844f08;
   --serious: #af5128;
   --critical: #cf3b3b;
-  --bad: #cf3b3b;
+  --bad: #b42626;
   --critical-text: #b42626;
 
   --map-land: #eceee9;
@@ -502,6 +502,16 @@ td.wrap {
   color: var(--text-muted);
 }
 
+// Texte pour les lecteurs d'écran seulement (titre d'une partie que l'écran montre déjà)
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 // Explication repliée sous une carte : « Méthode »
 details.method {
   color: var(--text-secondary);
@@ -511,6 +521,7 @@ details.method {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
+    min-height: 24px;
     cursor: pointer;
     color: var(--text-muted);
     font-weight: 600;
@@ -689,6 +700,27 @@ dialog.sheet {
   background: color-mix(in srgb, var(--critical) 14%, transparent);
   color: var(--critical-text);
   font-size: var(--fs-m);
+}
+
+// Bouton réduit à une icône : en-tête, fermeture des fenêtres, flèches du plan
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  --icon: 1.15rem;
+
+  &:hover,
+  &.active {
+    color: var(--text-primary);
+    background: var(--surface-1);
+    border-color: var(--border);
+  }
 }
 
 .btn {

@@ -876,7 +876,7 @@ Identité « Piste » : fonds graphite, un seul accent jaune-vert (volt, `--acce
 pour les aplats (`--accent-fill`, texte `--on-accent`) ; titres en Archivo condensé (`--font-display` + `font-stretch: var(--display-stretch)` à
 chaque usage), corps en Inter, chiffres en JetBrains Mono (`--font-mono`). Thème Sombre / Clair / Système (défaut : celui de l'appareil, suivi en direct ; Moi › Apparence,
 `core/theme.service.ts`, `data-theme` sur `<html>` ; même règle dans le script de `src/index.html`, dont l'empreinte est dans la CSP).
-Tailles de texte : seulement l'échelle `--fs-xs` … `--fs-4xl` de `styles.scss` (neuf tailles) ; em, cqw ou clamp pour les chiffres géants et le récap. Toutes les couleurs sont des variables CSS
+Tailles de texte : seulement l'échelle `--fs-xs` … `--fs-4xl` de `styles.scss` (neuf tailles, 12 px au moins) ; em, cqw ou clamp pour les chiffres géants et le récap. Toutes les couleurs sont des variables CSS
 (`styles.scss`) ; dans les graphiques Chart.js et les cartes Leaflet, utiliser les jetons de `ui/palette.ts` (`C.s1`, `alpha(C.accent, 0.3)`…), résolus au dessin
 (`resolveColors` dans `ui/chart.ts`), jamais de couleur hexadécimale en dur. Interface en tutoiement.
 

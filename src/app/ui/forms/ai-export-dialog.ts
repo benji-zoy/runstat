@@ -122,7 +122,7 @@ function remember(key: string, value: string): void {
     .preview summary { cursor: pointer; font-weight: 600; font-size: var(--fs-m); color: var(--accent-text); }
     .preview pre {
       margin: 0.5rem 0 0; max-height: 40vh; overflow: auto; padding: 0.7rem; border-radius: 8px; background: var(--surface-2);
-      font: 0.75rem/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+      font: var(--fs-xs)/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .status { margin: 0; font-size: var(--fs-m); color: var(--accent-text); }
   `,

@@ -75,6 +75,7 @@ export class JournalState {
       allure moy. <b>{{ pace(totals().avgPaceSec) }}</b>
     </p>
 
+    <h2 class="sr-only">{{ view() === 'list' ? 'Liste des sorties' : 'Sorties par semaine' }}</h2>
     @if (view() === 'list') {
       <!-- Téléphone : une carte par sortie, qui ouvre la fiche de la sortie -->
       <div class="mlist">
@@ -109,10 +110,11 @@ export class JournalState {
             <thead>
               <tr>
                 @for (c of columns; track c.key) {
-                  <th [class.num]="c.num" [class.sortable]="!!c.sort" (click)="c.sort && sortBy(c.sort)">
-                    {{ c.label }}
-                    @if (c.sort && sort() === c.sort) {
-                      <span class="arrow">{{ asc() ? '▲' : '▼' }}</span>
+                  <th [class.num]="c.num" [attr.aria-sort]="c.sort && sort() === c.sort ? (asc() ? 'ascending' : 'descending') : null">
+                    @if (c.sort; as key) {
+                      <button type="button" class="sort" (click)="sortBy(key)">{{ c.label }}@if (sort() === key) {<span class="arrow" aria-hidden="true">{{ asc() ? '▲' : '▼' }}</span>}</button>
+                    } @else {
+                      {{ c.label }}
                     }
                   </th>
                 }

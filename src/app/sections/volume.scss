@@ -129,7 +129,7 @@ h3 small {
   font-size: var(--fs-4xl);
 
   small {
-    font-size: 0.4em;
+    font-size: max(0.4em, var(--fs-xs));
     color: var(--text-secondary);
   }
 }

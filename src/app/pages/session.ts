@@ -237,7 +237,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
     .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30%, 110px), 1fr)); gap: 0.6rem; }
     .fig { gap: 0.15rem; padding: 0.7rem 0.85rem; }
     .v { font-family: var(--font-mono); font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
-    .v small { font-size: 0.7em; color: var(--text-secondary); }
+    .v small { font-size: max(0.7em, var(--fs-xs)); color: var(--text-secondary); }
     .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; font-size: var(--fs-m); }
     .phase { margin: 0; }
     .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

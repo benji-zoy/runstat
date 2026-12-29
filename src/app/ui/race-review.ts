@@ -49,7 +49,7 @@ const SOURCE = { officiel: 'temps officiel', puce: 'temps puce', montre: 'temps 
   `,
   styles: `
     .card { display: grid; gap: 0.6rem; }
-    .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.6rem; }
     .time { font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 1.5rem; }
     .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.92rem; }

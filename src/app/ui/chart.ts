@@ -34,7 +34,7 @@ type Scales = Record<string, ScaleOptions>;
 const cartesian = (config: ChartConfiguration) => !['doughnut', 'pie', 'radar', 'polarArea'].includes(config.type as string);
 
 /**
- * Axes affichés, y compris ceux que la configuration masquait. `small` : vignette (3-4 graduations, police 10, grille
+ * Axes affichés, y compris ceux que la configuration masquait. `small` : vignette (3-4 graduations, police 12, grille
  * horizontale seulement) ; sinon fenêtre agrandie (police 13, titre de l'axe vertical tiré des séries qu'il porte).
  */
 function withAxes(config: ChartConfiguration, small: boolean): Scales {
@@ -45,7 +45,7 @@ function withAxes(config: ChartConfiguration, small: boolean): Scales {
       if (id === 'r') return [id, s];
       const vertical = id.startsWith('y');
       const ticks = small
-        ? { ...s.ticks, display: true, maxTicksLimit: vertical ? 3 : 4, maxRotation: 0, autoSkip: true, font: { size: 10 } }
+        ? { ...s.ticks, display: true, maxTicksLimit: vertical ? 3 : 4, maxRotation: 0, autoSkip: true, font: { size: 12 } }
         : { ...s.ticks, display: true, font: { size: 13 } };
       const labels = datasets.filter((d) => (d.yAxisID ?? 'y') === id && d.label).map((d) => d.label!);
       const title = small
