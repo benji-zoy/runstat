@@ -43,6 +43,8 @@ export interface DayVerdictInput {
 }
 
 export interface DayVerdict {
+  /** Le verdict en un mot, pour la réponse de Comprendre (core/answers.ts) */
+  state: 'stale' | 'tired' | 'detrained' | 'fresh' | 'normal';
   title: string;
   line: string;
   stale: boolean;
@@ -60,6 +62,7 @@ export function dayVerdict(i: DayVerdictInput): DayVerdict | null {
   const summary = capitalize(i.parts.join(', '));
   if (i.age?.stale) {
     return {
+      state: 'stale',
       title: `Dernières données ${i.age.label ?? ''} : synchronise pour un conseil du jour`.replace('  ', ' '),
       line: `${summary}.`,
       stale: true,
@@ -68,12 +71,13 @@ export function dayVerdict(i: DayVerdictInput): DayVerdict | null {
   const bad = (t?: string) => t !== undefined && t !== 'good' && t !== 'neutral';
   const lowReady = typeof i.readiness === 'number' && i.readiness < LOW_READINESS;
   if (bad(i.hrvTone) || (i.rhrTone !== undefined && i.rhrTone !== 'good') || i.freshTone === 'critical' || lowReady) {
-    return { title: 'Journée à prendre en douceur', line: `${summary}. Privilégie une sortie facile ou le repos.`, stale: false };
+    return { state: 'tired', title: 'Journée à prendre en douceur', line: `${summary}. Privilégie une sortie facile ou le repos.`, stale: false };
   }
   if (i.freshLabel === 'Désentraînement') {
-    return { title: 'Tu as levé le pied : reprends progressivement', line: `${summary}. ${i.freshText}`, stale: false };
+    return { state: 'detrained', title: 'Tu as levé le pied : reprends progressivement', line: `${summary}. ${i.freshText}`, stale: false };
   }
   return {
+    state: i.freshLabel === 'Frais' ? 'fresh' : 'normal',
     title: i.freshLabel === 'Frais' ? 'Tu es frais' : 'Rien ne s’oppose à une séance normale',
     line: `${summary}. ${i.freshText}`,
     stale: false,

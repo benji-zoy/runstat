@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ChartConfiguration } from 'chart.js';
 import { ScienceService } from '../core/science.service';
@@ -13,7 +13,7 @@ const pct = (x: number) => `${Math.round(x * 100)} %`;
 const DAY = 86_400_000;
 
 /**
- * Comprendre › Quelles qualités je travaille ? Qualités acquises (mémoire des doses de chaque sortie) face à ce que demande
+ * Comprendre › Est-ce que je m'entraîne bien ? › Qualités. Qualités acquises (mémoire des doses de chaque sortie) face à ce que demande
  * la prochaine course (core/quality-load.ts, spec docs/spec-qualites.md, lot 3). Les mêmes niveaux, hors base, forment la préparation
  * de la confiance (lot 4, `qualityItems` de goals.ts).
  */
@@ -22,74 +22,65 @@ const DAY = 86_400_000;
   imports: [RouterLink, ChartComponent],
   template: `
     @if (view(); as v) {
-      @if (compact()) {
-        <p class="verdict">{{ v.short }}</p>
-        <ul class="mini">
-          @for (q of v.rows.slice(0, 4); track q.quality) {
-            <li><span>{{ info[q.quality].label }}</span><span class="bar"><span [style.width.%]="q.level * 100"></span></span></li>
-          }
-        </ul>
-      } @else {
-        <section class="section">
-          <div class="card head">
-            <span class="label">{{ v.title }}</span>
-            <div class="overall">
-              <span class="num">{{ pct(v.overall) }}</span>
-              <span class="muted">des qualités que demande la course · il y a 4 semaines : {{ pct(v.overallBefore) }}</span>
-            </div>
-            <p class="verdict">{{ v.verdict }}</p>
-            <p class="note muted">Ces niveaux entrent dans la préparation de ta course, donc dans la confiance (la base aérobie par le volume) ; avec ton plan, la fiche de la course dit où ils en seront au début de l'affûtage.</p>
+      <section class="section">
+        <div class="card head" id="qualites">
+          <span class="label">{{ v.title }}</span>
+          <div class="overall">
+            <span class="num">{{ pct(v.overall) }}</span>
+            <span class="muted">des qualités que demande la course · il y a 4 semaines : {{ pct(v.overallBefore) }}</span>
           </div>
+          <p class="verdict">{{ v.verdict }}</p>
+          <p class="note muted">Ces niveaux entrent dans la préparation de ta course, donc dans la confiance (la base aérobie par le volume) ; avec ton plan, la fiche de la course dit où ils en seront au début de l'affûtage.</p>
+        </div>
 
-          <div class="card">
-            <ul class="rows">
-              @for (q of v.rows; track q.quality) {
-                <li>
-                  <div class="top">
-                    <span class="q">{{ info[q.quality].label }} <small class="muted">pèse {{ pct(q.weight) }}</small></span>
-                    <span class="v">{{ pct(q.level) }}</span>
-                  </div>
-                  <span class="bar" [title]="'Il y a 4 semaines : ' + pct(q.levelBefore)">
-                    <span class="now" [style.width.%]="q.level * 100"></span>
-                    <i class="before" [style.left.%]="q.levelBefore * 100"></i>
-                  </span>
-                  <small class="muted">
-                    ≈ {{ amount(q.quality, q.weeklyNow) }} par semaine, repère {{ amount(q.quality, q.weekly) }}{{ trend(q) }}
-                  </small>
-                  @if (contributors()[q.quality]; as list) {
-                    @if (list.length) {
-                      <small class="muted">Surtout :
-                        @for (c of list; track c.activity.id; let last = $last) {
-                          <a [routerLink]="['/sortie', c.activity.id]">{{ c.activity.name }}</a> ({{ dayLabel(c.activity.date) }}){{ last ? '' : ', ' }}
-                        }
-                      </small>
-                    }
+        <div class="card" id="qualites-detail">
+          <ul class="rows">
+            @for (q of v.rows; track q.quality) {
+              <li>
+                <div class="top">
+                  <span class="q">{{ info[q.quality].label }} <small class="muted">pèse {{ pct(q.weight) }}</small></span>
+                  <span class="v">{{ pct(q.level) }}</span>
+                </div>
+                <span class="bar" [title]="'Il y a 4 semaines : ' + pct(q.levelBefore)">
+                  <span class="now" [style.width.%]="q.level * 100"></span>
+                  <i class="before" [style.left.%]="q.levelBefore * 100"></i>
+                </span>
+                <small class="muted">
+                  ≈ {{ amount(q.quality, q.weeklyNow) }} par semaine, repère {{ amount(q.quality, q.weekly) }}{{ trend(q) }}
+                </small>
+                @if (contributors()[q.quality]; as list) {
+                  @if (list.length) {
+                    <small class="muted">Surtout :
+                      @for (c of list; track c.activity.id; let last = $last) {
+                        <a [routerLink]="['/sortie', c.activity.id]">{{ c.activity.name }}</a> ({{ dayLabel(c.activity.date) }}){{ last ? '' : ', ' }}
+                      }
+                    </small>
                   }
-                </li>
-              }
-            </ul>
-            <p class="legend muted"><i class="before"></i> niveau il y a 4 semaines</p>
-          </div>
+                }
+              </li>
+            }
+          </ul>
+          <p class="legend muted"><i class="before"></i> niveau il y a 4 semaines</p>
+        </div>
 
-          <div class="card">
-            <span class="label">Évolution sur 16 semaines</span>
-            <app-chart [config]="chart()" label="Niveau des qualités qui pèsent le plus, semaine par semaine" />
-          </div>
+        <div class="card" id="qualites-evolution">
+          <span class="label">Évolution sur 16 semaines</span>
+          <app-chart [config]="chart()" label="Niveau des qualités qui pèsent le plus, semaine par semaine" />
+        </div>
 
-          <details class="method">
-            <summary>Méthode</summary>
-            <p>Chaque sortie donne une dose à chaque qualité (voir sa fiche, « Ce que cette sortie a travaillé »). Une dose compte
-              entièrement le jour de la séance, puis s'efface : de moitié au bout de {{ halfLives }}, la VO₂max se perdant plus
-              vite que la base (études de désentraînement). L'acquis est comparé à un repère : la dose par semaine qu'une
-              préparation de cette course demande ({{ v.demand }}), proportionnée à ton ambition. Une seule séance est plafonnée
-              (au-delà de 2 h 30 de base ou 2 h de durabilité, un quart seulement) : une sortie de 10 h ne vaut pas dix semaines
-              de footing. Le niveau monte vite puis
-              plafonne (la moitié du repère vaut déjà 61 %, le repère tenu chaque semaine 100 %) : doubler les footings ne double
-              pas la base. Les poids de chaque qualité sont fixes, tirés de la littérature (part aérobie selon la distance,
-              durabilité des longues distances) ; en trail, montée et descente pèsent selon le dénivelé par km.</p>
-          </details>
-        </section>
-      }
+        <details class="method">
+          <summary>Méthode</summary>
+          <p>Chaque sortie donne une dose à chaque qualité (voir sa fiche, « Ce que cette sortie a travaillé »). Une dose compte
+            entièrement le jour de la séance, puis s'efface : de moitié au bout de {{ halfLives }}, la VO₂max se perdant plus
+            vite que la base (études de désentraînement). L'acquis est comparé à un repère : la dose par semaine qu'une
+            préparation de cette course demande ({{ v.demand }}), proportionnée à ton ambition. Une seule séance est plafonnée
+            (au-delà de 2 h 30 de base ou 2 h de durabilité, un quart seulement) : une sortie de 10 h ne vaut pas dix semaines
+            de footing. Le niveau monte vite puis
+            plafonne (la moitié du repère vaut déjà 61 %, le repère tenu chaque semaine 100 %) : doubler les footings ne double
+            pas la base. Les poids de chaque qualité sont fixes, tirés de la littérature (part aérobie selon la distance,
+            durabilité des longues distances) ; en trail, montée et descente pèsent selon le dénivelé par km.</p>
+        </details>
+      </section>
     }
   `,
   styles: `
@@ -110,18 +101,12 @@ const DAY = 86_400_000;
     .before { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--text-primary); opacity: 0.75; border-radius: 1px; }
     .legend { margin: 0.75rem 0 0; font-size: 0.82rem; display: flex; align-items: center; gap: 0.5rem; }
     .legend .before { position: static; display: inline-block; }
-    .mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; font-size: 0.8rem; }
-    .mini li { display: grid; grid-template-columns: minmax(0, 1fr) 45%; align-items: center; gap: 0.5rem; }
-    .mini li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .mini .bar { height: 6px; }
-    .mini .bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent-fill); }
     .section > .card + .card, .section > .card + details { margin-top: 0.75rem; }
     a { color: var(--accent-text); }
   `,
 })
 export class QualitiesSection {
   private readonly sci = inject(ScienceService);
-  readonly compact = input(false);
   protected readonly info = QUALITY_INFO;
   protected readonly pct = pct;
   protected readonly dayLabel = dayLabel;
@@ -147,7 +132,6 @@ export class QualitiesSection {
       overall: report.overall,
       overallBefore: report.overallBefore,
       demand: report.demand.profile,
-      short: `${pct(report.overall)} des qualités${goal ? ` pour ${goal.name}` : ' (repères d\'un 10 km)'}${weak ? ` · à renforcer : ${label(weak.quality).replace(/^./, (c) => c.toLowerCase())}` : ''}.`,
       verdict: `${lead} : ${pct(report.overall)} des qualités. ${strongText ? strongText.replace(/^./, (c) => c.toUpperCase()) + ' ; ' + weakText : weakText.replace(/^./, (c) => c.toUpperCase())}.`,
     };
   });

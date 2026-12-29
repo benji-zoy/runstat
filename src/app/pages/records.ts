@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Activity } from '../core/models';
 import { DataService } from '../core/data.service';
 import { SubTab, SubTabsComponent } from '../ui/subtabs';
@@ -49,15 +49,6 @@ const EFFORT_LABELS: Record<number, string> = {
   imports: [SubTabsComponent],
   selector: 'app-records',
   template: `
-    @if (compact()) {
-      <dl class="mini-records">
-        @for (e of keyEfforts(); track e.label) {
-          <div><dt>{{ e.label }}</dt><dd>{{ clock(e.time) }}</dd></div>
-        } @empty {
-          <p class="verdict">Pas encore de record mesuré.</p>
-        }
-      </dl>
-    } @else {
     <div class="toolbar">
       <app-subtabs #st [tabs]="subtabs" param="onglet" variant="segment" />
       @if (st.current() !== 'annees') {
@@ -73,7 +64,7 @@ const EFFORT_LABELS: Record<number, string> = {
     @switch (st.current()) {
       @case ('sorties') {
     <section class="section">
-      <h2>Records personnels <small>{{ year() ? 'en ' + year() : 'depuis le début' }}</small></h2>
+      <h2 id="records">Records personnels <small>{{ year() ? 'en ' + year() : 'depuis le début' }}</small></h2>
       <div class="grid podiums">
         @for (c of podiums(); track c.key) {
           <div class="card podium">
@@ -113,7 +104,7 @@ const EFFORT_LABELS: Record<number, string> = {
       @case ('segments') {
     <section class="section">
       <div class="sec-head">
-        <h2>Meilleurs efforts <small>{{ year() ? 'en ' + year() : 'depuis le début' }} · meilleur passage sur la distance, n'importe où dans une sortie</small></h2>
+        <h2 id="segments">Meilleurs efforts <small>{{ year() ? 'en ' + year() : 'depuis le début' }} · meilleur passage sur la distance, n'importe où dans une sortie</small></h2>
         <div class="seg" role="group" aria-label="Mesure">
           <button type="button" [class.active]="!adjusted()" (click)="adjusted.set(false)">Chrono</button>
           <button type="button" [class.active]="adjusted()" (click)="adjusted.set(true)">Ajusté à la pente</button>
@@ -139,7 +130,7 @@ const EFFORT_LABELS: Record<number, string> = {
         </table></div>
         <p class="muted note">
           Meilleurs passages sur les fichiers FIT, avec l'allure ajustée à la pente (GAP, Minetti) : une montée compte comme
-          un effort sur le plat équivalent. La colonne 16 semaines alimente la vitesse critique (Performance › Potentiel).
+          un effort sur le plat équivalent. La colonne 16 semaines alimente la vitesse critique (Comprendre › Que puis-je viser ?).
         </p>
       </div>
       } @else {
@@ -170,7 +161,7 @@ const EFFORT_LABELS: Record<number, string> = {
       }
       @case ('annees') {
     <section class="section">
-      <h2>Année par année <small>le meilleur de chaque année, en orange le meilleur de tous</small></h2>
+      <h2 id="annees">Année par année <small>le meilleur de chaque année, en orange le meilleur de tous</small></h2>
       <div class="card scroll">
         <table>
           <thead>
@@ -195,9 +186,6 @@ const EFFORT_LABELS: Record<number, string> = {
       </div>
     </section>
       }
-    }
-
-    
     }
   `,
   styles: `
@@ -228,8 +216,6 @@ const EFFORT_LABELS: Record<number, string> = {
   `,
 })
 export class RecordsPage {
-  /** Carte de Comprendre : le constat en une phrase et une vignette, sans le détail */
-  readonly compact = input(false);
   protected readonly subtabs: SubTab[] = [
     { id: 'sorties', label: 'Sorties' },
     { id: 'segments', label: 'Segments' },
@@ -331,11 +317,4 @@ export class RecordsPage {
       ...efforts,
     ];
   });
-
-  /** Carte : meilleur passage de tous les temps sur les distances de référence */
-  protected readonly keyEfforts = computed(() =>
-    EFFORT_DISTANCES.filter((e) => [5000, 10000, 21097.5, 42195].includes(e.m))
-      .map((e) => ({ label: e.label, time: topEfforts(this.store.activities(), e, 1)[0]?.time ?? null }))
-      .filter((e): e is { label: string; time: number } => e.time !== null),
-  );
 }

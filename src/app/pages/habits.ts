@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
 import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
@@ -25,17 +25,11 @@ const bar = (color: string = C.s1) => ({
   selector: 'app-habits',
   imports: [PeriodNavComponent, ChartComponent, SubTabsComponent],
   template: `
-    @if (compact()) {
-      <p class="verdict">{{ acts().length ? profile().title : 'Pas encore de sortie sur la période.' }}</p>
-      @if (acts().length) {
-        <app-chart [config]="weekdayChart()" [mini]="true" />
-      }
-    } @else {
     <app-period-nav />
 
     @if (acts().length) {
       <section class="section">
-        <div class="card profile">
+        <div class="card profile" id="profil-habitudes">
           <span class="label">Ton profil {{ ps.period().phrase }}</span>
           <span class="display title">{{ profile().title }}</span>
           <ul>
@@ -53,7 +47,7 @@ const bar = (color: string = C.s1) => ({
       <section class="section">
         <h2>Quand cours-tu ?</h2>
         <div class="card">
-          <h3>Heure de départ × jour de la semaine</h3>
+          <h3 id="heures">Heure de départ × jour de la semaine</h3>
           <div class="punch-wrap">
             <div class="punch">
               <span></span>
@@ -85,7 +79,7 @@ const bar = (color: string = C.s1) => ({
         </div>
 
         <div class="card">
-          <h3>Jours de la semaine</h3>
+          <h3 id="jours">Jours de la semaine</h3>
           <app-chart [config]="weekdayChart()" />
         </div>
       </section>
@@ -95,16 +89,16 @@ const bar = (color: string = C.s1) => ({
         <h2>Comment cours-tu ?</h2>
         <div class="two">
           <div class="card">
-            <h3>Distribution des distances</h3>
+            <h3 id="distances">Distribution des distances</h3>
             <app-chart [config]="distChart()" />
           </div>
           <div class="card">
-            <h3>Distribution des allures <small class="muted">· hors tapis</small></h3>
+            <h3 id="distribution-allures">Distribution des allures <small class="muted">· hors tapis</small></h3>
             <app-chart [config]="paceChart()" />
           </div>
         </div>
         <div class="card">
-          <h3>Distance × allure <small class="muted">· chaque point est une sortie</small></h3>
+          <h3 id="distance-allure">Distance × allure <small class="muted">· chaque point est une sortie</small></h3>
           <app-chart [config]="scatter()" style="--chart-h: 320px" />
         </div>
       </section>
@@ -112,7 +106,6 @@ const bar = (color: string = C.s1) => ({
       }
     } @else {
       <p class="muted empty">Aucune sortie sur cette période.</p>
-    }
     }
   `,
   styles: `
@@ -139,8 +132,6 @@ const bar = (color: string = C.s1) => ({
   `,
 })
 export class HabitsPage {
-  /** Carte de Comprendre : le constat en une phrase et une vignette, sans le détail */
-  readonly compact = input(false);
   private readonly store = inject(DataService);
   protected readonly subtabs: SubTab[] = [
     { id: 'quand', label: 'Quand' },

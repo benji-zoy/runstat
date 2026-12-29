@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
 import { DataService } from '../core/data.service';
 import { PeriodService } from '../core/period.service';
@@ -18,15 +18,9 @@ const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord 
   selector: 'app-recovery',
   imports: [ChartComponent],
   template: `
-    @if (compact()) {
-      <p class="verdict">{{ verdict() }}</p>
-      @if (hrvNow()) {
-        <app-chart [config]="hrvChart()" [mini]="true" />
-      }
-    } @else {
     @if (health(); as h) {
       <section class="section">
-        <h2>Récupération <small>{{ sci.healthLabel() }} · {{ importedAt() }}</small></h2>
+        <h2 id="recuperation">Récupération <small>{{ sci.healthLabel() }} · {{ importedAt() }}</small></h2>
 
         <div class="grid cards">
           @if (today(); as t) {
@@ -70,21 +64,21 @@ const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord 
 
         <div class="two">
           <div class="card">
-            <h3>VFC nocturne <small class="muted">· bande = ta base ± 1 écart-type</small></h3>
+            <h3 id="vfc">VFC nocturne <small class="muted">· bande = ta base ± 1 écart-type</small></h3>
             <app-chart [config]="hrvChart()" />
           </div>
           <div class="card">
-            <h3>FC de repos</h3>
+            <h3 id="fc-repos">FC de repos</h3>
             <app-chart [config]="rhrChart()" />
           </div>
         </div>
 
         <div class="card">
-          <h3>Sommeil <small class="muted">· durée par nuit, dont sommeil profond</small></h3>
+          <h3 id="sommeil">Sommeil <small class="muted">· durée par nuit, dont sommeil profond</small></h3>
           <app-chart [config]="sleepChart()" />
         </div>
 
-        <h3 class="sub">Ce qui influence ta forme <small class="muted">· analyse exploratoire sur {{ days() }} jours</small></h3>
+        <h3 class="sub" id="influences">Ce qui influence ta forme <small class="muted">· analyse exploratoire sur {{ days() }} jours</small></h3>
         <div class="grid three">
           <div class="card">
             <h4>Efficacité selon la nuit précédente</h4>
@@ -100,19 +94,18 @@ const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord 
           </div>
         </div>
         <p class="muted small">
-          Efficacité = vitesse / FC des sorties d'endurance comparables, en écart à leur référence habituelle (voir Labo).
+          Efficacité = vitesse / FC des sorties d'endurance comparables, en écart à leur référence habituelle (voir Comprendre › Est-ce que je progresse ?).
           Les barres indiquent le nombre de jours (n) : avec quelques mois de données, ce sont des tendances, pas des
           certitudes.
         </p>
 
         @if (weightChart(); as w) {
           <div class="card">
-            <h3>Poids <small class="muted">· moyenne mensuelle (Withings, Coros, Samsung)</small></h3>
+            <h3 id="poids">Poids <small class="muted">· moyenne mensuelle (Withings, Coros, Samsung)</small></h3>
             <app-chart [config]="w" style="--chart-h: 220px" />
           </div>
         }
       </section>
-    }
     }
   `,
   styles: `
@@ -139,8 +132,6 @@ const hm = (min: number) => duration(min * 60); // arrondi à la minute d'abord 
   `,
 })
 export class RecoveryComponent {
-  /** Carte de Comprendre : le constat en une phrase et une vignette, sans le détail */
-  readonly compact = input(false);
   private readonly store = inject(DataService);
   protected readonly sci = inject(ScienceService);
   private readonly todayDate = inject(PeriodService).today;
@@ -325,18 +316,5 @@ export class RecoveryComponent {
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${num(c.parsed.y ?? 0, 1)} kg` } } },
       },
     };
-  });
-
-  /** Phrase de la carte : VFC, FC de repos et sommeil des 7 derniers jours */
-  protected readonly verdict = computed(() => {
-    if (!this.health()) return 'Pas de données de santé : connecte Google Health ou COROS dans les réglages.';
-    const hrv = this.hrvState(), rhr = this.rhrState(), debt = this.debt(), ready = this.readiness();
-    const parts = [
-      ready ? `Préparation ${ready.score}/100${ready.estimated ? ' (estimée)' : ''}` : null,
-      hrv ? `VFC ${hrv.label.toLowerCase()}` : null,
-      rhr ? `FC de repos ${rhr.label.toLowerCase()}` : null,
-      debt ? `sommeil ${hm(debt.avg)} en moyenne` : null,
-    ].filter((p): p is string => !!p);
-    return parts.length ? parts.join(' · ') : 'Pas encore assez de nuits pour une base fiable.';
   });
 }

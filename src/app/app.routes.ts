@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { ActivatedRouteSnapshot, Router, Routes, UrlTree } from '@angular/router';
 import { IconName } from './ui/icon';
-import { topicById } from './core/topics';
+import { questionById, souvenirById, topicPlace } from './core/topics';
 
 export interface Tab {
   path: string;
@@ -115,6 +115,15 @@ function coursesUrl({ queryParams }: { queryParams: Record<string, string> }): U
   return router.createUrlTree(['/plan'], { queryParams: { ...rest, section: 'courses' } });
 }
 
+/** Les anciens sujets de Comprendre sont des sous-onglets de leur question (`/comprendre/charge` → `/comprendre/forme?section=charge`) */
+function topicGuard({ params, queryParams, fragment }: ActivatedRouteSnapshot): true | UrlTree {
+  const place = topicPlace(params['sujet']);
+  const router = inject(Router);
+  if (!place) return router.createUrlTree(['/comprendre']);
+  if (place.sujet === params['sujet']) return true;
+  return router.createUrlTree(['/comprendre', place.sujet], { queryParams: { ...queryParams, section: place.section }, fragment: fragment ?? undefined });
+}
+
 function legacy(old: string) {
   return (route: { queryParams: Record<string, string> }): UrlTree => {
     const { section, ...rest } = route.queryParams;
@@ -149,9 +158,11 @@ export const routes: Routes = [
   { path: 'courses/:id', title: 'Course · RunStat', loadComponent: () => import('./pages/goal').then((m) => m.GoalPage) },
   { path: 'cycles/:id', title: 'Cycle · RunStat', loadComponent: () => import('./pages/cycle').then((m) => m.CyclePage) },
   { path: 'comprendre', title: 'Comprendre · RunStat', loadComponent: () => import('./pages/understand').then((m) => m.UnderstandPage) },
+  { path: 'comprendre/analyses', title: 'Toutes les analyses · RunStat', loadComponent: () => import('./pages/analyses').then((m) => m.AnalysesPage) },
   {
     path: 'comprendre/:sujet',
-    title: (route) => `${topicById(route.paramMap.get('sujet'))?.question ?? 'Comprendre'} · RunStat`,
+    title: ({ params }) => `${questionById(params['sujet'])?.question ?? souvenirById(params['sujet'])?.label} · RunStat`,
+    canActivate: [topicGuard],
     loadComponent: () => import('./pages/topic').then((m) => m.TopicPage),
   },
   { path: 'sortie/:id', title: 'Sortie · RunStat', loadComponent: () => import('./pages/run').then((m) => m.RunPage) },

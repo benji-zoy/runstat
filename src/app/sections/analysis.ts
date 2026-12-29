@@ -1,12 +1,16 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ChartConfiguration } from 'chart.js';
+import { AnswersService, efTrend, formTrend, intensityOf, loadState, progressOf } from '../core/answers';
 import { DataService } from '../core/data.service';
+import { DisplayService } from '../core/display.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import {
-  SESSION_TYPES, SessionType, acwr, bestEfforts, dailyLoads, efSeries, foster, heatAdjustedPace, heatPenalty, marathonShape,
-  raceDistance, lastMarathonRace, polarizationIndex, riegel, tanda, wallAnalysis, theilSen, timeForVdot, trimp, vdot, vickers, vo2maxCurve,
+  SESSION_TYPES, SessionType, acwr, dailyLoads, efSeries, foster, heatAdjustedPace, heatPenalty, marathonShape,
+  raceDistance, lastMarathonRace, polarizationIndex, riegel, tanda, wallAnalysis, timeForVdot, trimp, vdot, vickers, vo2maxCurve,
 } from '../core/science';
 import { addDays, isoDay, monthly, parseDay, startOfWeek, weekly } from '../core/stats';
 import { freshnessState, pmc } from '../core/insights';
@@ -53,8 +57,7 @@ const LOAD_STATUS: Record<string, { label: string; tone: 'good' | 'neutral' | 'w
 };
 
 /**
- * Vues d'analyse, chacune rangée dans l'espace qui répond à sa question :
- * Performance › Potentiel, Profil, Durabilité ; Forme › Charge, Efficacité ; Entraînement › Séances.
+ * Vues d'analyse, un sous-onglet de Comprendre chacune (core/topics.ts). Les `id` du gabarit sont les ancres de « Toutes les analyses ».
  */
 export type AnalysisView = 'predictions' | 'matrice' | 'efficacite' | 'durabilite' | 'charge' | 'seances';
 const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: '2-digit' });
@@ -67,13 +70,15 @@ const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: '2-dig
 })
 export class AnalysisSection {
   readonly view = input.required<AnalysisView>();
-  /** Carte de Comprendre : constat en une phrase et graphique en vignette, sans le détail */
-  readonly compact = input(false);
 
   protected readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
   protected readonly sci = inject(ScienceService);
-
+  private readonly answers = inject(AnswersService);
+  private readonly display = inject(DisplayService);
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment);
+  /** Analyse d'expert : cachée en affichage Simple, sauf si on y vient par « Toutes les analyses » */
+  protected readonly shown = (id: string) => this.display.expert() || this.fragment() === id;
 
   protected readonly clock = clock;
   protected readonly pace = pace;
@@ -230,10 +235,7 @@ export class AnalysisSection {
 
   private readonly formCurve = computed(() => vo2maxCurve(this.acts(), this.ath(), this.today));
   protected readonly formNow = computed(() => this.formCurve().at(-1)?.value ?? null);
-  protected readonly formTrend = computed(() => {
-    const c = this.formCurve().filter((p) => Math.round((this.today.getTime() - p.date.getTime()) / 86_400_000) <= 182);
-    return c.length > 4 ? theilSen(c.map((p) => ({ x: p.date.getTime() / 86_400_000, y: p.value }))) * 30 : null;
-  });
+  protected readonly formTrend = computed(() => formTrend(this.formCurve(), this.today));
 
   /** VO2max de la montre jour par jour (historique EvoLab COROS) : courbe et évolution sur 12 mois */
   private readonly watchVo2 = computed(() => (this.sci.caps().corosFitness ? (this.store.data()?.evolab ?? []) : []));
@@ -319,13 +321,7 @@ export class AnalysisSection {
   });
 
   protected readonly ef = computed(() => efSeries(this.acts(), this.sci.types()));
-  protected readonly efTrend = computed(() => {
-    const pts = this.ef().filter((p) => Math.round((this.today.getTime() - parseDay(p.activity.date).getTime()) / 86_400_000) <= 365);
-    if (pts.length < 6) return null;
-    const slope = theilSen(pts.map((p) => ({ x: parseDay(p.activity.date).getTime() / 86_400_000, y: p.ef })));
-    const mean = pts.reduce((s, p) => s + p.ef, 0) / pts.length;
-    return (slope * 91) / mean * 100;
-  });
+  protected readonly efTrend = computed(() => efTrend(this.ef(), this.today));
   protected readonly anomalies = computed(() => this.ef().filter((p) => p.z < -2.5).reverse().slice(0, 8));
 
   protected readonly efChart = computed<ChartConfiguration>(() => {
@@ -679,7 +675,7 @@ export class AnalysisSection {
 
   protected readonly weeklyLoad = computed<ChartConfiguration>(() => {
     const weeks = this.loadWeeks26();
-    const mono = this.showMonotony();
+    const mono = this.showMonotony() && this.shown('monotonie');
     return {
       type: 'bar',
       data: {
@@ -905,32 +901,6 @@ export class AnalysisSection {
   // Résumés « En bref » de chaque sous-onglet, calculés sur les mêmes données que les graphiques
   // -------------------------------------------------------------------------
 
-  /** Vignette de la carte : le graphique le plus parlant de chaque vue */
-  protected readonly miniChart = computed<ChartConfiguration | null>(() => {
-    switch (this.view()) {
-      case 'predictions': return this.curveChart();
-      case 'efficacite': return this.efChart();
-      case 'durabilite': return this.durCurveChart();
-      case 'charge': return this.pmcChart();
-      case 'seances': return this.typesChart();
-      case 'matrice': return null;
-    }
-  });
-
-  /** Radar en vignette (Runner Matrix) : six branches, score 0-100 par rapport à ton historique */
-  protected readonly radar = computed(() => {
-    const branches = this.sci.matrix().branches;
-    if (!branches.some((b) => b.score !== null)) return null;
-    const pt = (i: number, r: number) => {
-      const a = -Math.PI / 2 + (i * 2 * Math.PI) / branches.length;
-      return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
-    };
-    return {
-      frame: branches.map((_, i) => pt(i, 52)).join(' '),
-      shape: branches.map((b, i) => pt(i, 8 + ((b.score ?? 0) / 100) * 44)).join(' '),
-    };
-  });
-
   protected readonly brief = computed<LabSummary | null>(() => {
     switch (this.view()) {
       case 'predictions': return this.sumPredictions();
@@ -979,7 +949,7 @@ export class AnalysisSection {
     const rows = this.predictions();
     const models = (r: (typeof rows)[number]) =>
       [r.coros, r.vdot, r.riegelPerso ?? r.riegel, r.cs, r.vickers, r.tanda].filter((x): x is number => !!x);
-    const semi = models(rows[2]), marathon = models(rows[3]);
+    const semi = models(rows[2]);
     const points: string[] = [`Référence : ${ref.label} (${this.fmt(ref.date)}), VDOT ${num(ref.vdot, 1)}.`];
     if (semi.length > 1) {
       const spread = Math.max(...semi) / Math.min(...semi) - 1;
@@ -989,7 +959,7 @@ export class AnalysisSection {
       );
     }
     const k = this.sci.exponent()?.k;
-    if (k) {
+    if (k && this.shown('exposant')) {
       points.push(
         `Exposant de fatigue pondéré ${fixed(k, 2)} (amateur moyen ≈ 1,07) : ` +
           (k > 1.09 ? 'tu perds plus que la moyenne quand la distance s\'allonge, l\'endurance est ton principal levier.'
@@ -1000,17 +970,14 @@ export class AnalysisSection {
     if (cs) points.push(`Vitesse critique ${pace(1000 / cs.cs)} /km (D′ ${num(cs.dPrime)} m) d'après ${cs.points.length} meilleurs efforts des 16 dernières semaines.`);
     const sh = this.shape();
     if (sh) points.push(`Marathon shape ${num(sh.shape)} % : ${sh.shape >= 100 ? 'volume et sorties longues suffisants pour le marathon prédit.' : `il manque du volume (${num(sh.weekly)} km/sem pour ${num(sh.weeklyTarget)} visés) ou des sorties longues pour tenir le marathon prédit.`}`);
-    return {
-      title: `Niveau actuel : semi ≈ ${semi.length ? clock(median(semi)) : '–'}, marathon ≈ ${marathon.length ? clock(median(marathon)) : '–'}`,
-      points,
-    };
+    // Les chronos de la question « Que puis-je viser ? » : un seul niveau annoncé, le tableau montre l'écart entre les modèles
+    const t = this.answers.times();
+    return { title: `Niveau actuel : semi ≈ ${t.semi ? clock(t.semi) : '–'}, marathon ≈ ${t.marathon ? clock(t.marathon) : '–'}`, points };
   });
 
   private readonly sumForm = computed<LabSummary | null>(() => {
     const trend = this.formTrend(), ef = this.efTrend(), now = this.formNow();
     if (now === null && ef === null) return null;
-    const up = (ef ?? 0) > 0.5 || (trend ?? 0) > 0.2;
-    const down = (ef ?? 0) < -0.5 || (trend ?? 0) < -0.2;
     const points: string[] = [];
     if (ef !== null) {
       points.push(`Efficacité en endurance ${ef >= 0 ? '+' : '−'}${num(Math.abs(ef), 1)} % par trimestre sur 12 mois : ${ef >= 0 ? 'tu cours plus vite à FC égale.' : 'à FC égale, tu cours moins vite qu\'avant.'}`);
@@ -1027,7 +994,8 @@ export class AnalysisSection {
     if (vo2 && watch) points.push(`VO2max de la montre ${vo2}, ${watch.delta > 0 ? '+' : watch.delta < 0 ? '−' : '±'}${num(Math.abs(watch.delta), 0)} en ${watch.months} mois.`);
     const ref = this.best();
     if (vo2 && ref) points.push(`VO2max Coros ${vo2} contre VDOT ${num(ref.vdot, 1)} en course : l'écart entre le moteur et la performance réelle est normal, il se réduit avec l'économie de course.`);
-    return { title: up && !down ? 'Ta forme progresse' : down && !up ? 'Ta forme marque le pas' : 'Forme stable', points };
+    const state = progressOf(ef, trend);
+    return { title: state === 'up' ? 'Ta forme progresse' : state === 'down' ? 'Ta forme marque le pas' : state ? 'Forme stable' : 'Pas encore assez de recul', points };
   });
 
   private readonly sumDurability = computed<LabSummary | null>(() => {
@@ -1035,7 +1003,7 @@ export class AnalysisSection {
     if (!d.runs.length) return null;
     const points: string[] = [];
     const dec = this.decoupled().slice(-10).map((a) => a.fit!.decoupling!);
-    if (dec.length >= 3) {
+    if (dec.length >= 3 && this.shown('decouplage')) {
       const m = median(dec);
       points.push(`Découplage médian ${num(m, 1)} % sur tes ${dec.length} dernières sorties faciles : ${m < 5 ? 'bonne endurance aérobie.' : m < 10 ? 'à surveiller, ralentis un peu en endurance fondamentale.' : 'ces sorties dépassent ton seuil aérobie.'}`);
     }
@@ -1058,7 +1026,6 @@ export class AnalysisSection {
   });
 
   private readonly sumLoad = computed<LabSummary | null>(() => {
-    const z = this.zonesTotal();
     const daily = dailyLoads(this.acts(), addDays(this.today, -240), this.today, (a) => a.trainingLoad ?? null);
     const ratios = acwr(daily);
     const reading = acwrReading(ratios, daily);
@@ -1070,15 +1037,12 @@ export class AnalysisSection {
     const points: string[] = [];
     const now = this.pmcNow();
     if (now) points.push(`Fraîcheur ${now.tsb > 0 ? '+' : ''}${num(now.tsb)} (forme ${num(now.ctl)}, fatigue ${num(now.atl)}) : ${this.freshness().text.toLowerCase()}`);
-    if (this.zonesByMonth().length) {
-      points.push(`Répartition ${z.model} : ${num(z.pct[0])} % facile, ${num(z.pct[1])} % modéré, ${num(z.pct[2])} % intense ${z.pct[0] >= 75 ? '(proche du 80/20 recommandé).' : '(moins de 75 % en facile : le 80/20 laisserait plus de place à la récupération).'}`);
-    }
     if (reading?.stale) {
       points.push(`Aucune charge enregistrée depuis ${reading.idleDays} jours : le ratio aigu / chronique (${num(ratio, 2)}) ne mesure plus que cet arrêt, il valait ${num(reading.atLastData, 2)} à ta dernière sortie. Synchronise pour le mettre à jour.`);
-    } else points.push(`Ratio charge aiguë / chronique ${num(ratio, 2)} : ${ratio > 1.5 ? 'hausse brutale, prudence.' : ratio > 1.3 ? 'charge en nette hausse.' : ratio < 0.8 ? 'charge en baisse (affûtage ou repos).' : 'progression maîtrisée.'}`);
-    if (last && mean) points.push(`Semaine dernière : charge ${num(last.load)} (${last.load >= mean ? '+' : '−'}${num(Math.abs(last.load / mean - 1) * 100)} % par rapport aux 4 précédentes), monotonie ${num(last.monotony, 2)}${last.monotony > 1.5 ? ' : alterne davantage jours durs et faciles.' : '.'}`);
+    } else if (reading) points.push(`Ratio charge aiguë / chronique ${num(ratio, 2)} : ${loadState(reading).text}`);
+    if (last && mean) points.push(`Semaine dernière : charge ${num(last.load)} (${last.load >= mean ? '+' : '−'}${num(Math.abs(last.load / mean - 1) * 100)} % par rapport aux 4 précédentes)${this.shown('monotonie') ? `, monotonie ${num(last.monotony, 2)}` : ''}${last.monotony > 1.5 ? ' : alterne davantage jours durs et faciles.' : '.'}`);
     return {
-      title: reading?.stale ? `Pas de charge depuis ${reading.idleDays} jours` : ratio > 1.5 ? 'Charge en forte hausse' : ratio > 1.3 ? 'Charge en hausse' : ratio < 0.8 ? 'Charge en baisse' : 'Charge maîtrisée',
+      title: reading ? loadState(reading).title : 'Pas encore assez de données',
       points,
     };
   });
@@ -1106,23 +1070,20 @@ export class AnalysisSection {
   });
 
   private readonly sumTypes = computed<LabSummary | null>(() => {
-    const recent = this.acts().filter((a) => Math.round((this.today.getTime() - parseDay(a.date).getTime()) / 86_400_000) < 56);
+    const { recent, counts, hard, pct: hardPct, dose } = intensityOf(this.acts(), this.sci.types(), this.today);
     if (!recent.length) return null;
-    const counts = new Map<SessionType, number>();
-    for (const a of recent) {
-      const t = this.sci.types().get(a.id) ?? 'easy';
-      counts.set(t, (counts.get(t) ?? 0) + 1);
-    }
     const n = (t: SessionType) => counts.get(t) ?? 0;
-    const hard = n('interval') + n('tempo') + n('race');
-    const hardPct = (hard / recent.length) * 100;
+    const z = this.zonesTotal();
     const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
     return {
       title: `${recent.length} sorties en 8 semaines, ${num(100 - hardPct)} % sans intensité`,
       points: [
         `Séance la plus fréquente : ${SESSION_TYPES[top[0]].label.toLowerCase()} (${top[1]}).`,
-        `${hard} séance${hard > 1 ? 's' : ''} intense${hard > 1 ? 's' : ''} (fractionné, tempo, course), soit ${num(hardPct)} % : ${hardPct > 25 ? 'beaucoup, garde des jours vraiment faciles autour.' : hardPct < 8 ? 'très peu, une séance de qualité par semaine suffirait à progresser.' : 'dosage équilibré.'}`,
+        `${hard} séance${hard > 1 ? 's' : ''} intense${hard > 1 ? 's' : ''} (fractionné, tempo, course), soit ${num(hardPct)} % : ${dose === 'high' ? 'beaucoup, garde des jours vraiment faciles autour.' : dose === 'low' ? 'très peu, une séance de qualité par semaine suffirait à progresser.' : 'dosage équilibré.'}`,
         `${n('long')} sortie${n('long') > 1 ? 's' : ''} longue${n('long') > 1 ? 's' : ''} et ${n('trail')} trail${n('trail') > 1 ? 's' : ''} sur la période.`,
+        ...(this.zonesByMonth().length
+          ? [`Depuis ton premier fichier FIT, répartition ${z.model} : ${num(z.pct[0])} % facile, ${num(z.pct[1])} % modéré, ${num(z.pct[2])} % intense ${z.pct[0] >= 75 ? '(proche du 80/20 recommandé).' : '(moins de 75 % en facile : le 80/20 laisserait plus de place à la récupération).'}`]
+          : []),
       ],
     };
   });

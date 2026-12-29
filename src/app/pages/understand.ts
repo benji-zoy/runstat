@@ -1,104 +1,61 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DataService } from '../core/data.service';
-import { ScienceService } from '../core/science.service';
-import { TOPIC_GROUPS, Topic } from '../core/topics';
-import { clock } from '../core/format';
-import { AnalysisSection } from '../sections/analysis';
-import { RecoveryComponent } from '../sections/recovery';
-import { RaceStandingSection } from '../sections/race-standing';
-import { PlacesSection } from '../sections/places';
-import { QualitiesSection } from '../sections/qualities';
-import { HabitsPage } from './habits';
-import { RecordsPage } from './records';
+import { AnswersService } from '../core/answers';
+import { QUESTIONS } from '../core/topics';
 import { IconComponent } from '../ui/icon';
+import { SparkComponent } from '../ui/spark';
 
-/**
- * Comprendre : toutes les analyses en petites cartes, une question chacune, avec le constat et une vignette.
- * Une carte ouvre la page de la question (graphiques en grand, méthode).
- */
+/** Comprendre : cinq questions, une réponse chacune ; la carte ouvre la question avec ses analyses. */
 @Component({
   selector: 'app-understand',
-  imports: [RouterLink, IconComponent, AnalysisSection, RecoveryComponent, RaceStandingSection, PlacesSection, QualitiesSection, HabitsPage, RecordsPage],
+  imports: [RouterLink, IconComponent, SparkComponent],
   template: `
     <header class="page-head">
       <h1>Comprendre</h1>
-      <p class="lede">Une question par carte. Touche-la pour le détail, les graphiques en grand et la méthode.</p>
+      <p class="lede">Cinq questions, une réponse chacune.</p>
     </header>
 
-    @for (g of groups(); track g.label) {
-      <section class="section">
-        <h2>{{ g.label }}</h2>
-        <div class="tiles">
-          @for (t of g.topics; track t.id) {
-            <a class="card tile" [routerLink]="t.link ?? '/comprendre/' + t.id">
-              <h3>{{ t.question }}</h3>
-              <div class="body">
-                @switch (t.id) {
-                  @case ('pret') {
-                    @if (nextGoal(); as e) {
-                      <p class="verdict">{{ e.goal.name }} · {{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</p>
-                      <div class="race">
-                        <span class="big">{{ clock(e.predicted) }}</span>
-                        <span class="muted">confiance {{ e.index }}{{ e.goal.targetSec ? ' %' : '/100' }} · {{ e.verdict.label.toLowerCase() }}</span>
-                      </div>
-                      <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-                    } @else {
-                      <p class="verdict">Pas de course prévue : ajoute ton prochain objectif dans Courses.</p>
-                    }
-                  }
-                  @case ('potentiel') { <app-analysis view="predictions" [compact]="true" /> }
-                  @case ('records') { <app-records [compact]="true" /> }
-                  @case ('classements') { <app-race-standing [compact]="true" /> }
-                  @case ('recuperation') { <app-recovery [compact]="true" /> }
-                  @case ('charge') { <app-analysis view="charge" [compact]="true" /> }
-                  @case ('progres') { <app-analysis view="efficacite" [compact]="true" /> }
-                  @case ('endurance') { <app-analysis view="durabilite" [compact]="true" /> }
-                  @case ('seances') { <app-analysis view="seances" [compact]="true" /> }
-                  @case ('qualites') { <app-qualities [compact]="true" /> }
-                  @case ('habitudes') { <app-habits [compact]="true" /> }
-                  @case ('carte') { <app-places [compact]="true" /> }
-                  @case ('profil') { <app-analysis view="matrice" [compact]="true" /> }
-                }
-              </div>
-              <span class="more">{{ t.link ? 'Plan de course' : 'Détail' }} <app-icon name="arrow" /></span>
-            </a>
-          }
+    <div class="cards">
+      @for (q of questions; track q.id) {
+        @let a = answers.answer(q.id);
+        <a class="card question" [routerLink]="'/comprendre/' + q.id">
+          <div class="text">
+            <h2>{{ q.question }}</h2>
+            <span class="answer" [class.warning]="a.warning" [class.unknown]="!a.known">{{ a.title }}</span>
+            <span class="reason">{{ a.reason }}</span>
+          </div>
+          @if (a.spark; as s) { <app-spark [spark]="s" /> }
+        </a>
+      }
+      <a class="card all" routerLink="/comprendre/analyses">
+        <app-icon name="list" />
+        <div class="text">
+          <b>Toutes les analyses</b>
+          <span class="reason">Chaque graphique, sans passer par les questions</span>
         </div>
-      </section>
-    }
+        <app-icon name="arrow" />
+      </a>
+    </div>
   `,
   styles: `
-    /* Deux colonnes partout : un thème a 3 à 4 questions, une carte impaire en fin de thème prend toute la largeur */
-    .tiles { display: grid; gap: 0.75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .tile { display: grid; grid-template-rows: auto 1fr auto; gap: 0.6rem; color: inherit; text-decoration: none; }
-    .tile:focus-visible { outline-offset: 3px; }
-    .tile h3 { font-size: var(--fs-base); line-height: 1.25; }
-    .body { display: grid; align-content: start; gap: 0.5rem; min-width: 0; }
-    .body :is(app-analysis, app-records, app-race-standing, app-recovery, app-habits, app-places, app-qualities) { display: grid; gap: 0.5rem; min-width: 0; }
-    .body .verdict { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .race { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; }
-    .race .big { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-3xl); line-height: 1; font-variant-numeric: tabular-nums; }
-    .race .muted { font-size: var(--fs-s); }
-    .more { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent-text); font-size: var(--fs-s); font-weight: 600; --icon: 0.9rem; }
-    @media (max-width: 600px) {
-      .tiles { gap: 0.6rem; }
-      .tile { padding: 0.85rem; }
-      .tile h3 { font-size: var(--fs-m); }
-      .race .big { font-size: var(--fs-2xl); }
+    .cards { display: grid; gap: 0.9rem; margin-top: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+    .card { display: grid; align-items: center; gap: 1rem; color: inherit; text-decoration: none; }
+    .card:focus-visible { outline-offset: 3px; }
+    .question { grid-template-columns: minmax(0, 1fr) auto; }
+    .text { display: grid; gap: 0.3rem; min-width: 0; }
+    h2 { font: 400 var(--fs-m) var(--font-body); font-stretch: normal; text-transform: none; color: var(--text-muted); }
+    .answer {
+      font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-2xl);
+      line-height: 1.1; text-wrap: balance;
     }
+    .answer.warning { color: var(--warning); }
+    .answer.unknown { color: var(--text-secondary); font-size: var(--fs-xl); }
+    .reason { color: var(--text-secondary); font-size: var(--fs-m); line-height: 1.35; }
+    app-spark { width: 5.5rem; }
+    .all { grid-template-columns: auto minmax(0, 1fr) auto; background: var(--surface-2); }
   `,
 })
 export class UnderstandPage {
-  private readonly store = inject(DataService);
-  private readonly sci = inject(ScienceService);
-  protected readonly clock = clock;
-  protected readonly nextGoal = computed(() => this.sci.firstUpcoming());
-
-  /** Sans source de santé, pas de carte Récupération */
-  protected readonly groups = computed(() => {
-    const health = !!this.store.data()?.health;
-    return TOPIC_GROUPS.map((g) => ({ ...g, topics: g.topics.filter((t: Topic) => health || !t.health) }));
-  });
+  protected readonly answers = inject(AnswersService);
+  protected readonly questions = QUESTIONS;
 }
