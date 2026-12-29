@@ -2,7 +2,7 @@
 
 Dashboard Angular 21 (standalone + signals, Chart.js) alimenté par un snapshot JSON (`public/data/coros.json`, nom historique)
 des données COROS ou Strava (voir Sources).
-Interface en français. Node local : 24.14 → rester sur Angular 21 (le CLI 22 exige Node ≥ 24.15).
+Interface en français. Node : 24.24 dans les conteneurs et la CI, 24.14 sur le poste → rester sur Angular 21 (le CLI 22 exige Node ≥ 24.15).
 `overrides` de `package.json` : vite 7.3.8, undici ≥ 7.30.5, semver 7 ≥ 7.8.6 (failles de l'outillage d'Angular 21, audit du 17 déc.) ;
 à retirer au passage à Angular 22, qui corrige aussi le reste de `npm audit` (tar, glob, minimatch, css-what : outillage seulement,
 `npm audit --omit=dev` = 0).
@@ -143,7 +143,7 @@ autres, ni l'altitude, ni les prévisions, qui restent en heure locale du lieu),
 synchro, voir Synchronisation). Restent en Node : `server.mjs`, `import-health.mjs`, les enveloppes (`run.mjs`, `*.mjs` des clients). Pas de `Blob.stream()` dans le moteur (absent de jsdom) : flux construits à la main.
 - Node exécute les `.ts` directement (**type stripping** de Node 24, sans build) : les scripts importent `#engine/…` (champ `imports`
   de `package.json`), le moteur importe avec l'extension `.ts` (`rewriteRelativeImportExtensions` côté Angular) et reste en syntaxe
-  effaçable (pas d'enum, de namespace ni de propriété de paramètre : `npm run check:engine`). `src/engine/package.json` le déclare en ESM.
+  effaçable (pas d'enum, de namespace ni de propriété de paramètre ; types importés avec `type` : `npm run check:engine`). `src/engine/package.json` le déclare en ESM.
 - `npm run deploy` copie le moteur dans `app/scripts/engine/` et y réécrit `#engine/*` : le YAML de Container Manager ne change pas.
 - Tests : `src/engine/**/*.spec.ts` (`ng test`), sur les données fictives de `scripts/sync/fixtures/engine/` (`sortie.fit` généré par
   `make-fit.mjs`, instances `raw/` COROS + Google et `raw-strava/`, sorties attendues `expected/` produites par l'ancien pipeline Node),
@@ -916,8 +916,8 @@ public par les journaux de certificats), `X-Frame-Options: DENY`, CSP complète 
 coupé en production comme pour Pages ; inclus au
 niveau server et **répété dans chaque location qui a ses propres `add_header`**, sinon nginx ne les hérite pas ; inclusions en `.inc`,
 car nginx charge tout `*.conf` de conf.d au niveau http)) et
-`runstat-sync` (node:24.14-alpine, uid 1026:100, volume `./users`, voir Synchronisation et Comptes). Images à version fixée
-(`nginx:1.29-alpine`), `cap_drop: [ALL]` (nginx garde CHOWN, SETUID, SETGID, NET_BIND_SERVICE), `no-new-privileges`, `pids_limit`,
+`runstat-sync` (node:24.24-alpine, uid 1026:100, volume `./users`, voir Synchronisation et Comptes). Images à version fixée
+(`nginx:1.30-alpine`), `cap_drop: [ALL]` (nginx garde CHOWN, SETUID, SETGID, NET_BIND_SERVICE), `no-new-privileges`, `pids_limit`,
 `mem_limit` (256 Mo nginx, 1 Go sync), `server_tokens off`. `npm run deploy` (`scripts/deploy.sh`) : `ng build`, puis rsync de la config, de
 `dist/runstat/browser/` vers `<destination>/html/` (**sauf `data/`**, produit sur le NAS) et des scripts + `fit-file-parser`
 vers `<destination>/app/` (relus à chaque synchro, sans redémarrage). Destination dans `data-raw/nas.txt` (SSH

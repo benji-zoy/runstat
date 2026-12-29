@@ -2,7 +2,7 @@
 // Spec : docs/spec-rapprochement-plan.md § 5.3 (score de structure) et § 8 (complétion bloc par bloc).
 
 import type { BlockRoles } from './links.ts';
-import { Step, StepPart, parseSteps } from './plan.ts';
+import { type Step, type StepPart, parseSteps } from './plan.ts';
 
 /** Bloc de travail prévu : durée ou distance, cible d'allure (s/km) ou de FC facultative */
 export interface PlannedWork {
