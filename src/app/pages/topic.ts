@@ -1,8 +1,9 @@
-import { Component, afterNextRender, computed, inject } from '@angular/core';
+import { Component, afterNextRender, computed, inject, linkedSignal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, Scroll } from '@angular/router';
 import { AnswersService } from '../core/answers';
 import { DataService } from '../core/data.service';
+import { DisplayService } from '../core/display.service';
 import { ScienceService } from '../core/science.service';
 import { questionById, souvenirById } from '../core/topics';
 import { AnalysisSection } from '../sections/analysis';
@@ -55,7 +56,9 @@ const MODELS = ['potentiel', 'charge', 'efficacite', 'endurance', 'seances', 'pr
       }
     }
 
-    @if (topic(); as t) {
+    @if (folded()) {
+      <button type="button" class="btn more" (click)="opened.set(true)"><app-icon name="chart" />Voir l'analyse complète</button>
+    } @else if (topic(); as t) {
       <header class="page-head full" id="analyses">
         @if (question()) {
           <h2>L'analyse complète</h2>
@@ -104,6 +107,7 @@ const MODELS = ['potentiel', 'charge', 'efficacite', 'endurance', 'seances', 'pr
     .facts b { font: 700 var(--fs-xl) var(--font-mono); overflow-wrap: anywhere; }
     .note { color: var(--text-secondary); }
     app-spark { width: 7rem; }
+    .more { margin-top: 1.5rem; min-height: 46px; }
     .full { margin-top: 2.5rem; }
     .full:has(.souvenir) { margin-top: 1.75rem; }
     .full app-subtabs { margin: 0 0 0.5rem; }
@@ -127,6 +131,12 @@ export class TopicPage {
     souvenirById(this.params()?.get('sujet')) ?? this.topics().find((t) => t.id === this.query()?.get('section')) ?? this.topics()[0] ?? null,
   );
   protected readonly models = computed(() => MODELS.includes(this.topic()?.id ?? ''));
+
+  /** Affichage Simple : la réponse et ses chiffres, les analyses au bouton (ou si l'adresse en vise une) */
+  private readonly display = inject(DisplayService);
+  private readonly fragment = toSignal(this.route.fragment);
+  protected readonly opened = linkedSignal(() => (this.question(), false));
+  protected readonly folded = computed(() => !!this.question() && !this.display.expert() && !this.opened() && !this.fragment() && !this.query()?.get('section'));
 
   /** Ouvert depuis « Toutes les analyses » : le lien du haut y revient */
   protected readonly back =

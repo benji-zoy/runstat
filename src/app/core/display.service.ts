@@ -4,7 +4,7 @@ export type Display = 'simple' | 'expert';
 const KEY = 'runstat-affichage';
 
 /**
- * Affichage choisi dans Moi › Apparence. Simple garde les verdicts et cache TRIMP, découplage, monotonie, exposant de fatigue et R²
+ * Affichage choisi dans Moi. Simple : Comprendre s'arrête à la réponse et ses chiffres (l'analyse au bouton) et cache TRIMP, découplage, monotonie, exposant de fatigue et R²
  * (`expert` dans `ANALYSES`, core/topics.ts), toujours accessibles par « Toutes les analyses ». Expert par défaut.
  */
 @Injectable({ providedIn: 'root' })

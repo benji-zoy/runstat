@@ -1,17 +1,15 @@
-import { NO_SHOE, type Shoe, type ShoeUse } from '../../engine/journal';
+import { NO_SHOE, usesOf, type Shoe, type ShoeUse } from '../../engine/journal';
 import { inferKind } from '../../engine/plan/match';
 import { RUN_KIND } from './free-week';
+import { HILL_NAME } from './qualities';
 import type { Activity, Goal, PlanKind, PlannedSession } from './models';
 import type { SessionType } from './science';
 
 export type RunTypes = ReadonlyMap<string, SessionType>;
 
-/** Usages d'une paire, dans l'ordre du formulaire : libellé et séances pour lesquelles elle est conseillée */
-export const SHOE_USE_LABELS: Record<ShoeUse, { label: string; hint: string }> = {
-  daily: { label: 'Tous les jours', hint: 'Footings et sorties longues' },
-  speed: { label: 'Vitesse', hint: 'Seuil et fractionné' },
-  race: { label: 'Course', hint: 'Courses' },
-  trail: { label: 'Trail', hint: 'Chemins' },
+/** Usages d'une paire (plusieurs possibles) */
+export const SHOE_USE_LABELS: Record<ShoeUse, string> = {
+  daily: 'Tous les jours', recovery: 'Récupération', long: 'Sortie longue', speed: 'Vitesse', hills: 'Côte', race: 'Course', trail: 'Trail',
 };
 export const DEFAULT_LIMIT_KM = 700;
 /** Une paire est « à remplacer » un peu avant sa limite */
@@ -34,15 +32,23 @@ export interface ShoeWear {
   worn: boolean;
 }
 
-const USES: Record<PlanKind, ShoeUse[]> = { easy: ['daily'], long: ['daily'], quality: ['speed'], race: ['race', 'speed'], strength: [], other: [] };
+/** Usages cherchés pour une séance, dans l'ordre : le plus précis, puis le plus général */
+const USES: Record<PlanKind, ShoeUse[]> = { easy: ['daily'], long: ['long', 'daily'], quality: ['speed'], race: ['race', 'speed'], strength: [], other: [] };
+const RECOVERY = /récup|recovery/i;
+
+function usesFor(kind: PlanKind, name: string, recovery = RECOVERY.test(name)): ShoeUse[] {
+  if (kind === 'easy' && recovery) return ['recovery', 'daily'];
+  if (kind === 'quality' && HILL_NAME.test(name)) return ['hills', 'speed'];
+  return USES[kind];
+}
 
 /** Seule paire possible pour une sortie que personne n'a renseignée, depuis son ajout ; deux paires pour cet usage : on ne devine pas */
-function defaultShoe(a: Pick<Activity, 'id' | 'date' | 'kind'>, shoes: Shoe[], types: RunTypes): Shoe | undefined {
+function defaultShoe(a: Pick<Activity, 'id' | 'date' | 'kind' | 'name'>, shoes: Shoe[], types: RunTypes): Shoe | undefined {
   const type = types.get(a.id) ?? 'easy';
   const day = a.date.slice(0, 10);
-  const uses: ShoeUse[] = a.kind === 'trail' || type === 'trail' ? ['trail'] : USES[RUN_KIND[type]];
+  const uses: ShoeUse[] = a.kind === 'trail' || type === 'trail' ? ['trail'] : usesFor(RUN_KIND[type], a.name ?? '', type === 'recovery');
   const usable = shoes.filter((s) => (!s.since || s.since <= day) && (!s.retired || (s.until ?? '') >= day));
-  const pool = uses.map((u) => usable.filter((s) => s.use === u)).find((l) => l.length) ?? [];
+  const pool = uses.map((u) => usable.filter((s) => usesOf(s).includes(u))).find((l) => l.length) ?? [];
   return pool.length === 1 && pool[0].since ? pool[0] : undefined;
 }
 
@@ -50,7 +56,7 @@ function defaultShoe(a: Pick<Activity, 'id' | 'date' | 'kind'>, shoes: Shoe[], t
  * Paire d'une sortie : choisie à la main (« aucune » compris), sinon celle de la montre, sinon la seule possible (`types` donné) ;
  * un choix qui vise une paire supprimée ne compte plus.
  */
-export function shoeOf(a: Pick<Activity, 'id' | 'date' | 'kind' | 'journal' | 'gear'>, shoes: Shoe[], types?: RunTypes): Shoe | undefined {
+export function shoeOf(a: Pick<Activity, 'id' | 'date' | 'kind' | 'name' | 'journal' | 'gear'>, shoes: Shoe[], types?: RunTypes): Shoe | undefined {
   if (a.journal?.shoe === NO_SHOE) return undefined;
   const chosen = shoes.find((s) => s.id === a.journal?.shoe);
   if (chosen) return chosen;
@@ -96,11 +102,11 @@ const TRAIL = /trail|sentier|montagne|chemin/i;
  * une chaussure de route.
  */
 export function recommendShoe(s: PlannedSession, shoes: Shoe[], acts: Activity[], goals: Pick<Goal, 'date' | 'kind'>[] = [], types?: RunTypes): ShoeHint | null {
-  const uses = USES[s.kind ?? inferKind(s.name)];
+  const uses = usesFor(s.kind ?? inferKind(s.name), s.name);
   if (!uses.length || !shoes.length) return null;
   const trail = TRAIL.test(s.name) || (uses[0] === 'race' && goals.some((g) => g.date === s.date && g.kind === 'trail'));
   const active = shoes.filter((x) => !x.retired);
-  const pool = (trail ? (['trail'] as ShoeUse[]) : uses).map((u) => active.filter((x) => x.use === u)).find((l) => l.length);
+  const pool = (trail ? (['trail'] as ShoeUse[]) : uses).map((u) => active.filter((x) => usesOf(x).includes(u))).find((l) => l.length);
   if (!pool) return null;
   const wear = shoeWear(shoes, acts, types);
   const [best] = pool.sort((a, b) => {

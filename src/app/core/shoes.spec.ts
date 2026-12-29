@@ -56,6 +56,13 @@ describe('chaussures : paire conseillée', () => {
     expect(id(plan('Renfo bas du corps'))).toBeNull();
     expect(id(plan('Vélo', { kind: 'other' }))).toBeNull();
   });
+  it('plusieurs usages : le plus précis d’abord, sinon le général', () => {
+    const one = [shoe('jour', { uses: ['daily', 'recovery'] }), shoe('longue', { uses: ['long', 'hills'] }), shoe('vite', { uses: ['speed'] })];
+    expect(['Footing', 'Récupération 30 min', 'Sortie longue', 'Côtes 8 x 200 m', 'Seuil 3x10'].map((n) => id(plan(n), one))).toEqual(['jour', 'jour', 'longue', 'longue', 'vite']);
+    expect(id(plan('Récupération'), [shoe('jour'), shoe('recup', { uses: ['recovery'] })])).toBe('recup');
+    const cote = { ...run('2026-03-04', 9, { name: 'Côtes 8 x 200 m' }) };
+    expect(shoeOf(cote, one.map((s) => ({ ...s, since: '2026-03-01' })), new Map([[cote.id, 'interval']]))?.id).toBe('longue');
+  });
   it('course sans paire de course : vitesse ; trail sans paire de trail : rien, même si seul l’objectif le dit', () => {
     const road = set.filter((s) => s.use !== 'race' && s.use !== 'trail');
     expect(id(plan('10 km du Lac', { kind: 'race' }), road)).toBe('vite');
@@ -68,7 +75,7 @@ describe('chaussures : paire conseillée', () => {
     expect(id(plan('Footing'), two, [run('2026-03-01', 10, { gear: 'B' }), run('2026-03-02', 10, { gear: 'A' })])).toBe('b');
     expect(id(plan('Footing'), two, [run('2026-03-01', 10, { gear: 'A' })])).toBe('b');
   });
-  it('paire à remplacer : plus conseillée, sauf si c’est la seule ; paire rangée : jamais', () => {
+  it('paire à remplacer : plus conseillée, sauf si c’est la seule ; paire retirée : jamais', () => {
     const old = shoe('vieille', { startKm: 690 });
     expect(id(plan('Footing'), [old, shoe('b', { gear: 'B' })], [run('2026-03-02', 10, { gear: 'B' })])).toBe('b');
     expect(recommendShoe(plan('Footing'), [old], [])).toEqual({ id: 'vieille', name: 'Paire vieille', worn: true });

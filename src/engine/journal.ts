@@ -25,14 +25,16 @@ export interface RunNote {
 /** Choix « aucune paire » d'une sortie : jamais un identifiant de paire (GOAL_ID) */
 export const NO_SHOE = '-';
 
-export const SHOE_USES = ['daily', 'speed', 'race', 'trail'] as const;
+export const SHOE_USES = ['daily', 'recovery', 'long', 'speed', 'hills', 'race', 'trail'] as const;
 export type ShoeUse = (typeof SHOE_USES)[number];
 export const SHOES_MAX = 100;
 
 export interface Shoe {
   id: string;
   name: string;
-  use: ShoeUse;
+  uses?: ShoeUse[];
+  /** Avant les usages multiples : un seul, relu par `usesOf` */
+  use?: ShoeUse;
   /** Kilomètres d'avant les sorties comptées */
   startKm?: number;
   limitKm: number;
@@ -40,11 +42,13 @@ export interface Shoe {
   gear?: string;
   /** Jour d'ajout (AAAA-MM-JJ) : aucune sortie d'avant ne lui est comptée d'office ; absent = jamais d'office */
   since?: string;
-  /** Rangée : plus conseillée */
+  /** Retirée : plus conseillée */
   retired?: boolean;
-  /** Dernier jour avant d'être rangée : les sorties déjà comptées d'office restent les siennes */
+  /** Dernier jour avant d'être retirée : les sorties déjà comptées d'office restent les siennes */
   until?: string;
 }
+export const usesOf = (s: Pick<Shoe, 'uses' | 'use'>): ShoeUse[] => s.uses ?? (s.use ? [s.use] : []);
+
 export interface ShoesFile {
   v: 1;
   shoes: Shoe[];

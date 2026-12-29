@@ -818,8 +818,8 @@ la source le fournit (`ScienceService.caps()`).
 - **Météo de la semaine** (`src/engine/week-forecast.ts`, `weather/week.json`) : prévision au lieu de sortie habituel, plus affichée après 24 h.
 - **Chaussures** (`core/shoes.ts`, `/chaussures`, `ui/run-shoe.ts`) : `shoes.json` (`PUT /api/shoes`) et `gear.json` (paire de la montre COROS ou de Strava,
   étape non bloquante ; Garmin n'en donne pas). Paire d'une sortie : choix à la main (`NO_SHOE` = aucune) > source > seule paire de cet usage depuis son
-  ajout (`since`), jamais entre deux. Conseil : footing, récupération, longue → Tous les jours ; seuil, fractionné → Vitesse ; course → Course sinon Vitesse ;
-  trail → Trail ; la moins portée récemment ; plus conseillée 50 km avant sa limite, sauf si c'est la seule ; aucune paire adaptée : rien.
+  ajout (`since`), jamais entre deux. Plusieurs usages par paire (`uses`, `usesOf` relit l'ancien `use`). Conseil : footing → Tous les jours ; récupération → Récupération sinon Tous les jours ; longue → Sortie longue sinon Tous les jours ;
+  seuil, fractionné → Vitesse ; côte (d'après le nom) → Côte sinon Vitesse ; course → Course sinon Vitesse ; trail → Trail ; paire retirée (`retired`, « Remettre ») : jamais ; la moins portée récemment ; plus conseillée 50 km avant sa limite, sauf si c'est la seule ; aucune paire adaptée : rien.
 - **Accueil** (`pages/welcome.ts`) : montre, connexion, résultats, aucune montre choisie d'avance ; données d'exemple inventées (`src/engine/demo.ts`).
 - **Défi « tous ensemble »** (`together`, `teamProgress` de `core/challenges.ts`) : un total, sans rang ; parts non partagées dites, jamais comptées zéro.
 - **Notifications** (`scripts/sync/push.mjs`, `/moi/notifications`, `GET|PUT|DELETE /api/push`) : comptes hébergés, éteintes par défaut ; sortie analysée, bilan
@@ -868,7 +868,7 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Comprendre** (`pages/understand.ts`, `core/answers.ts`) : cinq questions (forme, progrès, entraînement, objectif, niveau), chacune une réponse en
   quelques mots, sa raison et ses chiffres ; le détail dans `/comprendre/<id>` (`pages/topic.ts`). « Toutes les analyses » (`/comprendre/analyses`) :
   inventaire `ANALYSES` de `core/topics.ts`, dont un test vérifie que chaque ancre existe : **toute nouvelle analyse s'y déclare**. Moi › Affichage
-  Simple / Expert (`core/display.service.ts`) : Simple cache les analyses `expert`, toujours accessibles par l'inventaire.
+  Simple / Expert (`core/display.service.ts`) : Simple s'arrête à la réponse et ses chiffres (« Voir l'analyse complète » ouvre la suite) et cache les analyses `expert`, toujours accessibles par l'inventaire.
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
   par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).

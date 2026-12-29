@@ -192,8 +192,8 @@ export function demoFiles(now = new Date()): Record<string, string> {
   json('shoes.json', {
     v: 1,
     shoes: [
-      { id: 'quotidienne', name: 'Paire quotidienne', use: 'daily', limitKm: 2500, gear: 'Paire quotidienne' },
-      { id: 'rapide', name: 'Paire rapide', use: 'speed', limitKm: 900, gear: 'Paire rapide' },
+      { id: 'quotidienne', name: 'Paire quotidienne', uses: ['daily', 'long'], limitKm: 2500, gear: 'Paire quotidienne' },
+      { id: 'rapide', name: 'Paire rapide', uses: ['speed'], limitKm: 900, gear: 'Paire rapide' },
     ],
   });
   return files;
