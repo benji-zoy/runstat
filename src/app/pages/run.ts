@@ -22,7 +22,7 @@ import { RunShoeComponent } from '../ui/run-shoe';
 import { RouteMapComponent } from '../ui/route-map';
 import { feelingText, hasFeeling } from '../core/feeling';
 import { decodePolyline } from '../core/polyline';
-import { sessionLink } from '../core/plan-view';
+import { PlanResultComponent } from '../ui/plan-result';
 import { weekOf } from '../../engine/plan/match';
 
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -30,7 +30,7 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
 /** Fiche d'une sortie, avec sa propre adresse : liens depuis Aujourd'hui, le journal, les records */
 @Component({
   selector: 'app-run',
-  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, RouteMapComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent, SessionQualitiesComponent, RaceReviewComponent, RunShoeComponent],
+  imports: [ActivityDetailComponent, IconComponent, RouterLink, ResultFormComponent, RouteMapComponent, ShareTraceComponent, AiExportDialogComponent, CountUpDirective, LinkDialogComponent, SessionQualitiesComponent, RaceReviewComponent, RunShoeComponent, PlanResultComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     @if (activity(); as a) {
@@ -119,26 +119,27 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
         </section>
       }
 
-      <div>
-        @if (planInfo(); as pi) {
-          <details class="fold-row">
-            <summary>Séance du plan<span class="muted">{{ pi.session?.name ?? 'non prévue' }}</span><app-icon name="plus" /></summary>
-            <div class="plan-link">
-              @if (pi.session; as ps) {
-                <a class="pl-main" [routerLink]="pi.route">
-                  <b>{{ ps.name }}</b>
-                  <span class="muted small">{{ ps.completion?.global != null ? ps.completion!.global + ' % de la séance prévue' : 'réalisée' }}{{ ps.moved ? ' · un autre jour que prévu' : '' }}{{ ps.origin === 'manual' ? ' · choisie par toi' : '' }}</span>
-                </a>
-              } @else {
-                <span class="muted small">Sortie non prévue par le plan.</span>
-              }
-              @if (entries.available()) {
-                <button type="button" class="btn small" (click)="linkDialog.openRun(a.id)"><app-icon name="link" />{{ pi.session ? 'Changer' : 'Associer à une séance' }}</button>
-              }
-            </div>
-          </details>
-          <app-link-dialog #linkDialog />
+      @if (planInfo(); as pi) {
+        @if (pi.session; as ps) {
+          <app-plan-result [session]="ps" [activity]="a">
+            @if (entries.available()) {
+              <div class="plan-actions">
+                <button type="button" class="btn small" (click)="linkDialog.openRun(a.id)"><app-icon name="link" />Changer l'association</button>
+              </div>
+            }
+          </app-plan-result>
+        } @else {
+          <section class="card feeling">
+            <p class="muted">Sortie non prévue par ton plan.</p>
+            @if (entries.available()) {
+              <button type="button" class="btn small" (click)="linkDialog.openRun(a.id)"><app-icon name="link" />Associer à une séance</button>
+            }
+          </section>
         }
+        <app-link-dialog #linkDialog />
+      }
+
+      <div>
         <app-activity-detail [activity]="a" />
         <app-run-shoe [run]="a" />
       </div>
@@ -161,8 +162,6 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
     }
   `,
   styles: `
-    .plan-link { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
-    .pl-main { display: grid; gap: 0.1rem; color: inherit; text-decoration: none; min-width: 0; }
     :host { display: grid; gap: 1.25rem; }
     .back {
       justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem;
@@ -239,9 +238,9 @@ export class RunPage {
     const m = this.sci.planMatch();
     if (!a || !m) return null;
     const key = m.byRun.get(a.id);
-    if (key) return { session: m.sessions.find((s) => s.key === key) ?? null, route: sessionLink(m, key) };
+    if (key) return { session: m.sessions.find((s) => s.key === key) ?? null };
     const week = weekOf(a.date);
-    return m.sessions.some((s) => weekOf(s.date) === week) ? { session: null, route: null } : null;
+    return m.sessions.some((s) => weekOf(s.date) === week) ? { session: null } : null;
   });
 
   constructor() {

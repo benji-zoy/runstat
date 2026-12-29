@@ -1,11 +1,10 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Activity } from '../core/models';
 import { ScienceService } from '../core/science.service';
 import { QUALITY_INFO, Quality, QualityDose } from '../core/qualities';
 import { num } from '../core/format';
 import { BAND, blockGauges, verdictTitle } from '../core/run-review';
-import { scoreColor, sessionLink } from '../core/plan-view';
+import { scoreColor } from '../core/plan-view';
 import { FindingsComponent } from './findings';
 import { IconComponent } from './icon';
 
@@ -20,7 +19,7 @@ const ACQUIRED: Record<Quality, string> = {
 /** Apport d'une sortie pour la course : séance clé dès 20 % de ce que la course demande en une semaine, utile dès 8 % */
 export const KEY_SHARE = 0.2;
 export const USEFUL_SHARE = 0.08;
-/** Jauges de blocs affichées au plus : au-delà, la fiche de la séance donne le tableau entier */
+/** Jauges de blocs affichées au plus : au-delà, « Répétitions » donne le tableau entier */
 const MAX_GAUGES = 10;
 
 /** Part de la semaine type en mots : « la moitié », « un tiers »… */
@@ -35,14 +34,14 @@ function fraction(r: number): string {
  */
 @Component({
   selector: 'app-session-qualities',
-  imports: [FindingsComponent, IconComponent, RouterLink],
+  imports: [FindingsComponent, IconComponent],
   template: `
     @if (view(); as v) {
       <section class="card">
         <div class="top">
           <span class="label">Verdict</span>
           @if (v.plan; as p) {
-            <a class="score" [attr.data-color]="p.color" [routerLink]="p.route">{{ p.global }} % du plan</a>
+            <span class="score" [attr.data-color]="p.color">{{ p.global }} % du plan</span>
           }
         </div>
         <h2>{{ v.title ?? v.purpose.label }}</h2>
@@ -55,7 +54,7 @@ function fraction(r: number): string {
               <span class="g-v">{{ b.value }}<span class="sr-only">{{ b.ok ? ' dans la cible' : ' hors cible' }}</span></span>
             }
           </div>
-          <p class="muted note">Zone claire : la cible, {{ g.target }}@if (g.more) { . Et {{ g.more }} autre{{ g.more > 1 ? 's' : '' }} : <a [routerLink]="v.route">voir la séance</a> }</p>
+          <p class="muted note">Zone claire : la cible, {{ g.target }}@if (g.more) { . Et {{ g.more }} autre{{ g.more > 1 ? 's' : '' }}, plus bas dans « Répétitions ». }</p>
         }
         @if (v.review; as r) {
           <app-findings [keep]="r.keep" [fix]="r.fix" />
@@ -156,13 +155,11 @@ export class SessionQualitiesComponent {
     const plan = this.sci.planMatch();
     const session = plan?.sessions.find((s) => s.runs.includes(a.id)) ?? null;
     const global = session?.completion?.global ?? null;
-    const route = plan && session ? sessionLink(plan, session.key) : null;
     const all = blockGauges(session?.completion?.checks, this.sci.athlete().hrMax);
     const main = rows.reduce((x, y) => (this.ratio(y) > this.ratio(x) ? y : x));
     return {
       title: verdictTitle(apport?.kind ?? null, global, review),
-      plan: global !== null ? { global, route, color: scoreColor(global) } : null,
-      route,
+      plan: global !== null ? { global, color: scoreColor(global) } : null,
       gauges: all && { ...all, rows: all.rows.slice(0, MAX_GAUGES), more: Math.max(0, all.rows.length - MAX_GAUGES) },
       main: QUALITY_INFO[main.quality].label.toLowerCase(),
       rows,

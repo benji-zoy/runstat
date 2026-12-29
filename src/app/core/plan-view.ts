@@ -38,6 +38,8 @@ export function sessionIndex(match: PlanMatch, key: string): { date: string; n: 
 }
 
 export const sessionLink = (match: PlanMatch, key: string) => {
+  const run = match.sessions.find((s) => s.key === key)?.runs[0];
+  if (run) return ['/sortie', run];
   const i = sessionIndex(match, key);
   return i ? ['/seance', i.date, String(i.n)] : null;
 };

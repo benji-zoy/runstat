@@ -455,6 +455,14 @@ test('réglages : bornes et poids des courses', () => {
   assert.throws(() => en.validateAthlete({ ...a, hrMax: undefined }), /hrMax : obligatoire/);
   assert.deepEqual(en.validateAthlete({ ...a, homeCity: 'Lyon' }), { ...a, homeCity: 'Lyon' });
   assert.throws(() => en.validateAthlete({ ...a, homeCity: 'x'.repeat(41) }), /homeCity/);
+  // Équivalences de la personne
+  const lap = { name: 'tours du lac', icon: '🦆', metric: 'meters', value: 3200 };
+  assert.deepEqual(en.validateAthlete({ ...a, equivalences: [lap] }), { ...a, equivalences: [lap] });
+  assert.deepEqual(en.validateAthlete({ ...a, equivalences: [] }), a);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: [{ ...lap, name: '<b>' }] }), /equivalences\[0\]\.name/);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: [{ ...lap, value: 0 }] }), /value/);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: [{ ...lap, metric: 'litres' }] }), /metric/);
+  assert.throws(() => en.validateAthlete({ ...a, equivalences: Array(31).fill(lap) }), /30 au plus/);
   // Prénom affiché sans compte : espaces réduits, balises refusées
   assert.deepEqual(en.validateAthlete({ ...a, name: '  Jo   Coureur ' }), { ...a, name: 'Jo Coureur' });
   assert.throws(() => en.validateAthlete({ ...a, name: '<i>Jo</i>' }), /name/);

@@ -24,7 +24,7 @@ import { parseDay } from '../core/stats';
             <div class="lvl-bar"><span [style.width.%]="lvl().progress * 100"></span></div>
             <span>
               Plus que <b>{{ km(next.min - totalKm()) }}</b> pour le niveau
-              <b [style.color]="next.color">{{ next.name }}</b>
+              <b class="ink" [style.--lvl]="next.color">{{ next.name }}</b>
             </span>
           </div>
         }
@@ -107,7 +107,11 @@ import { parseDay } from '../core/stats';
       background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--lvl) 18%, transparent), var(--surface-1) 60%);
     }
     .lvl-main { display: grid; gap: 0.2rem; }
-    .lvl-name { font-size: 4rem; color: var(--lvl); text-transform: uppercase; }
+    /* Couleur du niveau en texte : foncée sur fond clair, sinon le jaune et le volt ne se lisent pas */
+    :host { --ink: 100%; }
+    :host-context([data-theme='light']) { --ink: 40%; }
+    .lvl-name, .ink { color: color-mix(in srgb, var(--lvl) var(--ink), var(--text-primary)); }
+    .lvl-name { font-size: 4rem; text-transform: uppercase; }
     .lvl-next { display: grid; gap: 0.5rem; }
     .lvl-bar { height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; }
     .lvl-bar span { display: block; height: 100%; background: var(--lvl); border-radius: 5px; }

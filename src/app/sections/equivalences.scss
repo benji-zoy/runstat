@@ -235,7 +235,23 @@ p {
   }
 }
 
+.add {
+  justify-self: start;
+  margin: 0.6rem 0;
+}
+
+.error {
+  color: var(--bad);
+}
+
+.remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
 .tile {
+  position: relative;
   display: grid;
   align-content: start;
   gap: 0.15rem;

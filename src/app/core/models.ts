@@ -1,3 +1,4 @@
+import type { CustomEquivalence } from '../../engine/entries';
 import type { TrainingPlan, PlanKind } from '../../engine/plan/plan';
 export type { TrainingPlan, PlanSession, PlanKind } from '../../engine/plan/plan';
 import type { WatchHr } from '../../engine/parsers/garmin';
@@ -156,6 +157,8 @@ export interface Athlete {
   birthday: string;
   /** Ville de départ des trajets des équivalences (CITY_NAMES), Paris par défaut */
   homeCity?: string;
+  /** Équivalences ajoutées dans Album › Équivalences */
+  equivalences?: CustomEquivalence[];
 }
 
 export interface Fitness {

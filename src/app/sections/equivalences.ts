@@ -1,8 +1,15 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { CustomEquivalence, MAX_EQUIVALENCES } from '../../engine/entries';
 import { DataService } from '../core/data.service';
 import { Period, Summary } from '../core/models';
 import { EIFFEL, FUN, FUN_GROUPS, FunMetric, HEIGHTS, LEGENDS, funValue, headlineHeight, tripFor } from '../core/equivalences';
+import { EntriesService } from '../core/entries.service';
 import { duration, km, num, smart } from '../core/format';
+import { FormDialogComponent, errorList } from '../ui/forms/form-dialog';
+import { IconComponent } from '../ui/icon';
+
+const UNITS: Record<FunMetric, string> = { meters: 'mètres', steps: 'pas', calories: 'kcal', minutes: 'minutes' };
 
 /** "× 3,2" quand on dépasse le repère, "45 %" sinon */
 function ratioText(ratio: number): string {
@@ -11,6 +18,7 @@ function ratioText(ratio: number): string {
 
 @Component({
   selector: 'app-equivalences',
+  imports: [FormDialogComponent, IconComponent, RouterLink],
   template: `
     <section class="section">
       <h2>C'est l'équivalent de… <small>{{ period().phrase }}</small></h2>
@@ -102,6 +110,14 @@ function ratioText(ratio: number): string {
             {{ km(summary().km) }} ÷ 65 cm = <b class="txt">{{ smart((summary().km * 1000) / 0.65) }} baguettes</b>
             mises bout à bout.
           </p>
+          @if (entries.available()) {
+            @if (!store.data()?.athlete) {
+              <p class="muted small">Pour ajouter les tiennes, remplis d'abord ton <a routerLink="/moi">profil</a>.</p>
+            } @else if (own().length < max) {
+              <button type="button" class="btn add" (click)="openForm()"><app-icon name="plus" />Ajouter la mienne</button>
+            }
+            @if (removeError(); as e) { <p class="small error" role="alert">{{ e }}</p> }
+          }
           <div class="fun-groups">
             @for (g of fun(); track g.metric) {
               <section class="fun-group">
@@ -111,8 +127,11 @@ function ratioText(ratio: number): string {
                   <span class="muted small">{{ g.how }}</span>
                 </header>
                 <div class="tiles">
-                  @for (t of g.tiles; track t.name) {
+                  @for (t of g.tiles; track $index) {
                     <div class="tile">
+                      @if (t.own && entries.available()) {
+                        <button type="button" class="icon-btn remove" [disabled]="entries.saving()" [attr.aria-label]="'Retirer : ' + t.label" (click)="remove(t.own)"><app-icon name="close" /></button>
+                      }
                       <span class="tile-icon">{{ t.icon }}</span>
                       <span class="display tile-value">{{ t.count }}</span>
                       <span class="tile-label">{{ t.label }}</span>
@@ -126,6 +145,25 @@ function ratioText(ratio: number): string {
         </article>
       </div>
     </section>
+
+    <app-form-dialog #form heading="Ton équivalence" [errors]="errors()" [busy]="entries.saving()" (save)="add()">
+      <div class="fields">
+        <label class="field">Nom, au pluriel
+          <input maxlength="40" autocomplete="off" placeholder="tours du lac" [value]="name()" (input)="name.set($any($event.target).value)" />
+        </label>
+        <label class="field">Émoji (facultatif)
+          <input maxlength="16" autocomplete="off" [value]="icon()" (input)="icon.set($any($event.target).value)" />
+        </label>
+        <label class="field">Compter en
+          <select [value]="metric()" (change)="metric.set($any($event.target).value)">
+            @for (g of metrics(); track g.metric) { <option [value]="g.metric" [selected]="g.metric === metric()">{{ units[g.metric] }}</option> }
+          </select>
+        </label>
+        <label class="field">Une seule fait combien de {{ units[metric()] }} ?
+          <input inputmode="decimal" autocomplete="off" placeholder="3200" [value]="value()" (input)="value.set($any($event.target).value)" />
+        </label>
+      </div>
+    </app-form-dialog>
   `,
   styleUrl: './equivalences.scss',
 })
@@ -140,7 +178,20 @@ export class EquivalencesComponent {
   protected readonly ratioText = ratioText;
   protected readonly eiffel = EIFFEL;
 
-  private readonly store = inject(DataService);
+  protected readonly store = inject(DataService);
+  protected readonly entries = inject(EntriesService);
+  private readonly form = viewChild.required<FormDialogComponent>('form');
+  protected readonly units = UNITS;
+  protected readonly max = MAX_EQUIVALENCES;
+  protected readonly own = computed(() => this.store.data()?.athlete?.equivalences ?? []);
+  /** Seulement ce qui se compte sur la période : une équivalence en calories sans calories ne s'afficherait pas */
+  protected readonly metrics = computed(() => FUN_GROUPS.filter((g) => funValue(g.metric, this.summary())));
+  protected readonly name = signal('');
+  protected readonly icon = signal('');
+  protected readonly metric = signal<FunMetric>('meters');
+  protected readonly value = signal('');
+  protected readonly errors = signal<string[]>([]);
+  protected readonly removeError = signal('');
   protected readonly trip = computed(() => tripFor(this.summary().km, this.store.data()?.athlete?.homeCity));
   protected readonly headline = computed(() => headlineHeight(this.summary().elev));
 
@@ -182,9 +233,46 @@ export class EquivalencesComponent {
             count: smart(v / f.value),
             label: f.plural ?? f.name,
             ref: f.ref,
+            own: null as CustomEquivalence | null,
           }))
         : [];
+      // Les siennes d'abord, même toutes petites
+      if (v) tiles.unshift(...this.own().filter((o) => o.metric === g.metric).map((o) => ({
+        icon: o.icon ?? '⭐', name: o.name, count: smart(v / o.value), label: o.name, ref: `${smart(o.value)} ${UNITS[o.metric]} l'unité`, own: o,
+      })));
       return { ...g, total: v ? totals[g.metric](v) : '', tiles };
     }).filter((g) => g.tiles.length > 0);
   });
+
+  protected openForm(): void {
+    for (const s of [this.name, this.icon, this.value]) s.set('');
+    this.metric.set(this.metrics()[0]?.metric ?? 'meters');
+    this.errors.set([]);
+    this.form().open();
+  }
+
+  protected async add(): Promise<void> {
+    const name = this.name().trim();
+    const value = Number(this.value().replace(/\s/g, '').replace(',', '.'));
+    if (!name || !(value > 0)) return this.errors.set(['Donne un nom et une valeur plus grande que zéro']);
+    try {
+      await this.saveOwn([...this.own(), { name, icon: this.icon().trim() || undefined, metric: this.metric(), value }]);
+      this.form().close();
+    } catch (e) {
+      this.errors.set(errorList(e));
+    }
+  }
+
+  protected async remove(o: CustomEquivalence): Promise<void> {
+    this.removeError.set('');
+    try {
+      await this.saveOwn(this.own().filter((x) => x !== o));
+    } catch (e) {
+      this.removeError.set(errorList(e)[0]);
+    }
+  }
+
+  private saveOwn(equivalences: CustomEquivalence[]): Promise<void> {
+    return this.entries.saveAthlete({ ...this.store.data()!.athlete!, equivalences });
+  }
 }

@@ -73,6 +73,9 @@ describe('semaine du plan', () => {
     expect(w.rings.quality).toEqual({ value: 58, max: 60 });
     expect(w.unplanned.map((a) => a.id)).toEqual(['x']);
     expect(sessionLink(m, sessionKey('2026-12-09', 'Renfo'))).toEqual(['/seance', '2026-12-09', '1']);
+    // Séance courue : une seule fiche, celle de la sortie
+    const ran = m.sessions.find((s) => s.runs.length)!;
+    expect(sessionLink(m, ran.key)).toEqual(['/sortie', ran.runs[0]]);
     expect(sessionAt(m, '2026-12-09', 0)?.name).toBe('Footing');
   });
 });

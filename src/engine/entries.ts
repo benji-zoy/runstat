@@ -184,10 +184,22 @@ export function validateGoals(list: unknown) {
 }
 
 /** Réglages de l'athlète (data-raw/athlete.json) */
+export const EQUIVALENCE_METRICS = ['meters', 'steps', 'calories', 'minutes'] as const;
+export const MAX_EQUIVALENCES = 30;
+const NO_MARKUP = /^[^<>\u0000-\u001f\u007f]+$/;
+/** Équivalence de la personne : `value` = ce que vaut une unité, en mètres, pas, kcal ou minutes */
+export interface CustomEquivalence {
+  /** Au pluriel : « tartines » */
+  name: string;
+  icon?: string;
+  metric: (typeof EQUIVALENCE_METRICS)[number];
+  value: number;
+}
+
 export function validateAthlete(obj: unknown) {
   const errors: string[] = [];
   const r = reader(obj, '', errors);
-  r.unknown(['name', 'hrMax', 'hrRest', 'lt1Hr', 'lt2Hr', 'sex', 'weightKg', 'heightCm', 'birthday', 'homeCity', 'raceWeights']);
+  r.unknown(['name', 'hrMax', 'hrRest', 'lt1Hr', 'lt2Hr', 'sex', 'weightKg', 'heightCm', 'birthday', 'homeCity', 'raceWeights', 'equivalences']);
   const birthday = r.str('birthday', { required: true, pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
   if (birthday && !isRealDate(birthday)) errors.push('birthday : date inexistante');
   const athlete = clean({
@@ -210,6 +222,20 @@ export function validateAthlete(obj: unknown) {
   const { hrRest, lt1Hr, lt2Hr, hrMax } = athlete;
   if ((lt1Hr != null && (lt1Hr <= hrRest || lt1Hr >= hrMax)) || (lt2Hr != null && (lt2Hr <= (lt1Hr ?? hrRest) || lt2Hr >= hrMax)))
     errors.push('seuils : FC repos < seuil 1 < seuil 2 < FC max');
+  const custom = r.raw('equivalences');
+  if (custom != null) {
+    if (!Array.isArray(custom) || custom.length > MAX_EQUIVALENCES) errors.push(`equivalences : liste de ${MAX_EQUIVALENCES} au plus attendue`);
+    else if (custom.length) athlete.equivalences = custom.map((o, i) => {
+      const e = reader(o, `equivalences[${i}].`, errors);
+      e.unknown(['name', 'icon', 'metric', 'value']);
+      return clean({
+        name: e.str('name', { required: true, max: 40, pattern: NO_MARKUP, msg: 'nom sans < ni >' }),
+        icon: e.str('icon', { max: 16, pattern: NO_MARKUP, msg: 'émoji attendu' }),
+        metric: e.oneOf('metric', EQUIVALENCE_METRICS, { required: true }),
+        value: e.num('value', { required: true, min: 0.01, max: 1e7 }),
+      });
+    });
+  }
   const weights = r.raw('raceWeights');
   if (weights != null) {
     const entries = typeof weights === 'object' && !Array.isArray(weights) ? Object.entries(weights) : null;

@@ -22,7 +22,7 @@ export const LEVELS: Level[] = [
   { name: 'Vert', min: 250, color: '#2fbf4a' },
   { name: 'Bleu', min: 1000, color: C.s1 },
   { name: 'Violet', min: 2500, color: '#9b6bff' },
-  { name: 'Noir', min: 5000, color: '#f2f2f2' },
+  { name: 'Noir', min: 5000, color: 'var(--text-primary)' },
   { name: 'Volt', min: 15000, color: '#d4ff3a' },
 ];
 
