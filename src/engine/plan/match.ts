@@ -43,7 +43,8 @@ export interface MatchRun {
   blocks?: (number | null)[][] | null;
 }
 
-export type SessionState = 'done' | 'adapted' | 'upcoming' | 'late' | 'missed' | 'skipped';
+/** `unsynced` : la synchro s'est arrêtée avant qu'on puisse savoir (ni faite, ni manquée) */
+export type SessionState = 'done' | 'adapted' | 'upcoming' | 'late' | 'missed' | 'skipped' | 'unsynced';
 export type Confidence = 'sure' | 'doubt';
 export type CompletionColor = 'green' | 'yellow' | 'orange';
 
@@ -428,9 +429,12 @@ export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number, ro
 /**
  * Rapproche les séances prévues et les sorties. `today` : AAAA-MM-JJ ; `hrMax` : juge les blocs prévus en zone. Les sorties postérieures à aujourd'hui sont ignorées.
  * Les liens manuels passent d'abord ; les semaines sont traitées dans l'ordre, une sortie ne sert qu'une fois.
+ * `known` : jour jusqu'où les données sont connues (synchro en panne) ; tout est jugé à ce jour-là, et une séance passée depuis,
+ * ou encore rattrapable dans sa semaine à ce moment, est `unsynced` : elle ne compte ni comme faite ni comme manquée.
  */
-export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string, hrMax?: number): PlanMatch {
-  const tDay = dayNum(today);
+export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string, hrMax?: number, known = today): PlanMatch {
+  const tDay = dayNum(known);
+  const now = dayNum(today);
   const sessions = [...sessionsIn].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   const runs = runsIn.filter((r) => r.date <= today).sort((a, b) => a.date.localeCompare(b.date) || (a.startSec ?? 0) - (b.startSec ?? 0));
   const runById = new Map(runs.map((r) => [r.id, r]));
@@ -536,7 +540,7 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
     const sunday = mondayOf(s.date) + 6;
     if (!isMatchable(kind)) {
       const done = !!l?.done;
-      return { ...base, state: done ? 'done' : dayNum(s.date) >= tDay ? 'upcoming' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };
+      return { ...base, state: done ? 'done' : dayNum(s.date) >= now ? 'upcoming' : dayNum(s.date) >= tDay ? 'unsynced' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };
     }
     if (slot) {
       const c = completion(s, slot.runs, hrMax, l?.blocks);
@@ -551,7 +555,7 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
         completion: c,
       };
     }
-    const state: SessionState = l?.skipped ? 'skipped' : l?.missed ? 'missed' : dayNum(s.date) >= tDay ? 'upcoming' : sunday >= tDay ? 'late' : 'missed';
+    const state: SessionState = l?.skipped ? 'skipped' : l?.missed ? 'missed' : dayNum(s.date) >= now ? 'upcoming' : sunday >= tDay ? (now > tDay ? 'unsynced' : 'late') : 'missed';
     return { ...base, state, runs: [], origin: l ? 'manual' : null, confidence: null, score: null, moved: false, completion: null, ...(l?.reason ? { reason: l.reason } : {}) };
   });
 

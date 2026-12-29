@@ -255,6 +255,23 @@ describe('matchPlan', () => {
     const m = matchPlan(s, r, [], '2026-12-14');
     expect(m.adherence.streak).toBe(2);
   });
+
+  it('synchro en panne : une séance passée depuis n’est ni faite ni manquée, et ne pèse pas sur l’assiduité', () => {
+    const mon = ses('2026-12-07', 'easy', 45), tue = ses('2026-12-08', 'quality', 60), thu = ses('2026-12-10', 'easy', 45), sun = ses('2026-12-13', 'long', 100);
+    const st = ses('2026-12-10', 'strength', 30);
+    const prev = ses('2026-12-02', 'easy', 45);
+    const r = [run('2026-12-07', 'easy', 45)];
+    // Dernières données du mardi 8, on est vendredi 11
+    const m = matchPlan([prev, mon, tue, thu, st, sun], r, [], '2026-12-11', undefined, '2026-12-08');
+    expect([prev, mon, tue, thu, st, sun].map((x) => byKey(m, x).state)).toEqual(['missed', 'done', 'unsynced', 'unsynced', 'unsynced', 'upcoming']);
+    expect(m.adherence.last4).toEqual({ done: 1, due: 2, pct: 50 });
+    // La semaine suivante, toujours en panne : rien ne devient manqué
+    const later = matchPlan([mon, tue, thu, sun], r, [], '2026-12-16', undefined, '2026-12-08');
+    expect(later.adherence.all).toEqual({ done: 1, due: 1, pct: 100 });
+    expect(later.adherence.streak).toBe(0);
+    // Synchro revenue : jugement normal
+    expect(byKey(matchPlan([mon, tue], r, [], '2026-12-16'), tue).state).toBe('missed');
+  });
 });
 
 describe('completion', () => {
