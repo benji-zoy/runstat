@@ -113,6 +113,23 @@ export function parseDetail(id: string | number, text: string): ActivityDetail {
 /** Un détail exploitable contient au moins la charge ou la cadence */
 export const isUsableDetail = (d: ActivityDetail): boolean => d.trainingLoad != null || d.cadence != null || d.focus != null;
 
+/**
+ * Paire d'une sortie (queryActivityDetail) : « Gear: <nom>, shoes, <nom> ». null : réponse lue, aucune paire (« not available »,
+ * autre matériel) ; undefined : pas de ligne « Gear », réponse illisible à redemander.
+ */
+export function parseGear(text: string): string | null | undefined {
+  const lines = [...unwrap(text).matchAll(/^[\s•*-]*Gear:[ \t]*(.*)$/gim)].map((m) => m[1].trim());
+  if (!lines.length) return undefined;
+  for (const l of lines) {
+    const name = l.match(/^(.+?),\s*shoes\b/i)?.[1].trim();
+    if (name) return name.slice(0, 120);
+  }
+  return null;
+}
+
+/** Limite de débit dite en texte par le MCP, sans code d'erreur */
+export const isRateLimit = (text: string): boolean => /rate.?limit|too many requests|daily limit/i.test(unwrap(text));
+
 /** Blocs datés (queryEvoLab section trainingLoad) fusionnés par date : l'historique dépasse les 31 jours renvoyés */
 export function mergeLoad(existingText: string | null | undefined, fetchedText: string): string {
   const blocks = (text: string) =>

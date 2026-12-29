@@ -59,9 +59,12 @@ function fakeCoros({
   records = (_args: Record<string, unknown>) => RECORDS,
   /** Outils retirés du serveur : erreur JSON-RPC -32602, comme le MCP COROS le 17 déc. 2026 */
   removed = [] as string[],
+  /** Réponse de queryActivityDetail par sortie */
+  gear = (_id: string): string => 'Gear: not available',
 } = {}) {
   const calls: string[] = [];
   const evolabCalls: string[] = [];
+  const gearCalls: string[] = [];
   const compactDay = (t: number) => new Date(t).toISOString().slice(0, 10).replaceAll('-', '');
   let refreshes = 0;
   /** Tout jeton d'accès refusé (accès révoqué chez COROS) */
@@ -92,6 +95,9 @@ function fakeCoros({
           return text(records(msg.params.arguments));
         case 'queryActivitySummary':
           return text('🏃 Outdoor Run Activity Details\n====\n\nTraining Load: 80\nAverage Cadence: 172 spm\nElevation Gain / Loss: 40 m / 38 m');
+        case 'queryActivityDetail':
+          gearCalls.push(args.labelId);
+          return text(gear(args.labelId));
         case 'queryEvoLab':
           if (args.section === 'trainingLoad' && !args.startDate)
             return text('Training Load Assessment\n\n2026-03-09\nShort-Term Load: 60\nLong-Term Load: 55\nLoad Ratio: 1.09');
@@ -121,7 +127,7 @@ function fakeCoros({
     }
     throw new Error(`requête inattendue ${url}`);
   };
-  return { fetch, calls, state, evolabCalls };
+  return { fetch, calls, state, evolabCalls, gearCalls };
 }
 
 async function tokenStore(store: MemoryStore, { expired = false, access = 'acc-0' } = {}) {
@@ -297,7 +303,58 @@ describe('synchro des sources', () => {
     expect(await raw.readText('fitness.txt')).toBeNull();
     expect(await raw.readText('load.txt')).toContain('2026-03-01');
     expect(state.coros?.lastError).toBeUndefined();
-    expect(state.coros?.lastSummary).toMatch(/0 détails, 2 séances prévues, 2 FIT, détails indisponible .*-32602.*, forme indisponible .*, charge indisponible .*, historique EvoLab indisponible/);
+    expect(state.coros?.lastSummary).toMatch(/0 détails, 2 séances prévues, 2 FIT, .*détails indisponible .*-32602.*, forme indisponible .*, charge indisponible .*, historique EvoLab indisponible/);
+  });
+
+  it('COROS : paire de chaussures par sortie, récentes d’abord, par lots ; sans paire relue 14 jours ; échec redemandé', async () => {
+    const block = (id: number, date: string) => `\n\n9. Outdoor Run — ${date}\n   Time Window: startTimestamp=${Date.parse(`${date}T07:00:00Z`) / 1000} | endTimestamp=1\n   LabelId: ${id} | SportType: 100`;
+    const records = RECORDS + block(100001, '2025-12-01') + block(100002, '2025-11-01') + block(100003, '2025-10-01');
+    const replies: Record<string, string> = {
+      '200001': 'Activity Detail\n\nGear: Paire A, shoes, Paire A',
+      '200002': 'Activity Detail\n\nGear: not available',
+      '100001': 'réponse illisible',
+      '100002': 'Activity Detail\n\nGear: not available',
+      '100003': 'Activity Detail\n\nGear: Paire B, shoes, Paire B',
+    };
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"none"}' });
+    const tokens = await tokenStore(raw);
+    const server = fakeCoros({ records: () => records, gear: (id) => replies[id] });
+    const coros = corosClient({ tokens, fetch: server.fetch });
+    const run = () => sourceSync(raw, { coros, tokens }, { ...quiet, stage: false, gearPerRun: 3 }).syncAll();
+    const gear = async () => JSON.parse((await raw.readText('gear.json'))!);
+
+    expect((await run()).state.coros?.lastSummary).toContain('chaussures de 2 sorties (reste 3)');
+    expect(server.gearCalls).toEqual(['200001', '200002', '100001']);
+    expect(await gear()).toEqual({ '200001': 'Paire A', '200002': null });
+
+    // Paire choisie après coup, puis la suite de l'historique ; l'échec passe après les autres
+    server.gearCalls.length = 0;
+    replies['200002'] = 'Gear: Paire A, shoes, Paire A';
+    await run();
+    expect(server.gearCalls).toEqual(['200002', '100002', '100003']);
+    server.gearCalls.length = 0;
+    replies['100001'] = 'Gear: not available';
+    await run();
+    expect(server.gearCalls).toEqual(['100001']);
+    expect(await gear()).toEqual({ '200001': 'Paire A', '200002': 'Paire A', '100001': null, '100002': null, '100003': 'Paire B' });
+    // Tout est lu : une vieille sortie sans paire n'est plus redemandée
+    server.gearCalls.length = 0;
+    await run();
+    expect(server.gearCalls).toEqual([]);
+  });
+
+  it('COROS : limite de débit ou outil retiré pendant la lecture des paires, la synchro réussit et garde ce qui est lu', async () => {
+    const raw = new MemoryStore({ 'sources.json': '{"activities":"coros","health":"none"}' });
+    const tokens = await tokenStore(raw);
+    const limited = fakeCoros({ gear: (id) => (id === '200001' ? 'Gear: Paire A, shoes, Paire A' : 'Rate limit exceeded') });
+    const first = await sourceSync(raw, { coros: corosClient({ tokens, fetch: limited.fetch }), tokens }, { ...quiet, stage: false }).syncAll();
+    expect(first.state.coros).toMatchObject({ lastSuccessDate: '2026-03-10', gearFailures: {} });
+    expect(JSON.parse((await raw.readText('gear.json'))!)).toEqual({ '200001': 'Paire A' });
+    const gone = fakeCoros({ removed: ['queryActivityDetail'] });
+    const second = await sourceSync(raw, { coros: corosClient({ tokens, fetch: gone.fetch }), tokens }, { ...quiet, stage: false }).syncAll();
+    expect(second.state.coros?.lastError).toBeUndefined();
+    expect(second.state.coros?.lastSummary).toMatch(/chaussures indisponible/);
+    expect(JSON.parse((await raw.readText('gear.json'))!)).toEqual({ '200001': 'Paire A' });
   });
 
   it('santé COROS : sommeil, VFC et FC de repos du jour (« Test RHR ») sans queryRestingHeartRate', async () => {

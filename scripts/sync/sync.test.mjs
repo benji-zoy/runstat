@@ -325,6 +325,7 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
       const texts = {
         querySportRecords: 'Sport Records — x\n\n1. Outdoor Run — 2026-03-09\n   LabelId: 300001 | SportType: 100',
         queryActivitySummary: 'Training Load: 70',
+        queryActivityDetail: 'Gear: Paire A, shoes, Paire A',
         'queryEvoLab:overview': 'VO2max: 52',
         'queryEvoLab:history': 'EvoLab — x\n2026-03-09: VO2max 52, running level 85, threshold pace 4:30 /km, threshold HR 175 bpm',
         'queryEvoLab:trainingLoad': '2026-03-09\nLoad Ratio: 1.0',
@@ -357,6 +358,7 @@ test('run.mjs : synchro COROS par le moteur contre un serveur MCP simulé, jeton
     assert.match(readFileSync(join(raw, 'fitness.txt'), 'utf8'), /VO2max: 52/);
     assert.match(readFileSync(join(raw, 'load.txt'), 'utf8'), /2026-03-09\nLoad Ratio: 1.0/);
     assert.doesNotMatch(out, /indisponible/);
+    assert.deepEqual(JSON.parse(readFileSync(join(raw, 'gear.json'), 'utf8')), { 300001: 'Paire A' });
     assert.match(readFileSync(join(raw, 'evolab.txt'), 'utf8'), /2026-03-09: VO2max 52/);
     assert.equal(JSON.parse(readFileSync(join(secrets, 'coros-tokens.json'), 'utf8')).refresh_token, 'ref-1');
     assert.ok(JSON.parse(readFileSync(join(raw, 'sync-state.json'), 'utf8')).coros.lastSuccess);

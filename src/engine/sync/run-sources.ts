@@ -46,6 +46,8 @@ export interface SourceState {
   streamFailures?: Record<string, number>;
   /** Historique EvoLab repris jusqu'à la première sortie (evolab.txt) : ensuite, seulement les derniers jours */
   evolabDone?: boolean;
+  /** Lectures de paire en échec (gear.json) : redemandées après les autres sorties */
+  gearFailures?: Record<string, number>;
 }
 
 export type SyncState = Partial<Record<SourceKey, SourceState>> & Record<string, any>;
@@ -66,6 +68,8 @@ export interface SyncOptions {
   /** Taille au plus d'un FIT COROS téléchargé (MAX_FIT_BYTES) */
   maxFitBytes?: number;
   detailsPerRun?: number;
+  /** Paires de chaussures lues par synchro COROS (une requête par sortie) */
+  gearPerRun?: number;
   streamsPerRun?: number;
   /** Conserver les réponses brutes (raw/<source>/…) : sur le NAS, pas sur l'appareil (sauvegarde plus légère) */
   stage?: boolean;
@@ -140,6 +144,7 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     fitPerRun = 50,
     maxFitBytes = MAX_FIT_BYTES,
     detailsPerRun = 60,
+    gearPerRun = 40,
     streamsPerRun = 40,
     stage: keepRaw = true,
     log = (...m: unknown[]) => console.log(...m),
@@ -340,6 +345,12 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     // 4. Fichiers FIT : nouvelles sorties d'abord, puis la file triée par utilité (fit-queue.txt)
     const fits = await syncFits(s, merged, all);
 
+    // 5. Paire de chaussures de chaque sortie, en dernier : rien d'autre n'en dépend
+    let gear = '';
+    const gearFailed = await optionalStep('chaussures', async () => {
+      gear = await syncGear(s, all);
+    });
+
     return [
       `${fetchedCount} activités du ${from} au ${to}`,
       merged.added.length && `${merged.added.length} nouvelles`,
@@ -348,10 +359,12 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
       evolab,
       plan,
       fits,
+      gear,
       detailsFailed,
       fitnessFailed,
       loadFailed,
       evolabFailed,
+      gearFailed,
     ]
       .filter(Boolean)
       .join(', ');
@@ -391,6 +404,43 @@ export function sourceSync(raw: FileStore, clients: SourceClients, opts: SyncOpt
     }
     await raw.write('evolab.txt', text!);
     return `${added} jour${added > 1 ? 's' : ''} EvoLab${s.evolabDone ? '' : ' (historique en cours)'}`;
+  }
+
+  /**
+   * Paire choisie sur la montre → gear.json ({ "<id>": nom, ou null si aucune }). Les sorties les plus récentes d'abord, puis
+   * l'historique par lots. Une sortie des 14 derniers jours sans paire est relue : on peut la choisir plus tard dans COROS.
+   */
+  async function syncGear(s: SourceState, all: pc.RecordBlock[]): Promise<string> {
+    const gear = (await readJson<Record<string, string | null>>(raw, 'gear.json')) ?? {};
+    const failed = (s.gearFailures ??= {});
+    const recent = addDays(today(), -14);
+    const todo = all
+      .filter((r) => gear[r.id] === undefined || (gear[r.id] === null && (r.date ?? '') >= recent))
+      .sort((a, b) => (failed[a.id] ?? 0) - (failed[b.id] ?? 0) || b.start - a.start);
+    let read = 0;
+    try {
+      for (const r of todo.slice(0, gearPerRun)) {
+        // Comptée en échec avant l'appel : une sortie qui fait échouer l'outil ne bloque pas les autres à la synchro suivante
+        failed[r.id] = (failed[r.id] ?? 0) + 1;
+        const d = await toolText('queryActivityDetail', { labelId: r.id, sportType: r.sportType });
+        const name = d.isError ? undefined : pc.parseGear(d.text);
+        if (name !== undefined) {
+          gear[r.id] = name;
+          delete failed[r.id];
+          read++;
+        } else if (pc.isRateLimit(d.text)) {
+          delete failed[r.id];
+          log('  chaussures : limite de débit COROS, suite à la prochaine synchro');
+          break;
+        }
+        await sleep(300);
+      }
+    } finally {
+      // Gardé même si l'étape s'arrête en route (réseau, ré-autorisation)
+      if (read) await writeJson('gear.json', gear);
+    }
+    const left = all.filter((r) => gear[r.id] === undefined).length;
+    return read ? `chaussures de ${read} sortie${read > 1 ? 's' : ''}${left ? ` (reste ${left})` : ''}` : '';
   }
 
   async function syncFits(s: SourceState, merged: { added: { id: string }[] }, all: pc.RecordBlock[]): Promise<string> {
