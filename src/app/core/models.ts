@@ -50,6 +50,10 @@ export interface Activity {
   weather?: { temp: number; dew: number; rh: number; wind: number; dir?: number };
   /** Altitude du point de départ (m, modèle de terrain), pour les sorties sans FIT */
   startAlt?: number;
+  /** Ressenti, type corrigé et paire saisis par l'athlète (run-notes/<clé>.json) */
+  journal?: RunNote;
+  /** Paire choisie sur la montre en fin de sortie (COROS) */
+  gear?: string;
 }
 
 /**
@@ -224,6 +228,8 @@ export interface Goal {
   targetSec?: number;
   /** Chrono ambitieux d'une fourchette (« 10 h 30 / 11 h » : targetSec = 11 h, stretchSec = 10 h 30) */
   stretchSec?: number;
+  /** Barrière horaire (s) d'un objectif « finir » ; absente = pas de limite */
+  cutoffSec?: number;
   kind: 'road' | 'trail';
   /** Lieu du départ pour la météo (sinon : ton lieu de sortie habituel) */
   lat?: number;
@@ -293,6 +299,10 @@ export interface CorosData {
   planLinks?: PlanLinksFile;
   /** Cartes de coureur générées, une par année (runner-cards.json) */
   runnerCards?: RunnerCard[];
+  /** Prévision heure par heure des prochains jours (weather/week.json), pour les séances du plan */
+  weekForecast?: WeekForecast;
+  /** Paires de chaussures (shoes.json) */
+  shoes?: Shoe[];
   /** Cycles d'entraînement sans course (cycles.json) */
   cycles?: Cycle[];
 }
@@ -314,6 +324,8 @@ export interface PlannedSession {
 }
 
 import type { PlanLinksFile } from '../../engine/plan/links';
+import type { WeekForecast } from '../../engine/week-forecast';
+import type { RunNote, Shoe } from '../../engine/journal';
 import type { RunnerCard } from '../../engine/runner-card';
 
 export interface PlannedCalendar {

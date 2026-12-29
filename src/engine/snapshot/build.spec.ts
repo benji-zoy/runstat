@@ -64,6 +64,21 @@ describe('snapshot COROS + Google Health', () => {
     expect(coros.runnerCards).toEqual([{ year: 2025 }]);
   });
 
+  it('notes des sorties, paire de la montre, chaussures et prévision : recopiées quand elles existent, absentes sinon', async () => {
+    const storage = await load(memoryStorage(), corosRaw());
+    const bare = (await rebuild(storage)).coros;
+    const id = bare.activities[0].id;
+    expect(bare.shoes ?? bare.weekForecast ?? bare.activities[0].journal ?? bare.activities[0].gear).toBeUndefined();
+    await storage.raw.write(`run-notes/${id}.json`, JSON.stringify({ rpe: 7, type: 'tempo' }));
+    await storage.raw.write('gear.json', JSON.stringify({ [id]: 'Paire A', autre: null }));
+    await storage.raw.write('shoes.json', JSON.stringify({ v: 1, shoes: [{ id: 'a', name: 'A', use: 'daily', limitKm: 700, gear: 'Paire A' }] }));
+    await storage.raw.write('weather/week.json', JSON.stringify({ fetchedAt: '2026-12-29T06:00:00Z', hours: [['2026-12-29T18', 7, 25, 0]] }));
+    const { coros: snapshot } = await rebuild(storage);
+    expect(snapshot.activities[0]).toMatchObject({ journal: { rpe: 7, type: 'tempo' }, gear: 'Paire A' });
+    expect(snapshot.shoes).toHaveLength(1);
+    expect(snapshot.weekForecast?.hours).toHaveLength(1);
+  });
+
   it('cache des analyses : un second passage ne relit pas le FIT, sauf avec force', async () => {
     const storage = await load(memoryStorage(), corosRaw());
     await buildFit(storage.raw);

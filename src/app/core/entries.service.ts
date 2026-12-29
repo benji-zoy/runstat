@@ -7,6 +7,7 @@ import { SyncService } from './sync.service';
 import { DeviceSyncService } from './device-sync.service';
 import { Activity, ActivitySource, Athlete, CorosData, Goal, HealthSource, RaceResult, TrainingPlan, Cycle } from './models';
 import type { RunnerCard, RunnerCardsFile } from '../../engine/runner-card';
+import type { RunNote, Shoe, ShoesFile } from '../../engine/journal';
 import { remapPlanLinks, type PlanLinksFile } from '../../engine/plan/links';
 import { addSession, editSession, type PlanSession, type SessionPatch } from '../../engine/plan/plan';
 
@@ -132,6 +133,19 @@ export class EntriesService {
   async deleteResult(activityId: string, replaces?: string): Promise<void> {
     await this.send('DELETE', `results/${activityId}${query(replaces)}`);
     this.patchActivity(activityId, ({ result, ...a }) => a);
+  }
+
+  /** Ressenti, type corrigé ou paire d'une sortie : seuls les champs donnés changent, `undefined` en efface un */
+  async saveRunNote(activityId: string, patch: Partial<RunNote>): Promise<void> {
+    const current = this.store.data()?.activities.find((a) => a.id === activityId)?.journal;
+    const saved = (await this.send('PUT', `run-notes/${activityId}`, { ...current, ...patch })).saved as RunNote;
+    this.patchActivity(activityId, ({ journal, ...a }) => (Object.keys(saved).length ? { ...a, journal: saved } : a));
+  }
+
+  /** Paires de chaussures (remplace toute la liste) */
+  async saveShoes(shoes: Shoe[]): Promise<void> {
+    const saved = (await this.send('PUT', 'shoes', { v: 1, shoes })).saved as ShoesFile;
+    this.patch((d) => ({ ...d, shoes: saved.shoes }));
   }
 
   /** Liens manuels séances prévues ↔ sorties (remplace toute la liste) : sans reconstruction, le rapprochement est calculé à l'affichage */

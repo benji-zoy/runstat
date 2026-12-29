@@ -72,7 +72,7 @@ const DAY_MS = 86_400_000;
           <p class="rest">Repos prévu aujourd'hui.</p>
         }
         @if (weekRings(); as wr) {
-          <a class="week-rings" routerLink="/journal" [queryParams]="{ section: 'plan' }" aria-label="Semaine du plan">
+          <a class="week-rings" routerLink="/plan" aria-label="Semaine du plan">
             <app-ring [value]="wr.sessions.value" [max]="wr.sessions.max" [center]="wr.sessions.value + '/' + wr.sessions.max" label="Séances" [size]="56" />
             <app-ring [value]="wr.km.value" [max]="wr.km.max" label="km" [sub]="'sur ' + wr.km.max" [size]="56" />
             <app-ring [value]="wr.quality.value" [max]="wr.quality.max" label="min qualité" [sub]="'sur ' + wr.quality.max" [size]="56" />

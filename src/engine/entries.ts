@@ -6,6 +6,7 @@ import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts
 import {
   CARD_ATTACKS, CARD_FORMS, CARD_GEAR, CARD_MOMENTS, CARD_SEASONS, CARD_SKIES, CARD_STAMPS, CARD_TRAITS, CARD_TYPES, type RunnerCardsFile,
 } from './runner-card.ts';
+import { LEGS, PAINS, RUN_TYPES, SHOES_MAX, SHOE_USES, type RunNote, type ShoesFile } from './journal.ts';
 import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
@@ -128,7 +129,7 @@ function validateCourse(obj: unknown, prefix: string, errors: string[]) {
 /** Un objectif (data-raw/goals.json) */
 export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
   const r = reader(obj, prefix, errors);
-  r.unknown(['id', 'name', 'date', 'startTime', 'distanceKm', 'elevGain', 'elevLoss', 'targetSec', 'stretchSec', 'kind', 'lat', 'lon', 'debrief', 'course', 'parent', 'cycle']);
+  r.unknown(['id', 'name', 'date', 'startTime', 'distanceKm', 'elevGain', 'elevLoss', 'targetSec', 'stretchSec', 'cutoffSec', 'kind', 'lat', 'lon', 'debrief', 'course', 'parent', 'cycle']);
   const date = r.str('date', { required: true, pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
   if (date && !isRealDate(date)) errors.push(`${prefix}date : date inexistante`);
   const goal = clean({
@@ -141,6 +142,8 @@ export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
     elevLoss: r.num('elevLoss', { min: 0, max: 30000, int: true }),
     targetSec: r.num('targetSec', { min: 60, max: 72 * 3600, int: true }),
     stretchSec: r.num('stretchSec', { min: 60, max: 72 * 3600, int: true }),
+    // Barrière horaire d'un objectif « finir » : temps maximal pour finir
+    cutoffSec: r.num('cutoffSec', { min: 60, max: 72 * 3600, int: true }),
     kind: r.oneOf('kind', ['road', 'trail'], { required: true }),
     lat: r.num('lat', { min: -90, max: 90 }),
     lon: r.num('lon', { min: -180, max: 180 }),
@@ -154,6 +157,7 @@ export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
   if (goal.stretchSec != null && goal.targetSec == null) errors.push(`${prefix}stretchSec : chrono visé manquant`);
   if (goal.stretchSec != null && goal.targetSec != null && goal.stretchSec >= goal.targetSec)
     errors.push(`${prefix}stretchSec : doit être plus rapide que le chrono visé`);
+  if (goal.cutoffSec != null && goal.targetSec != null) errors.push(`${prefix}cutoffSec : réservée à un objectif « finir », sans chrono visé`);
   if ((goal.lat == null) !== (goal.lon == null)) errors.push(`${prefix}lat/lon : renseigner les deux ou aucun`);
   return goal;
 }
@@ -415,6 +419,59 @@ export function validatePlanLinks(body: unknown): PlanLinksFile {
   });
   if (errors.length) throw new InvalidEntry(errors);
   return { v: 1, links } as PlanLinksFile;
+}
+
+/** Note d'une sortie (data-raw/run-notes/<clé>.json) : ressenti, type corrigé, paire. Vide : rien à garder (fichier effacé) */
+export function validateRunNote(activityId: string, body: unknown): RunNote {
+  const errors: string[] = [];
+  if (!ACTIVITY_ID.test(activityId)) errors.push('identifiant de sortie invalide');
+  const r = reader(body, '', errors);
+  r.unknown(['rpe', 'legs', 'pain', 'note', 'type', 'shoe']);
+  const note = clean({
+    rpe: r.num('rpe', { min: 1, max: 10, int: true }),
+    legs: r.oneOf('legs', LEGS),
+    pain: r.oneOf('pain', PAINS),
+    note: r.str('note', { max: 500 }),
+    type: r.oneOf('type', RUN_TYPES),
+    shoe: r.str('shoe', { pattern: GOAL_ID, msg: 'identifiant de paire attendu' }),
+  });
+  if (errors.length) throw new InvalidEntry(errors);
+  return note;
+}
+
+/** Paires de chaussures (data-raw/shoes.json) : la liste entière */
+export function validateShoes(body: unknown): ShoesFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'shoes']);
+  if (top.has('v') && top.raw('v') !== 1) errors.push('v : 1 attendu');
+  const list = top.raw('shoes');
+  if (!Array.isArray(list)) throw new InvalidEntry([...errors, 'liste de paires attendue']);
+  if (list.length > SHOES_MAX) throw new InvalidEntry([`${SHOES_MAX} paires au plus`]);
+  const ids = new Set<string>();
+  const gears = new Set<string>();
+  const shoes = list.map((s, i) => {
+    const p = `paire ${i + 1} · `;
+    const r = reader(s, p, errors);
+    r.unknown(['id', 'name', 'use', 'startKm', 'limitKm', 'gear', 'retired']);
+    const id = r.str('id', { required: true, pattern: GOAL_ID, msg: 'minuscules, chiffres et tirets' });
+    const gear = r.str('gear', { max: 120 });
+    if (id && ids.has(id)) errors.push(`${p}id : déjà pris`);
+    if (gear && gears.has(gear)) errors.push(`${p}gear : déjà rattachée à une autre paire`);
+    if (id) ids.add(id);
+    if (gear) gears.add(gear);
+    return clean({
+      id,
+      name: r.str('name', { required: true, max: 80 }),
+      use: r.oneOf('use', SHOE_USES, { required: true }),
+      startKm: r.num('startKm', { min: 0, max: 20000 }),
+      limitKm: r.num('limitKm', { required: true, min: 50, max: 20000 }),
+      gear,
+      retired: r.bool('retired'),
+    });
+  });
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, shoes } as ShoesFile;
 }
 
 /** Cartes de coureur générées (data-raw/runner-cards.json), une par année : champs connus seulement, choix de calques en liste fermée */

@@ -16,13 +16,16 @@ import { DatedDoses, QualityReport, RaceContribution, qualityReport, raceContrib
 import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
-import { Activity, Athlete, Cycle, Goal, TrainingPlan } from './models';
+import { Activity, Athlete, Cycle, Goal, PlannedSession, TrainingPlan } from './models';
 import { goalPlanned, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
 import { MatchRun, PlanMatch, SessionState, matchPlan } from '../../engine/plan/match';
 import { addDays, isoDay, parseDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
 import { CycleBilan } from './ai/exports';
 import { ConditionsReport, conditionsCost, personalCoefficients } from './conditions';
+import { ShoeHint, recommendShoe } from './shoes';
+import { SessionWeather, sessionWeather } from './session-weather';
+import { startHour } from './insights';
 import { CAPABILITIES, HEALTH_LABELS, sourcesOf } from './sources';
 
 const DEFAULT_ATHLETE: Athlete = { hrMax: 190, hrRest: 55, sex: 'M', weightKg: 70, heightCm: 175, birthday: '1990-01-01' };
@@ -48,6 +51,8 @@ export class ScienceService {
     }
     // Une sortie déclarée course officielle (classement saisi, même à compléter), ou marquée « course » dans Strava, est une course
     for (const a of acts) if (a.result || a.race) types.set(a.id, 'race');
+    // Le type corrigé par l'athlète l'emporte sur toute détection
+    for (const a of acts) if (a.journal?.type) types.set(a.id, a.journal.type);
     return types;
   });
 
@@ -98,6 +103,22 @@ export class ScienceService {
     const d = this.store.data();
     return upcomingPlanned(d?.goals ?? [], d?.planned, this.loadRates(), this.today, d?.cycles ?? []);
   });
+
+  /** Paire conseillée pour une séance prévue (core/shoes.ts) */
+  shoeFor(s: PlannedSession): ShoeHint | null {
+    return recommendShoe(s, this.store.data()?.shoes ?? [], this.store.activities());
+  }
+
+  /** Heure de départ habituelle (médiane des 30 dernières sorties), pour lire la météo d'une séance prévue */
+  readonly usualHour = computed(() => {
+    const starts = this.store.activities().slice(-30).map(startHour).filter((h) => h !== null).sort((a, b) => a - b);
+    return starts.length ? starts[starts.length >> 1] : null;
+  });
+
+  /** Météo d'une séance prévue (core/session-weather.ts) */
+  weatherFor(s: PlannedSession): SessionWeather | null {
+    return sessionWeather(s, this.store.data()?.weekForecast, this.usualHour());
+  }
 
   /** Toutes les séances prévues, passées et à venir (historique COROS, plans, cycles), renfo compris */
   readonly planCalendar = computed(() => planCalendar(this.store.data(), this.loadRates(), this.today));

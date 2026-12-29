@@ -1,5 +1,5 @@
-import { Component, computed, inject } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ScienceService } from '../core/science.service';
 import { GoalEvaluation } from '../core/goals';
 import { DistanceKey, REFERENCE_DISTANCES } from '../core/history';
@@ -19,28 +19,27 @@ const TONE: Record<string, string> = { good: 'var(--good)', neutral: 'var(--seri
 const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
- * Courses : une petite carte par objectif (à venir, puis passés) qui ouvre sa fiche (`/courses/:id`), et la courbe des
- * chronos estimés sur les distances de référence. Les classements (barème FFA) sont dans Comprendre › classements.
+ * Courses à venir (avec la courbe des chronos estimés), cycles, ou courses passées, selon `part` : une petite carte par objectif
+ * qui ouvre sa fiche (`/courses/:id`). Chronos sur les distances de référence. Les classements (barème FFA) sont dans Comprendre › classements.
  */
 @Component({
   selector: 'app-goals',
   imports: [RouterLink, GoalFormComponent, ResultFormComponent, IconComponent, PredictionHistoryComponent, CountUpDirective, MorphDirective, SignatureDirective, PlanWizardComponent],
   template: `
-    <header class="page-head">
-      <h1>Courses</h1>
-      <p class="lede">Ton niveau et ton indice de préparation, calculés sur tes données, mis à jour à chaque synchro. Touche une course pour son détail.</p>
-      @if (entries.available()) {
-        <div class="add">
-          <button type="button" class="btn small" (click)="resultForm.declare()"><app-icon name="flag" />Course passée</button>
-          <button type="button" class="btn small" (click)="wizard.openCycle(null)"><app-icon name="training" />Cycle sans course</button>
-          <button type="button" class="btn small" (click)="goalForm.open()"><app-icon name="plus" />Objectif</button>
-        </div>
-      }
-    </header>
+    @if (entries.available()) {
+      <div class="add">
+        @switch (part()) {
+          @case ('past') { <button type="button" class="btn" (click)="resultForm.declare()"><app-icon name="flag" />Course passée</button> }
+          @case ('cycles') { <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="plus" />Préparer un cycle</button> }
+          @default { <button type="button" class="btn" (click)="goalForm.open()"><app-icon name="plus" />Ajouter une course</button> }
+        }
+      </div>
+    }
     <app-goal-form #goalForm />
     <app-result-form #resultForm />
     <app-plan-wizard #wizard />
 
+    @if (part() === 'upcoming') {
     <section class="section">
       <h2>À venir</h2>
       <div class="tiles">
@@ -80,7 +79,12 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
       </div>
     </section>
 
-    @if (cycles().length) {
+    }
+
+    @if (part() === 'cycles' && !cycles().length) {
+      <p class="card">Pas de course en vue ? Un cycle te donne un but : reprendre, gagner en endurance ou en vitesse, entretenir, préparer le trail.</p>
+    }
+    @if (part() === 'cycles' && cycles().length) {
       <section class="section">
         <h2>Cycles sans course</h2>
         <div class="tiles">
@@ -103,7 +107,10 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
       </section>
     }
 
-    @if (past().length) {
+    @if (part() === 'past' && !past().length) {
+      <p class="card">Pas encore de course terminée. Son bilan arrivera ici dès que la sortie sera synchronisée.</p>
+    }
+    @if (part() === 'past' && past().length) {
       <section class="section">
         <h2>Passées <small class="muted">{{ past().length }}</small></h2>
         <div class="tiles">
@@ -130,6 +137,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
       </section>
     }
 
+    @if (part() === 'upcoming') {
     <section class="section">
       <h2>Chronos estimés</h2>
       <p class="muted intro">Ce que les modèles prédisaient sur chaque distance, recalculé à chaque date avec les seules données connues ce jour-là.</p>
@@ -168,12 +176,11 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
         <li>Les seuils de préparation sont des repères d'entraînement usuels, pas des lois : l'indice indique où porter l'effort.</li>
       </ul>
     </details>
+    }
   `,
   styles: `
     :host { display: grid; gap: 1.25rem; }
-    .page-head { margin-top: 1.75rem; position: relative; }
-    .add { position: absolute; right: 0; top: 0.2rem; display: flex; gap: 0.4rem; }
-    @media (max-width: 600px) { .add { position: static; margin-top: 0.75rem; } }
+    .add { display: flex; justify-content: flex-end; margin-top: 1rem; }
     .all { justify-self: start; display: inline-flex; align-items: center; min-height: 24px; gap: 0.3rem; color: var(--accent-text); font-weight: 600; font-size: var(--fs-m); text-decoration: none; --icon: 0.9rem; }
     .section { display: grid; gap: 0.75rem; }
     .section h2 small { font-size: var(--fs-m); margin-left: 0.3rem; }
@@ -222,14 +229,8 @@ export class GoalsPage {
     return id ? (this.sci.goals().find((x) => x.goal.id === id)?.goal.name ?? null) : null;
   }
 
-  constructor() {
-    const route = inject(ActivatedRoute);
-    const router = inject(Router);
-    const section = route.snapshot.queryParamMap.get('section');
-    // Anciennes adresses : Courses › Classements, et un sous-onglet par objectif
-    if (section === 'classements') void router.navigateByUrl('/comprendre/classements', { replaceUrl: true });
-    else if (section && section !== 'archives') void router.navigate(['/courses', section], { replaceUrl: true });
-  }
+  /** Partie affichée : à venir et cycles dans Plan, passées dans Journal */
+  readonly part = input<'upcoming' | 'cycles' | 'past'>('upcoming');
 
   private readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);

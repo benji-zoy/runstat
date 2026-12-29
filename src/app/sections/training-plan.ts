@@ -47,14 +47,14 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
 
     @if (inherited()) {
       <p class="muted small">{{ t.goal?.cycle ? 'Test de fin de cycle' : 'Course de préparation' }} : elle suit le plan de {{ mainName() }}.</p>
-      <a class="btn go" routerLink="/journal" [queryParams]="{ section: 'plan' }"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
+      <a class="btn go" routerLink="/plan"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
     }
 
     @if (own().length) {
       <p class="muted small">
         {{ own().length }} séances, du {{ day(own()[0].date) }} au {{ day(own().at(-1)!.date) }} · importé le {{ stamp(t.plan!.importedAt) }}.
       </p>
-      <a class="btn go" routerLink="/journal" [queryParams]="{ section: 'plan' }"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
+      <a class="btn go" routerLink="/plan"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
 
       @if (entries.available() && corosReady()) {
         <div class="coros">

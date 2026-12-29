@@ -27,7 +27,7 @@ const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'shor
   selector: 'app-cycle',
   imports: [RouterLink, IconComponent, TrainingPlanComponent, PlanWizardComponent, PlanReviewComponent],
   template: `
-    <a class="back" routerLink="/courses"><app-icon name="back" />Courses</a>
+    <a class="back" routerLink="/plan" [queryParams]="{ section: 'cycles' }"><app-icon name="back" />Cycles</a>
     <app-plan-wizard #wizard />
 
     @if (cycle(); as c) {

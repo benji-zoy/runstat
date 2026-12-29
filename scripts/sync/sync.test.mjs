@@ -398,6 +398,7 @@ test('objectifs : erreurs (fourchette, date, doublon, champ inconnu, lieu incomp
   };
   assert.match(errs([goal({ targetSec: 5640, stretchSec: 6000 })]), /stretchSec : doit être plus rapide/);
   assert.match(errs([goal({ stretchSec: 5000 })]), /chrono visé manquant/);
+  assert.match(errs([goal({ targetSec: 5640, cutoffSec: 9000 })]), /cutoffSec : réservée/);
   assert.match(errs([goal({ date: '2026-02-30' })]), /date inexistante/);
   assert.match(errs([goal(), goal()]), /identifiant en double/);
   assert.match(errs([goal({ coureur: 'X' })]), /coureur : champ inconnu/);

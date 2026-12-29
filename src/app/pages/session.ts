@@ -210,11 +210,11 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
         @if (!target() && planned() && !planned()!.imported) { <p class="muted small note">{{ corosNote }} pour la changer.</p> }
         @if (error().length) { <p class="error small" role="alert">{{ error()[0] }}</p> }
       }
-      <a class="go" routerLink="/journal" [queryParams]="{ section: 'plan' }">Voir la semaine <app-icon name="arrow" /></a>
+      <a class="go" routerLink="/plan">Voir la semaine <app-icon name="arrow" /></a>
     } @else {
       <div class="card missing">
         <p>Cette séance n'existe pas (ou plus) : le plan a peut-être changé.</p>
-        <a class="btn" routerLink="/journal" [queryParams]="{ section: 'plan' }">Voir le plan</a>
+        <a class="btn" routerLink="/plan">Voir le plan</a>
       </div>
     }
   `,
@@ -470,7 +470,7 @@ export class SessionPage {
   protected afterEdit(key: string | null): void {
     const m = this.sci.planMatch();
     const link = key && m ? sessionLink(m, key) : null;
-    void this.router.navigate(link ?? ['/journal'], { replaceUrl: true, ...(link ? {} : { queryParams: { section: 'plan' } }) });
+    void this.router.navigate(link ?? ['/plan'], { replaceUrl: true });
   }
 
   protected back(): void {
