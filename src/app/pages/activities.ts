@@ -9,13 +9,45 @@ import { PeriodNavComponent } from '../ui/period-nav';
 import { ScienceService } from '../core/science.service';
 import { SESSION_TYPES } from '../core/science';
 import { MorphDirective, MotionService } from '../ui/motion';
+import { IconComponent } from '../ui/icon';
 
-type SortKey = 'date' | 'distanceKm' | 'durationSec' | 'pace' | 'elevGain' | 'avgHr' | 'trainingLoad';
+type SortKey = 'date' | 'distanceKm' | 'durationSec' | 'pace' | 'elevGain' | 'avgHr' | 'trainingLoad' | 'rpe';
 
 const KIND: Record<string, string> = { road: 'Route', trail: 'Trail', indoor: 'Tapis', track: 'Piste', other: 'Autre' };
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' });
 const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
+const weekdayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
+const monthShortFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
+const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
 const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+export interface MonthGroup {
+  key: string;
+  /** « Janvier 2027 » */
+  label: string;
+  /** « 72 km · 7 sorties » */
+  total: string;
+  acts: Activity[];
+}
+
+/** Sorties groupées par mois, dans l'ordre reçu, avec le total de chaque mois */
+export function byMonth(acts: Activity[]): MonthGroup[] {
+  const out = new Map<string, Activity[]>();
+  for (const a of acts) {
+    const key = a.date.slice(0, 7);
+    if (!out.has(key)) out.set(key, []);
+    out.get(key)!.push(a);
+  }
+  return [...out].map(([key, xs]) => {
+    const label = monthFmt.format(parseDay(`${key}-01`));
+    return {
+      key,
+      label: label.charAt(0).toUpperCase() + label.slice(1),
+      total: `${num(xs.reduce((s, a) => s + a.distanceKm, 0))} km · ${xs.length} sortie${xs.length > 1 ? 's' : ''}`,
+      acts: xs,
+    };
+  });
+}
 
 /** Filtres, tri et vue du journal : gardés quand on ouvre une sortie puis qu'on revient. */
 @Injectable({ providedIn: 'root' })
@@ -32,7 +64,7 @@ export class JournalState {
 
 @Component({
   selector: 'app-activities',
-  imports: [PeriodNavComponent, RouterLink, MorphDirective],
+  imports: [PeriodNavComponent, RouterLink, MorphDirective, IconComponent],
   template: `
     <app-period-nav />
 
@@ -69,38 +101,40 @@ export class JournalState {
       <input id="search" type="search" placeholder="Rechercher une séance…" [value]="query()" (input)="query.set($any($event.target).value)" />
     </div>
 
+    <div class="sum">
     <p class="totals">
       <b>{{ filtered().length }}</b> sortie{{ filtered().length > 1 ? 's' : '' }} ·
       <b>{{ km(totals().km) }}</b> · <b>{{ duration(totals().sec) }}</b> · <b>{{ num(totals().elev) }} m</b> D+ ·
       allure moy. <b>{{ pace(totals().avgPaceSec) }}</b>
     </p>
+    <a class="btn small" routerLink="/chaussures"><app-icon name="shoe" />Mes chaussures</a>
+    </div>
 
     <h2 class="sr-only">{{ view() === 'list' ? 'Liste des sorties' : 'Sorties par semaine' }}</h2>
     @if (view() === 'list') {
-      <!-- Téléphone : une carte par sortie, qui ouvre la fiche de la sortie -->
+      <!-- Téléphone : une ligne par sortie, qui ouvre sa fiche -->
       <div class="mlist">
-        @for (a of shown(); track a.id) {
-          <div class="card mrun" [appMorph]="'run:' + a.id" [class.fresh]="motion.fresh().has(a.id)">
-            <a class="mrun-head" [routerLink]="['/sortie', a.id]">
-              <span class="m-top">
-                <span class="muted m-date">{{ fmtDate(a.date) }}</span>
-                <span class="muted m-kind"><span class="t-dot" aria-hidden="true" [style.--c]="typeOf(a.id).color"></span> {{ typeOf(a.id).label }}{{ a.kind === 'road' || typeOf(a.id).label === kindLabel(a.kind) ? '' : ' · ' + kindLabel(a.kind) }}</span>
+        @for (g of groups(); track g.key) {
+          @if (g.label) {
+            <h3 class="month"><span>{{ g.label }}</span><small>{{ g.total }}</small></h3>
+          }
+          @for (a of g.acts; track a.id) {
+            <a class="mrun" [routerLink]="['/sortie', a.id]" [appMorph]="'run:' + a.id" [class.fresh]="motion.fresh().has(a.id)">
+              <span class="m-day"><span class="sr-only">{{ fmtDate(a.date) }}</span><span aria-hidden="true">{{ g.label ? weekday(a.date) : monthShort(a.date) }}</span><b aria-hidden="true">{{ dayNum(a.date) }}</b></span>
+              <i class="m-type" [style.background]="typeOf(a.id).color"><span class="sr-only">{{ typeOf(a.id).label }}</span></i>
+              <span class="m-main">
+                <span class="m-name">{{ a.name || typeOf(a.id).label }}</span>
+                <span class="muted">{{ clock(a.durationSec) }} · {{ pace(a.durationSec / a.distanceKm) }} /km{{ a.kind === 'trail' && a.elevGain ? ' · ' + num(a.elevGain) + ' m D+' : '' }}</span>
               </span>
-              <span class="m-name">{{ a.name || 'Sortie' }}</span>
-              <span class="m-stats">
-                <span><b>{{ num(a.distanceKm, 2) }}</b> km</span>
-                <span>{{ clock(a.durationSec) }}</span>
-                <span>{{ pace(a.durationSec / a.distanceKm) }} /km</span>
-                @if (a.avgHr) { <span class="muted">{{ a.avgHr }} bpm</span> }
-                @if (a.elevGain) { <span class="muted">{{ a.elevGain }} m D+</span> }
-              </span>
+              @if (a.journal?.rpe; as n) { <span class="m-rpe"><b>{{ n }}</b><span class="muted">ressenti</span></span> }
+              <span class="m-km">{{ num(a.distanceKm, 1) }}<span class="sr-only"> km</span></span>
             </a>
-          </div>
+          }
         } @empty {
           <p class="muted empty">Aucune sortie ne correspond.</p>
         }
-        @if (sorted().length > limit()) {
-          <button type="button" class="more" (click)="limit.set(limit() + 50)">Afficher plus ({{ sorted().length - limit() }} restantes)</button>
+        @if (next(); as n) {
+          <button type="button" class="btn more" (click)="showMore()">{{ n }}</button>
         }
       </div>
 
@@ -109,7 +143,7 @@ export class JournalState {
           <table>
             <thead>
               <tr>
-                @for (c of columns; track c.key) {
+                @for (c of columns(); track c.key) {
                   <th [class.num]="c.num" [attr.aria-sort]="c.sort && sort() === c.sort ? (asc() ? 'ascending' : 'descending') : null">
                     @if (c.sort; as key) {
                       <button type="button" class="sort" (click)="sortBy(key)">{{ c.label }}@if (sort() === key) {<span class="arrow" aria-hidden="true">{{ asc() ? '▲' : '▼' }}</span>}</button>
@@ -121,9 +155,13 @@ export class JournalState {
               </tr>
             </thead>
             <tbody>
-              @for (a of shown(); track a.id) {
+              @for (g of groups(); track g.key) {
+              @if (g.label) {
+                <tr class="month-row"><th [attr.colspan]="columns().length" scope="rowgroup"><span>{{ g.label }}</span> <small>{{ g.total }}</small></th></tr>
+              }
+              @for (a of g.acts; track a.id) {
                 <tr class="row" (click)="open(a.id)" [appMorph]="'run:' + a.id" [class.fresh]="motion.fresh().has(a.id)">
-                  <td>{{ fmtDate(a.date) }}</td>
+                  <td>{{ g.label ? weekday(a.date) + ' ' + dayNum(a.date) : fmtDate(a.date) }}</td>
                   <td class="name"><a [routerLink]="['/sortie', a.id]" (click)="$event.stopPropagation()">{{ a.name || 'Sortie' }}</a></td>
                   <td class="muted"><span class="t-dot" aria-hidden="true" [style.--c]="typeOf(a.id).color"></span> {{ typeOf(a.id).label }}{{ a.kind === 'road' || typeOf(a.id).label === kindLabel(a.kind) ? '' : ' · ' + kindLabel(a.kind) }}</td>
                   <td class="num">{{ num(a.distanceKm, 2) }} km</td>
@@ -132,17 +170,17 @@ export class JournalState {
                   <td class="num">{{ a.elevGain != null ? a.elevGain + ' m' : '–' }}</td>
                   <td class="num">{{ a.avgHr ?? '–' }}</td>
                   <td class="num">{{ a.trainingLoad ?? '–' }}</td>
+                  @if (rated()) { <td class="num">{{ a.journal?.rpe ?? '–' }}</td> }
                 </tr>
+              }
               } @empty {
-                <tr><td colspan="9" class="muted empty">Aucune sortie ne correspond.</td></tr>
+                <tr><td [attr.colspan]="columns().length" class="muted empty">Aucune sortie ne correspond.</td></tr>
               }
             </tbody>
           </table>
         </div>
-        @if (sorted().length > limit()) {
-          <button type="button" class="more" (click)="limit.set(limit() + 50)">
-            Afficher plus ({{ sorted().length - limit() }} restantes)
-          </button>
+        @if (next(); as n) {
+          <button type="button" class="btn more" (click)="showMore()">{{ n }}</button>
         }
       </div>
     } @else {
@@ -197,6 +235,9 @@ export class ActivitiesPage {
   protected readonly duration = duration;
   protected readonly days = DAYS;
   protected fmtDate = (iso: string) => dateFmt.format(parseDay(iso));
+  protected weekday = (iso: string) => weekdayFmt.format(parseDay(iso));
+  protected monthShort = (iso: string) => monthShortFmt.format(parseDay(iso));
+  protected dayNum = (iso: string) => parseDay(iso).getDate();
   protected shortFmt = (d: Date) => shortFmt.format(d);
   protected kindLabel = (k: string) => KIND[k] ?? k;
 
@@ -206,7 +247,9 @@ export class ActivitiesPage {
     { key: 'trail', label: 'Trail' },
     { key: 'indoor', label: 'Tapis' },
   ];
-  protected readonly columns: { key: string; label: string; num?: boolean; sort?: SortKey }[] = [
+  /** Colonne « Ressenti » seulement si une sortie en a un */
+  protected readonly rated = computed(() => this.store.activities().some((a) => a.journal?.rpe));
+  protected readonly columns = computed((): { key: string; label: string; num?: boolean; sort?: SortKey }[] => [
     { key: 'date', label: 'Date', sort: 'date' },
     { key: 'name', label: 'Séance' },
     { key: 'kind', label: 'Type' },
@@ -216,7 +259,8 @@ export class ActivitiesPage {
     { key: 'elev', label: 'D+', num: true, sort: 'elevGain' },
     { key: 'hr', label: 'FC', num: true, sort: 'avgHr' },
     { key: 'load', label: 'Charge', num: true, sort: 'trainingLoad' },
-  ];
+    ...(this.rated() ? [{ key: 'rpe', label: 'Ressenti', num: true, sort: 'rpe' as const }] : []),
+  ]);
 
   private readonly router = inject(Router);
   private readonly state = inject(JournalState);
@@ -249,12 +293,34 @@ export class ActivitiesPage {
   protected readonly sorted = computed(() => {
     const key = this.sort();
     const value = (a: Activity): number =>
-      key === 'date' ? (a.start ?? 0) : key === 'pace' ? a.durationSec / a.distanceKm : ((a[key] as number | null | undefined) ?? -Infinity);
+      key === 'date' ? (a.start ?? 0) : key === 'pace' ? a.durationSec / a.distanceKm : key === 'rpe' ? (a.journal?.rpe ?? -Infinity) : ((a[key] as number | null | undefined) ?? -Infinity);
     const dir = this.asc() ? 1 : -1;
-    return [...this.filtered()].sort((a, b) => (value(a) - value(b)) * dir);
+    // Valeurs absentes des deux côtés : −∞ − −∞ n'est pas un nombre, la date départage
+    return [...this.filtered()].sort((a, b) => ((value(a) - value(b)) || (a.start ?? 0) - (b.start ?? 0)) * dir);
   });
 
-  protected readonly shown = computed(() => this.sorted().slice(0, this.limit()));
+  /** Triées par date : un groupe par mois, avec son total ; autre tri : une seule liste, sans titre */
+  private readonly allGroups = computed(() => (this.sort() === 'date' ? byMonth(this.sorted()) : [{ key: 'all', label: '', total: '', acts: this.sorted() }]));
+  /** Mois entiers jusqu'à `limit` sorties au moins ; hors tri par date, `limit` sorties */
+  protected readonly groups = computed(() => {
+    const all = this.allGroups();
+    if (this.sort() !== 'date') return all[0].acts.length ? [{ ...all[0], acts: all[0].acts.slice(0, this.limit()) }] : [];
+    let n = 0;
+    return all.filter((g) => {
+      const keep = n < this.limit();
+      if (keep) n += g.acts.length;
+      return keep;
+    });
+  });
+  private readonly shown = computed(() => this.groups().reduce((n, g) => n + g.acts.length, 0));
+  /** Bouton de suite : le mois suivant, ou ce qui reste ; null quand tout est affiché */
+  protected readonly next = computed(() => {
+    const left = this.sorted().length - this.shown();
+    return left <= 0 ? null : this.sort() === 'date' ? this.allGroups()[this.groups().length].label : `Afficher plus (${left} restantes)`;
+  });
+  protected showMore(): void {
+    this.limit.set(this.shown() + (this.sort() === 'date' ? 1 : 50));
+  }
 
   protected readonly weeks = computed(() => {
     const p = this.ps.period();

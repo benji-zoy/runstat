@@ -3,6 +3,7 @@
  * Calcul pur : la sortie, sa séance prévue liée, ses voisines et ce que l'interface a déjà calculé (qualités, prédiction).
  */
 import type { SessionMatch } from '../../engine/plan/match';
+import { type BlockCheck, hrTarget, paceTolerance } from '../../engine/plan/structure';
 import { Activity } from './models';
 import { SessionType } from './science';
 import { EASY_ABOVE_LT1, FADE, FAST_SHARE, ReviewFinding, fadeOf } from './plan-review';
@@ -71,9 +72,9 @@ const PURPOSES = {
   threshold: { label: 'Séance de seuil', text: 'Elle repousse le moment où l\'effort devient trop dur : tu tiendras une allure rapide plus longtemps.' },
   strides: { label: 'Footing avec accélérations', text: 'De l\'endurance facile, et quelques accélérations courtes pour garder une foulée vive.' },
   speed: { label: 'Fractionné', text: 'Des changements d\'allure : ils développent ta vitesse et ta foulée.' },
-  tempo: { label: 'Footing soutenu', text: 'Il construit ton endurance à une allure rythmée, mais demande plus de récupération qu\'un footing facile.' },
-  recovery: { label: 'Footing de récupération', text: 'Il aide ton corps à récupérer sans ajouter de fatigue.' },
-  easy: { label: 'Footing', text: 'Il construit ton endurance de fond, la base de tout le reste.' },
+  tempo: { label: 'Footing soutenu', text: 'Elle construit ton endurance à une allure rythmée, mais demande plus de récupération qu\'un footing facile.' },
+  recovery: { label: 'Footing de récupération', text: 'Elle aide ton corps à récupérer sans ajouter de fatigue.' },
+  easy: { label: 'Footing', text: 'Elle construit ton endurance de fond, la base de tout le reste.' },
 } satisfies Record<string, SessionPurpose>;
 
 /** Dose (minutes équivalentes) dès laquelle le seuil ou la VO₂max donne son nom à la séance */
@@ -83,12 +84,19 @@ const STEADY_ABOVE_LT1 = 0.5;
 
 /** Séance devinée d'après ce que la sortie a vraiment travaillé (côtes, blocs, durée, FC ; sans FIT, nom et FC moyenne), pas d'après un plan ni une course */
 export function sessionPurpose(a: Activity, type: SessionType, q: SessionQualities): SessionPurpose {
-  // Sans FIT, les côtes ne se voient que dans le nom
-  if (q.hill === 'repeats' || (!a.fit && type !== 'trail' && HILL_NAME.test(a.name))) return PURPOSES.hills;
-  if (q.hill === 'descent') return PURPOSES.descents;
   const dose = (k: Quality) => q.doses.find((d) => d.quality === k)?.dose ?? 0;
   const vo2 = dose('vo2') >= NAMED_DOSE.vo2 && dose('vo2') >= dose('threshold');
   const paced = vo2 || dose('threshold') >= NAMED_DOSE.threshold;
+  // Type choisi à la main : il nomme la séance, ce qu'elle a travaillé ne fait que le préciser
+  if (a.journal?.type) {
+    if (type === 'interval') return q.hill === 'repeats' ? PURPOSES.hills : q.hill === 'descent' ? PURPOSES.descents : vo2 ? PURPOSES.vo2 : PURPOSES.speed;
+    if (type === 'tempo') return PURPOSES.threshold;
+    if (type === 'long') return paced ? PURPOSES.longPaced : PURPOSES.long;
+    if (type !== 'race') return PURPOSES[type];
+  }
+  // Sans FIT, les côtes ne se voient que dans le nom
+  if (q.hill === 'repeats' || (!a.fit && type !== 'trail' && HILL_NAME.test(a.name))) return PURPOSES.hills;
+  if (q.hill === 'descent') return PURPOSES.descents;
   if (type === 'trail') return PURPOSES.trail;
   if (q.hill === 'long') return PURPOSES.longHill;
   if (type === 'long') return paced ? PURPOSES.longPaced : PURPOSES.long;
@@ -169,6 +177,48 @@ export function runReview(i: RunReviewInput): RunReview {
   // « Faite comme prévue » ne tient pas si l'intensité est à corriger (la note du plan juge surtout le volume)
   const intensityOff = fix.some((f) => f.id === 'easy-fast' || f.id === 'reps-fast');
   return { keep: trim(keep.filter((f) => !(intensityOff && f.id === 'plan'))), fix: trim(fix) };
+}
+
+/**
+ * « Séance clé, réussie », « Sortie trop rapide » : l'apport pour la course (null sans course à venir) puis ce que disent la note
+ * face au plan et les constats. Sans note ni constat, l'apport seul ; null si on ne sait rien dire.
+ */
+export function verdictTitle(share: 'key' | 'useful' | 'keep' | null, global: number | null, r: RunReview | null): string | null {
+  const has = (...ids: string[]) => !!r?.fix.some((f) => ids.includes(f.id));
+  const tail = has('easy-fast', 'reps-fast') ? 'trop rapide'
+    : global !== null && global < 80 ? 'en dessous du prévu'
+      : r?.fix.length ? `avec ${r.fix.length > 1 ? 'des points' : 'un point'} à corriger`
+        : global !== null || r?.keep.length ? 'réussie' : null;
+  const head = share && { key: 'Séance clé', useful: 'Séance utile', keep: 'Sortie d\'entretien' }[share];
+  return head ? (tail ? `${head}, ${tail}` : head) : tail && `Sortie ${tail}`;
+}
+
+/** Un bloc face à sa cible : position (%) sur une jauge où la cible occupe le tiers central, de `BAND[0]` à `BAND[1]` */
+export interface BlockGauge {
+  n: number;
+  pos: number;
+  value: string;
+  ok: boolean;
+}
+export const BAND = [35, 65] as const;
+
+/** Jauges des blocs faits qui ont une cible d'allure ou de FC, et la cible en mots ; null sans bloc mesurable */
+export function blockGauges(checks: BlockCheck[] | null | undefined, hrMax: number): { rows: BlockGauge[]; target: string } | null {
+  const targets = new Set<string>();
+  const rows = (checks ?? []).flatMap((c, i): BlockGauge[] => {
+    const p = c.planned.pace;
+    const t = p ?? (c.hr && hrTarget(c.planned, hrMax));
+    if (!c.done || !t) return [];
+    const v = p ? c.done.pace : c.hr!.bpm;
+    let [lo, hi] = [t[0], Math.min(t[1], p ? Infinity : hrMax)];
+    const say = p ? (x: number) => pace(x) : String;
+    targets.add(`${lo === hi ? say(lo) : `${say(lo)} à ${say(hi)}`} ${p ? '/km' : 'bpm'}`);
+    // Cible en un seul chiffre : sa tolérance fait la largeur de la zone
+    if (hi <= lo) [lo, hi] = [lo - (p ? paceTolerance(c.done.m) : 3), lo + (p ? paceTolerance(c.done.m) : 3)];
+    const pos = BAND[0] + ((v - lo) / (hi - lo)) * (BAND[1] - BAND[0]);
+    return [{ n: i + 1, pos: Math.min(97, Math.max(3, pos)), value: p ? pace(v) : `${v} bpm`, ok: c.status === 'ok' }];
+  });
+  return rows.length ? { rows, target: targets.size === 1 ? [...targets][0] : 'celle de chaque bloc' } : null;
 }
 
 /**

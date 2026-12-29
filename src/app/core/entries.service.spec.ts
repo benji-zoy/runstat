@@ -168,6 +168,14 @@ describe('EntriesService (NAS)', () => {
       expect(data().activities[1].result).toBeUndefined();
     });
 
+    it('déclarer la course efface un type corrigé avant, et rien d’autre de la note', async () => {
+      data.set({ activities: [{ id: '7', journal: { type: 'tempo', rpe: 6 } }] });
+      respond = () => json({ saved: { activityId: '7', event: '10 km du Lac' } });
+      await service().saveResult('7', { event: '10 km du Lac' } as any);
+      expect(calls.map((c) => c.url)).toEqual(['api/results/7', 'api/run-notes/7']);
+      expect(calls[1].body).toEqual({ rpe: 6 });
+    });
+
     it('sans fichier à remplacer : pas de paramètre ; suppression retire le classement', async () => {
       data.set({ activities: [{ id: '7', result: { event: 'x' } }] });
       respond = () => json({ saved: { activityId: '7', event: 'y' } });

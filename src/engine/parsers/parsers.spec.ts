@@ -97,5 +97,8 @@ describe('sources et file FIT', () => {
       new Set(['5']),
     );
     expect(fitQueueText(q).split('\n').map((l) => l.split(' ')[0])).toEqual(['2', '3', '6', '4', '1', '']);
+    // Type corrigé à la main : il l'emporte sur le nom et la durée
+    const fixed = fitQueue([a('1', 'Footing', 8, 2400, { journal: { type: 'race' } }), a('2', 'Semi de Testville 2026', 10, 2700, { journal: { type: 'easy' } }), a('3', '10x400')], new Set());
+    expect(fitQueueText(fixed).split('\n').map((l) => l.split(' ')[0])).toEqual(['1', '3', '2', '']);
   });
 });

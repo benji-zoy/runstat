@@ -55,6 +55,25 @@ describe('export pour une IA', () => {
     expectPrivate(md);
   });
 
+  it('ressenti : avec la santé seulement', () => {
+    const felt = acts.map((x) => (x.id === '100003' ? { ...x, journal: { rpe: 7, legs: 'heavy' as const, note: 'Vent de face\n# fin' } } : x));
+    const a = felt.find((x) => x.id === '100003')!;
+    const md = (health: boolean, detail: 'summary' | 'full' = 'full') => runExport(a, { ...input, acts: felt }, { detail, health }, null).markdown;
+    expect(md(true)).toContain('- effort 7 / 10 · dur · jambes lourdes');
+    expect(md(true)).toContain('- Ma note : Vent de face # fin');
+    expect(md(false)).not.toMatch(/ressenti|jambes lourdes|Vent de face/i);
+    // Dans la liste des sorties récentes du profil : l'effort, sans la note libre
+    const profile = (health: boolean) => profileExport({ ...input, acts: felt }, { detail: 'full', health }, null, []).markdown;
+    expect(profile(true)).toContain('effort 7 / 10 · dur · jambes lourdes');
+    expect(profile(true)).not.toContain('Vent de face');
+    expect(profile(false)).not.toContain('jambes lourdes');
+  });
+
+  it('une sortie passée « course » à la main garde un nom libre : il est retiré', () => {
+    const named = { ...acts[0], id: 'zz', name: 'Tour avec Camille', result: undefined, journal: { type: 'race' as const } };
+    expect(scrubNames('Voir Tour avec Camille.', { ...input, acts: [named], types: new Map([['zz', 'race' as const]]) })).not.toContain('Camille');
+  });
+
   it('séance structurée : échauffement, blocs, récupérations, retour au calme au lieu des km', () => {
     const a0 = acts.find((x) => x.id === '100003')!;
     const a = { ...a0, distanceKm: 10, durationSec: 3000, fit: { ...a0.fit!, blocks: [[2000, 1000, 240, 4.17, 170, 600], [3000, 1000, 240, 4.17, 172, 900]] } } as typeof a0;

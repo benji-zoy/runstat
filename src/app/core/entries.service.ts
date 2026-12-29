@@ -128,6 +128,9 @@ export class EntriesService {
   async saveResult(activityId: string, result: Omit<RaceResult, 'file'>, replaces?: string): Promise<void> {
     const { activityId: _, ...saved } = (await this.send('PUT', `results/${activityId}${query(replaces)}`, result)).saved as RaceResult & { activityId: string };
     this.patchActivity(activityId, (a) => ({ ...a, result: saved }));
+    // Déclarer la course l'emporte sur un type corrigé avant
+    const type = this.store.data()?.activities.find((a) => a.id === activityId)?.journal?.type;
+    if (type && type !== 'race') await this.saveRunNote(activityId, { type: undefined });
   }
 
   async deleteResult(activityId: string, replaces?: string): Promise<void> {

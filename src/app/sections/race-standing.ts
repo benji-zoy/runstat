@@ -217,10 +217,10 @@ export class RaceStandingSection {
   protected readonly sexLabel = computed(() => (this.sex() === 'F' ? 'Femmes' : 'Hommes'));
   protected readonly baremeUrl = computed(() => BAREME_URL[this.sex()]);
 
-  /** Courses : sorties classées « course » ou qui ont un classement officiel */
+  /** Courses : sorties classées « course » (un classement saisi en est une, sauf type corrigé à la main) */
   private readonly races = computed(() => {
     const types = this.sci.types();
-    return this.store.activities().filter((a) => types.get(a.id) === 'race' || a.result);
+    return this.store.activities().filter((a) => types.get(a.id) === 'race');
   });
 
   private readonly perfs = computed(() => racePerformances(this.races(), this.sex(), this.sci.chip()));

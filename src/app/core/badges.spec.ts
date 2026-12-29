@@ -273,3 +273,12 @@ describe('exploration', () => {
     expect(badge('track10').eval(days('2026-01-01', 3), { routes: {} }).hint).toBe('0 / 10 sorties sur piste');
   });
 });
+
+describe('type corrigé à la main', () => {
+  it('« course » donne un dossard, un autre type le retire', () => {
+    const result = { event: '10 km du Lac' } as unknown as Activity['result'];
+    expect(badge('bib1').eval([act('2026-01-01', { journal: { type: 'race' } })]).earned).toBe('2026-01-01');
+    expect(badge('bib1').eval([act('2026-01-01', { result })]).earned).toBe('2026-01-01');
+    expect(badge('bib1').eval([act('2026-01-01', { result, journal: { type: 'tempo' } })]).earned).toBeNull();
+  });
+});
