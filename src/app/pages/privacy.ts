@@ -55,6 +55,7 @@ import { LOCAL_MODE } from '../core/runtime';
         <li><b>Google Health</b> (santé et sommeil) : lecture seule, par le relais du NAS (voir plus haut).</li>
         <li><b>Garmin Connect</b> (activités, fichiers FIT, santé, poids, réglages de fréquence cardiaque) : lecture seule, avec ta clé personnelle ; dans l'appli
           publique, par le relais du NAS (voir plus haut).</li>
+        <li><b>Notifications</b>, seulement si tu les actives (Moi › Notifications, comptes hébergés) : le serveur envoie un court texte chiffré (distance et temps de ta sortie, total de ta semaine, synchro en panne ; jamais un nom de sortie, un lieu ni ta santé) par le service de ton navigateur (Apple, Google, Mozilla ou Microsoft). L'adresse de ton appareil est gardée sur le serveur (<code>push.json</code>) jusqu'à ce que tu désactives.</li>
         <li><b>Open-Meteo</b> (météo de tes sorties, de tes courses et de ta semaine d'entraînement, au lieu où tu cours le plus souvent) : coordonnées arrondies à 0,1° (environ 10 km) et dates.</li>
         <li><b>OpenStreetMap</b> (fonds de carte) : ton adresse IP, la zone affichée et l’adresse du site (sans la page consultée).</li>
       </ul>

@@ -179,6 +179,7 @@ export const routes: Routes = [
   { path: 'club/amis/:id', title: 'Ami · RunStat', loadComponent: () => import('./pages/friend').then((m) => m.FriendPage) },
   { path: 'club/ajouter', title: 'Ajouter un ami · RunStat', loadComponent: () => import('./pages/club-add').then((m) => m.ClubAddPage) },
   { path: 'club/defis', title: 'Défis · RunStat', loadComponent: () => import('./pages/challenges').then((m) => m.ChallengesPage) },
+  { path: 'moi/notifications', title: 'Notifications · RunStat', loadComponent: () => import('./pages/notifications').then((m) => m.NotificationsPage) },
   { path: 'moi/partage', title: 'Partage avec mes amis · RunStat', loadComponent: () => import('./pages/sharing').then((m) => m.SharingPage) },
   { path: 'moi', title: 'Moi · RunStat', loadComponent: () => import('./pages/me').then((m) => m.MePage) },
   { path: 'album', title: 'Album · RunStat', loadComponent: () => import('./pages/memories').then((m) => m.MemoriesPage) },

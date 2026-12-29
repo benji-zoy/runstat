@@ -30,6 +30,7 @@
 //   POST /api/admin/invitations { id, name } → lien d'invitation d'un proche local-first (compte créé au besoin, 7 jours)
 //   POST /api/admin/users/<id>/reset → passkeys, sessions et codes du compte local-first révoqués, nouvelle invitation
 //   GET  /api/export → zip des données du compte (data-raw sans les secrets, snapshot), droit à la portabilité
+//   GET|PUT|DELETE /api/push → notifications du compte (push.mjs)
 //   DELETE /api/account { confirm: <id> } → suppression du compte d'un proche hébergé par lui-même (tailnet ; pas le propriétaire)
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,6 +46,7 @@ import { garminStatus, removeGarminKey, saveGarminKey } from './garmin.mjs';
 import { renameUser, resolveUser, saveUsers, userPaths } from './accounts.mjs';
 import { AuthStore } from './auth-store.mjs';
 import { BackupStore } from './backup-store.mjs';
+import { handlePush } from './push.mjs';
 import { SOCIAL_BODY_LIMIT, SocialError, createSocial } from './social.mjs';
 import { jobs } from './queue.mjs';
 import { exported, README, zipStream } from '#engine/archive/zip-writer.ts';
@@ -545,6 +547,15 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       }
     }
     if (path.startsWith('/api/data/')) return data(req, res, path.slice('/api/data/'.length), paths);
+    if (path === '/api/push') {
+      if (!['GET', 'PUT', 'DELETE'].includes(req.method)) return send(res, 405, { error: 'méthode non autorisée' });
+      try {
+        return send(res, 200, handlePush(req.method, paths, req.method === 'GET' ? null : await readBody(req)));
+      } catch (e) {
+        if (e instanceof InvalidEntry) return send(res, 400, { error: e.message });
+        throw e;
+      }
+    }
     if (path === '/api/export') {
       if (req.method !== 'GET') return send(res, 405, { error: 'méthode non autorisée' });
       return await exportAccount(res, user, acc, paths);

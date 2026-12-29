@@ -110,6 +110,13 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
             <app-icon name="arrow" />
           </a>
         }
+        @if (!local) {
+          <a class="row" routerLink="/moi/notifications">
+            <app-icon name="bell" />
+            <span><b>Notifications</b><small class="muted">Sortie analysée, bilan du dimanche, synchro en panne</small></span>
+            <app-icon name="arrow" />
+          </a>
+        }
         <div class="row">
           <app-icon [name]="theme.theme() === 'dark' ? 'moon' : 'sun'" />
           <span><b>Apparence</b><small class="muted">{{ theme.pref() === 'system' ? 'Comme l’appareil' : 'Toujours ' + (theme.pref() === 'dark' ? 'sombre' : 'clair') }}</small></span>

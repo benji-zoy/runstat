@@ -70,7 +70,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
     .weather.warn { color: var(--warning); }
     .goals h2 { margin: 0; font-size: var(--fs-l); }
     .goals p { margin: 0; }
-    .goals .btn { justify-content: center; }
+    .goals .btn { justify-content: center; text-decoration: none; }
     .small { font-size: var(--fs-s); }
   `,
 })

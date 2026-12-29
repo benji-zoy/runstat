@@ -582,7 +582,7 @@ test('zone lan en lecture seule : écritures, export, connexions et Club refusé
   }
   // Lecture seule en lan : la lecture reste ouverte, toute écriture est refusée (saisie, synchro, tracé d'une sortie)
   assert.equal((await api('lan', '/api/goals')).status, 200);
-  for (const [method, path] of [['PUT', '/api/goals'], ['PUT', '/api/athlete'], ['POST', '/api/sync'], ['POST', '/api/fit?id=123'], ['PUT', '/api/me']]) {
+  for (const [method, path] of [['PUT', '/api/goals'], ['PUT', '/api/athlete'], ['POST', '/api/sync'], ['POST', '/api/fit?id=123'], ['PUT', '/api/me'], ['PUT', '/api/push']]) {
     assert.equal((await call('lan', method, path)).status, 403, `${method} ${path} en lan`);
   }
   assert.equal((await api('lan', '/api/sync')).status, 200);

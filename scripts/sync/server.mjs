@@ -19,6 +19,7 @@ import { root, usersDir } from '../paths.mjs';
 import { accountsLoader, runEnv, userPaths } from './accounts.mjs';
 import { createApp, dirSize, ensureUserDirs } from './app.mjs';
 import { proxyGuard, safeHandler } from './http-safe.mjs';
+import { notify } from './push.mjs';
 import { RunQueue, jobs } from './queue.mjs';
 import { stravaConnectRoutes } from './strava-connect.mjs';
 import { oauthConnectRoutes } from './oauth-connect.mjs';
@@ -127,7 +128,14 @@ function plan() {
   timer = setTimeout(() => syncAll('planifiée'), INTERVAL_MS);
 }
 
-const queue = new RunQueue({ start: startRun });
+/** Notifications dues d'un compte (push.mjs) : après chaque run, et toutes les 10 min pour le dimanche soir et les pannes */
+function push(userId) {
+  const acc = accounts();
+  const user = acc.users.find((u) => u.id === userId && u.mode === 'hosted');
+  if (user) notify(userPaths(acc, user)).catch((e) => console.warn(`Notifications de ${userId} : ${e.message}`));
+}
+
+const queue = new RunQueue({ start: startRun, onDone: push });
 const strava = stravaConnectRoutes();
 const oauth = oauthConnectRoutes();
 const common = { accounts, queue, strava, oauth, appUrl: APP_URL, publicUrl: PUBLIC_URL, nextAt: () => nextAt, quotaBytes: QUOTA_BYTES, maxArchive: MAX_ARCHIVE };
@@ -161,6 +169,7 @@ const backupGc = () => {
     console.error(`Amis : ménage impossible (${e.message})`);
   }
 };
+if (schedule) setInterval(() => accounts().users.forEach((u) => push(u.id)), 600_000).unref();
 if (schedule) setInterval(backupGc, 6 * 3_600_000).unref();
 
 for (const sig of ['SIGTERM', 'SIGINT']) {

@@ -59,6 +59,7 @@ const PATHS = {
   food: 'M7 2v7a3 3 0 0 0 3 3v10M10 2v7M4 2v7a3 3 0 0 0 3 3M17 22V2c-3 2-4 5-4 9h4',
   wall: 'M3 5h18v4H3zM3 9h18v6H3zM3 15h18v4H3zM9 5v4M15 9v6M9 15v4',
   upload: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4ZM10 21h4',
   compare: 'M4 18c3-2 4-10 8-12M10 18c3-2 5-8 10-12M17 6h3v3',
 } as const;
 
