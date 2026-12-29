@@ -174,7 +174,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
     .page-head { margin-top: 1.75rem; position: relative; }
     .add { position: absolute; right: 0; top: 0.2rem; display: flex; gap: 0.4rem; }
     @media (max-width: 600px) { .add { position: static; margin-top: 0.75rem; } }
-    .all { justify-self: start; display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent-text); font-weight: 600; font-size: var(--fs-m); text-decoration: none; --icon: 0.9rem; }
+    .all { justify-self: start; display: inline-flex; align-items: center; min-height: 24px; gap: 0.3rem; color: var(--accent-text); font-weight: 600; font-size: var(--fs-m); text-decoration: none; --icon: 0.9rem; }
     .section { display: grid; gap: 0.75rem; }
     .section h2 small { font-size: var(--fs-m); margin-left: 0.3rem; }
     .intro { margin: -0.4rem 0 0; font-size: var(--fs-m); }
@@ -190,7 +190,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeri
     .figures div { display: grid; gap: 0.2rem; }
     .figures .small { order: -1; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
     .figures .v { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); }
-    .figures .v small { font-family: var(--font-body); font-size: 0.42em; font-weight: 600; color: var(--text-secondary); }
+    .figures .v small { font-family: var(--font-body); font-size: max(0.42em, var(--fs-xs)); font-weight: 600; color: var(--text-secondary); }
     .tone { color: var(--tone); }
     .progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
     .progress span { display: block; height: 100%; border-radius: 3px; background: var(--tone); }

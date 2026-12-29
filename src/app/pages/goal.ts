@@ -150,6 +150,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
     @media (max-width: 640px) { .tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .tile { display: grid; gap: 0.25rem; align-content: start; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 0.85rem 0.95rem; }
     .tile.active { border-color: var(--accent); background: var(--accent-soft); }
+    .tile.active .t-title, .tile.active .t-note { color: var(--text-secondary); }
     .t-title { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     .t-value { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; font-size: var(--fs-2xl); color: var(--text-primary); }
     .t-value.tone { color: var(--tone); }

@@ -88,11 +88,11 @@ function fraction(r: number): string {
   `,
   styles: `
     .card { display: grid; gap: 0.6rem; }
-    .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .summary { margin: 0; }
     .apport { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; padding: 0.6rem 0.75rem; border-radius: var(--radius-s); background: var(--surface-2); }
     .apport p { margin: 0; flex-basis: 100%; font-size: 0.92rem; }
-    .tag { font: 700 0.72rem var(--font-body, inherit); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.15rem 0.5rem; border-radius: 999px; }
+    .tag { font: 700 var(--fs-xs) var(--font-body, inherit); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.15rem 0.5rem; border-radius: 999px; }
     .tag.key { background: var(--accent-fill); color: var(--on-accent); }
     .tag.useful { border: 1px solid var(--accent); color: var(--accent-text); }
     .tag.keep { border: 1px solid var(--border); color: var(--text-muted); }

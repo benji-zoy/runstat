@@ -232,6 +232,7 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
     .b-delta { color: var(--text-secondary); }
     .b-abs { grid-column: 1 / -1; color: var(--text-secondary); }
     .b-spark { grid-column: 1 / -1; --chart-h: 44px; }
+    .b-spark app-chart { box-sizing: border-box; padding-right: 2.25rem; } /* la place du bouton « Agrandir », sinon posé sur les dernières semaines */
     .mode { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .mode button {
       font: inherit; font-size: var(--fs-s); font-weight: 600; padding: 0.35rem 0.75rem; border-radius: 999px; cursor: pointer;
@@ -242,7 +243,7 @@ export function formatValue(v: number | null, unit: MetricUnit): string {
     table.matrix th[scope='row'] { text-transform: none; font-size: var(--fs-m); color: var(--text-secondary); letter-spacing: 0; }
     td.cell { text-align: right; border: 2px solid var(--surface-1); border-radius: 8px; padding: 0.5rem 0.65rem; }
     td.cell b { display: block; font-size: var(--fs-base); }
-    td.cell .pct { display: block; font-size: var(--fs-xs); opacity: 0.85; }
+    td.cell .pct { display: block; font-size: var(--fs-xs); }
     [data-step='1'] { background: var(--seq-1); color: var(--on-seq-lo); }
     [data-step='2'] { background: var(--seq-2); color: var(--on-seq-lo); }
     [data-step='3'] { background: var(--seq-3); color: var(--on-seq-lo); }
@@ -338,7 +339,7 @@ export class RunnerMatrixSection {
           r: {
             min: 0,
             max: 100,
-            ticks: { stepSize: 25, backdropColor: 'transparent', color: C.muted, font: { size: 10 } },
+            ticks: { stepSize: 25, backdropColor: 'transparent', color: C.muted, font: { size: 12 } },
             grid: { color: C.border },
             angleLines: { color: C.border },
             pointLabels: { color: C.neutral, font: { size: 13, weight: 600 } },

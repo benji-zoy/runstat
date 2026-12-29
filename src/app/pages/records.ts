@@ -221,7 +221,7 @@ const EFFORT_LABELS: Record<number, string> = {
     .pace { font-family: var(--font-body); font-size: var(--fs-s); color: var(--text-muted); margin-left: 0.5rem; }
     li.first .val { font-size: var(--fs-2xl); color: var(--text-primary); }
     li:not(.first) .val { color: var(--text-secondary); }
-    .when { grid-column: 2; font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .when { grid-column: 2; font-size: var(--fs-s); overflow-wrap: anywhere; }
     .note { font-size: var(--fs-s); margin: 0; }
     .scroll { overflow-x: auto; padding: 0.5rem 0.75rem; }
     td.best { color: var(--accent); font-weight: 700; }

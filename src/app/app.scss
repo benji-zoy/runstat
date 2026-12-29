@@ -65,26 +65,6 @@
   margin-left: auto;
 }
 
-.icon-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  --icon: 1.15rem;
-
-  &:hover,
-  &.active {
-    color: var(--text-primary);
-    background: var(--surface-1);
-    border-color: var(--border);
-  }
-}
-
 /* Avatar « Moi » : profil, album, amis et réglages */
 .me {
   position: relative;

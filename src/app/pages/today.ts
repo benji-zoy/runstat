@@ -43,9 +43,9 @@ const DAY_MS = 86_400_000;
 
     @if (agenda(); as ag) {
       <section class="card session" [class.done]="ag.done.length > 0">
-        <span class="label head">{{ ag.done.length ? 'Faite aujourd’hui' : 'Séance du jour' }}
+        <div class="label head"><h2>{{ ag.done.length ? 'Faite aujourd’hui' : 'Séance du jour' }}</h2>
           @if (planLink(); as link) { <a class="go" [routerLink]="link" [queryParams]="{ partie: 'preparation' }">Mon plan <app-icon name="arrow" /></a> }
-        </span>
+        </div>
         @if (ag.done.length) {
           @for (a of ag.done; track a.id) {
             <a class="today-run" [routerLink]="['/sortie', a.id]">
@@ -85,7 +85,7 @@ const DAY_MS = 86_400_000;
     <div class="row">
       @if (nextGoal(); as e) {
         <a class="card race" [routerLink]="['/courses', e.goal.id]" [appMorph]="'goal:' + e.goal.id">
-          <span class="label head">Prochaine course <span class="go">Plan de course <app-icon name="arrow" /></span></span>
+          <div class="label head"><h2>Prochaine course</h2> <span class="go">Plan de course <app-icon name="arrow" /></span></div>
           <div class="race-id">
             <span class="display days">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
             <div>
@@ -104,7 +104,7 @@ const DAY_MS = 86_400_000;
         </a>
       } @else if (cycleNow(); as x) {
         <a class="card race" [routerLink]="['/cycles', x.c.id]">
-          <span class="label head">{{ x.st.status === 'active' ? 'Cycle en cours' : 'Cycle à venir' }} <span class="go">Suivi <app-icon name="arrow" /></span></span>
+          <div class="label head"><h2>{{ x.st.status === 'active' ? 'Cycle en cours' : 'Cycle à venir' }}</h2> <span class="go">Suivi <app-icon name="arrow" /></span></div>
           <div class="race-id">
             <span class="display days">{{ x.st.status === 'active' ? 'S' + x.st.week : 'J-' + x.wait }}</span>
             <div>
@@ -120,7 +120,7 @@ const DAY_MS = 86_400_000;
         </a>
       } @else if (entries.available()) {
         <section class="card race">
-          <span class="label head">Pas de course prévue</span>
+          <h2 class="label head">Pas de course prévue</h2>
           <p class="muted">Prépare un cycle d'entraînement sans course : reprendre, endurance, vitesse, entretien ou trail, de 4 à 16 semaines, avec un test chronométré à la fin si tu veux.</p>
           <div class="cta">
             <button type="button" class="btn primary" (click)="wizard.openCycle(null)"><app-icon name="training" />Préparer un cycle</button>
@@ -130,9 +130,9 @@ const DAY_MS = 86_400_000;
       }
 
       <a class="card vitals" [class.stale]="age()?.stale" [routerLink]="health() ? '/comprendre/recuperation' : '/comprendre/charge'">
-        <span class="label head">Forme du jour
+        <div class="label head"><h2>Forme du jour</h2>
           @if (health(); as h) { <span class="muted src">{{ sci.healthLabel() }} · {{ age()?.label ?? shortDay(h.date) }}</span> }
-        </span>
+        </div>
         @if (age()?.stale) { <span class="muted small stale-note">Données de {{ age()!.days }} jours : synchronise pour les valeurs du jour.</span> }
         <div class="grid4">
           @if (readiness(); as r) {
@@ -183,7 +183,7 @@ const DAY_MS = 86_400_000;
 
     <div class="row row2">
       <section class="card runs">
-        <span class="label head">Dernières sorties <a class="go" routerLink="/journal">Journal <app-icon name="arrow" /></a></span>
+        <div class="label head"><h2>Dernières sorties</h2> <a class="go" routerLink="/journal">Journal <app-icon name="arrow" /></a></div>
         @for (a of latest(); track a.id) {
           <a class="run" [routerLink]="['/sortie', a.id]" [appMorph]="'run:' + a.id" [class.fresh]="motion.fresh().has(a.id)">
             <span class="run-date muted">{{ fmtDate(a.date) }}</span>
@@ -204,7 +204,7 @@ const DAY_MS = 86_400_000;
       </section>
 
       <section class="card highlights">
-        <span class="label head">Moments forts {{ year }} <a class="go" routerLink="/comprendre/records">Records <app-icon name="arrow" /></a></span>
+        <div class="label head"><h2>Moments forts {{ year }}</h2> <a class="go" routerLink="/comprendre/records">Records <app-icon name="arrow" /></a></div>
         @for (h of highlights(); track h.label) {
           @if (h.recent) {
             <div class="hl" [appSignature]="'hl:' + h.label + ':' + h.value">
@@ -231,10 +231,11 @@ const DAY_MS = 86_400_000;
     a.card { color: inherit; text-decoration: none; }
     .card { display: grid; gap: 0.9rem; align-content: start; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-    .go { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent); text-transform: none; letter-spacing: 0; font-size: var(--fs-s); text-decoration: none; }
+    .head h2, h2.head { font: 600 var(--fs-xs) var(--font-body); letter-spacing: 0.08em; color: inherit; }
+    .go { display: inline-flex; align-items: center; min-height: 24px; gap: 0.25rem; color: var(--accent); text-transform: none; letter-spacing: 0; font-size: var(--fs-s); text-decoration: none; }
     .src { text-transform: none; letter-spacing: 0; font-weight: 400; }
     .v { font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }
-    .v small { font-family: var(--font-body); font-size: 0.4em; font-weight: 600; color: var(--text-secondary); margin-left: 0.1em; }
+    .v small { font-family: var(--font-body); font-size: max(0.4em, var(--fs-xs)); font-weight: 600; color: var(--text-secondary); margin-left: 0.1em; }
     .small { font-size: var(--fs-s); }
 
     .session { margin-top: 1rem; gap: 0.55rem; }
@@ -245,7 +246,7 @@ const DAY_MS = 86_400_000;
     .p-name { font-size: var(--fs-l); }
     .kind { justify-self: start; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
     .kind[data-kind='quality'], .kind[data-kind='race'] { color: var(--accent-text); }
-    .steps { font: 0.78rem/1.4 var(--font-mono); color: var(--text-secondary); overflow-wrap: anywhere; }
+    .steps { font: var(--fs-xs)/1.4 var(--font-mono); color: var(--text-secondary); overflow-wrap: anywhere; }
     .rest { margin: 0; font-weight: 600; }
     .tomorrow { border-top: 1px solid var(--border); padding-top: 0.5rem; }
 
@@ -273,7 +274,7 @@ const DAY_MS = 86_400_000;
     }
     .kpi { display: grid; gap: 0.3rem; align-content: start; padding: 1rem 1.1rem; box-shadow: -1px -1px 0 var(--border); }
     .kpi.hero .v { font-size: var(--fs-4xl); }
-    .kpi.hero .v small { color: var(--accent); font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 0.45em; }
+    .kpi.hero .v small { color: var(--accent); font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: max(0.45em, var(--fs-xs)); }
     .kpi .v { font-size: var(--fs-2xl); }
     .delta { font-size: var(--fs-s); font-weight: 600; color: var(--good-text); }
     .delta.down { color: var(--serious); }

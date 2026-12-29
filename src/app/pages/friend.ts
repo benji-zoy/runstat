@@ -163,7 +163,7 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
     .shared li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
     .shared li:first-child { border-top: 0; }
     .shared .what { flex: 1 1 12rem; display: flex; flex-direction: column; }
-    .stats small { font: 400 0.75rem var(--font-body); color: var(--text-muted); }
+    .stats small { font: 400 var(--fs-xs) var(--font-body); color: var(--text-muted); }
   `,
 })
 export class FriendPage {
@@ -272,7 +272,7 @@ export class FriendPage {
           r: {
             min: 0,
             max: 100,
-            ticks: { stepSize: 25, backdropColor: 'transparent', color: C.muted, font: { size: 10 } },
+            ticks: { stepSize: 25, backdropColor: 'transparent', color: C.muted, font: { size: 12 } },
             grid: { color: C.border },
             angleLines: { color: C.border },
             pointLabels: { color: C.neutral, font: { size: 12, weight: 600 } },

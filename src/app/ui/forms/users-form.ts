@@ -91,7 +91,7 @@ export function slugId(name: string): string {
     h3.group { margin: 0.6rem 0 0; padding-top: 0.8rem; border-top: 1px solid var(--border); font-size: var(--fs-m); color: var(--text-primary); }
     .invite { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .invite input { flex: 1; min-width: 160px; }
-    .link code { display: block; overflow-wrap: anywhere; user-select: all; font: 600 0.78rem ui-monospace, monospace; margin: 0.3rem 0; }
+    .link code { display: block; overflow-wrap: anywhere; user-select: all; font: 600 var(--fs-xs) ui-monospace, monospace; margin: 0.3rem 0; }
   `,
 })
 export class UsersFormComponent {

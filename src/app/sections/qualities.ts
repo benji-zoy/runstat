@@ -95,7 +95,7 @@ const DAY = 86_400_000;
   styles: `
     :host { display: block; }
     .head { display: grid; gap: 0.5rem; }
-    .label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
+    .label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent-text); }
     .overall { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.75rem; }
     .num { font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: 2.4rem; line-height: 1; font-variant-numeric: tabular-nums; }
     .note { margin: 0; font-size: 0.82rem; }
