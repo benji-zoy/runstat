@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { usePageTitle } from '../core/page-title';
 import { ScienceService } from '../core/science.service';
 import { EntriesService } from '../core/entries.service';
-import { GoalEvaluation } from '../core/goals';
+import { GoalEvaluation, confidenceNote, confidenceText } from '../core/goals';
 import { RaceDebrief } from '../core/debrief';
 import { clock, fixed, num, pace } from '../core/format';
 import { parseDay } from '../core/stats';
@@ -43,7 +43,11 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   selector: 'app-goal',
   imports: [RouterLink, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent],
   template: `
-    <a class="back" routerLink="/courses"><app-icon name="back" />Courses</a>
+    @if (archived()) {
+      <a class="back" routerLink="/journal" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses passées</a>
+    } @else {
+      <a class="back" routerLink="/plan" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses</a>
+    }
     <app-goal-form #goalForm />
     <app-debrief-form #debriefForm />
     <app-ai-export-dialog #aiDialog />
@@ -61,6 +65,8 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             }
             @if (g.targetSec) {
               · objectif {{ clock(g.targetSec) }}
+            } @else if (g.cutoffSec) {
+              · barrière horaire {{ clock(g.cutoffSec) }}
             }
           </p>
         </div>
@@ -69,6 +75,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
 
       <div class="row-actions">
         @if (!archived()) {
+          <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a>
           <button type="button" class="btn small" (click)="aiDialog.open({ goal: e }, 'goal')"><app-icon name="chat" />En discuter avec une IA</button>
           <button type="button" class="btn small" (click)="open('preparation')"><app-icon name="list" />Plan d'entraînement</button>
         } @else if (debrief()) {
@@ -136,7 +143,8 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   `,
   styles: `
     :host { display: grid; gap: 1.1rem; }
-    .compare { justify-self: start; margin-bottom: 0.9rem; text-decoration: none; }
+    .compare { justify-self: start; margin-bottom: 0.9rem; }
+    a.btn { text-decoration: none; }
     .back {
       justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem;
       color: var(--accent-text); font-weight: 600; text-decoration: none;
@@ -209,7 +217,6 @@ export class GoalPage {
     if (!e) return [];
     const g = e.goal;
     const archived = this.archived();
-    const chance = e.probability !== null;
     const out: PartTile[] = [];
     if (archived) {
       const d = this.debrief();
@@ -218,15 +225,14 @@ export class GoalPage {
         id: 'bilan',
         title: 'Bilan',
         value: d ? clock(d.official) : '–',
-        note: !d ? 'sortie non trouvée' : gap === null ? `prédit ${clock(e.predicted)}` : gap <= 0 ? 'objectif atteint' : `manqué de ${clock(gap)}`,
+        note: !d ? 'sortie non trouvée' : gap === null ? `prédit ${clock(e.predicted)}` : gap <= 0 ? 'objectif atteint' : `à ${clock(gap)} de l'objectif`,
       });
     }
-    const unit = g.targetSec ? ' %' : '/100';
     out.push({
       id: 'confiance',
       title: archived ? 'Confiance jusqu\'à la veille' : 'Évolution de la confiance',
-      value: `${e.index}${unit}`,
-      note: e.verdict.label.toLowerCase() + (e.withoutPlan ? ` · sans le plan ${e.withoutPlan.index}${unit}` : ''),
+      value: confidenceText(e),
+      note: confidenceNote(e).toLowerCase() + (e.withoutPlan ? ` · sans le plan ${confidenceText(e.withoutPlan).toLowerCase()}` : ''),
     });
     if (archived) {
       out.push({ id: 'chrono', title: 'Prédiction de la veille', value: clock(e.predicted), note: `8 chances sur 10 entre ${clock(e.low)} et ${clock(e.high)}` });
@@ -258,7 +264,7 @@ export class GoalPage {
       out.push({
         id: 'leviers',
         title: 'Leviers',
-        value: e.levers.length ? `+${e.levers[0].gain} pt${e.levers[0].gain > 1 ? 's' : ''}` : String(e.advice.length),
+        value: e.levers.length && e.probability !== null ? `+${e.levers[0].gain} pt${e.levers[0].gain > 1 ? 's' : ''}` : String(e.levers.length || e.advice.length),
         note: e.levers.length ? e.levers[0].label : e.advice[0],
       });
     }
