@@ -20,7 +20,7 @@ import { IconComponent } from './icon';
           @if (auto(); as n) { <option value="" [selected]="!manual()">{{ n }}</option> }
           <option [value]="auto() ? none : ''" [selected]="auto() ? manual() === none : !manual()">Aucune paire</option>
           @for (s of choices(); track s.id) {
-            <option [value]="s.id" [selected]="manual() === s.id">{{ s.name }}{{ s.retired ? ' (rangée)' : '' }}</option>
+            <option [value]="s.id" [selected]="manual() === s.id">{{ s.name }}{{ s.retired ? ' (retirée)' : '' }}</option>
           }
         </select>
       </label>

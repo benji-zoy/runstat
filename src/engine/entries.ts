@@ -479,17 +479,21 @@ export function validateShoes(body: unknown): ShoesFile {
   const shoes = list.map((s, i) => {
     const p = `paire ${i + 1} · `;
     const r = reader(s, p, errors);
-    r.unknown(['id', 'name', 'use', 'startKm', 'limitKm', 'gear', 'since', 'retired', 'until']);
+    r.unknown(['id', 'name', 'uses', 'use', 'startKm', 'limitKm', 'gear', 'since', 'retired', 'until']);
     const id = r.str('id', { required: true, pattern: GOAL_ID, msg: 'minuscules, chiffres et tirets' });
     const gear = r.str('gear', { max: 120 });
     if (id && ids.has(id)) errors.push(`${p}id : déjà pris`);
     if (gear && gears.has(gear)) errors.push(`${p}gear : déjà rattachée à une autre paire`);
     if (id) ids.add(id);
     if (gear) gears.add(gear);
+    // Un seul usage (`use`) avant les usages multiples : encore accepté, réécrit en `uses`
+    const uses: unknown = r.raw('uses') ?? (r.has('use') ? [r.raw('use')] : null);
+    const known = Array.isArray(uses) && uses.length > 0 && uses.every((u) => SHOE_USES.includes(u));
+    if (!known) errors.push(`${p}uses : au moins un parmi ${SHOE_USES.join(', ')}`);
     return clean({
       id,
       name: r.str('name', { required: true, max: 80 }),
-      use: r.oneOf('use', SHOE_USES, { required: true }),
+      uses: known ? SHOE_USES.filter((u) => uses.includes(u)) : undefined,
       startKm: r.num('startKm', { min: 0, max: 20000 }),
       limitKm: r.num('limitKm', { required: true, min: 50, max: 20000 }),
       gear,

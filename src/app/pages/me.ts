@@ -128,7 +128,7 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
         </div>
         <div class="row">
           <app-icon name="chart" />
-          <span><b>Affichage</b><small class="muted">Simple garde les verdicts et cache TRIMP, découplage, monotonie, exposant de fatigue et R²</small></span>
+          <span><b>Affichage</b><small class="muted">Dans Comprendre. Simple : la réponse et ses chiffres, l’analyse au bouton. Expert : tout est affiché, modèles compris</small></span>
           <div class="seg" role="group" aria-label="Affichage">
             @for (o of displays; track o.id) {
               <button type="button" [class.active]="display.mode() === o.id" [attr.aria-pressed]="display.mode() === o.id" (click)="display.set(o.id)">{{ o.label }}</button>

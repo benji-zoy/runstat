@@ -187,6 +187,7 @@ export class DeviceSyncService {
   }
 
   private async clients() {
+    await this.account.loaded;
     const raw = await this.local.raw();
     const tokens = this.store(raw);
     return {
@@ -406,7 +407,9 @@ export class DeviceSyncService {
         await c.strava.exchangeCode(code, scope);
         if (!/activity:read_all/.test(scope ?? '')) reason = 'public';
       } else await c.google!.exchangeCode({ code, verifier: pending.verifier, redirect: pending.redirect });
-    } catch {
+    } catch (e) {
+      // Google passe par le NAS : la page de retour affiche la vraie raison (session expirée, refus de Google…)
+      if (source === 'google') throw e;
       return { result: 'refus', reason: 'echange' };
     }
     // Nouveaux jetons sur cet appareil : il les renouvellera, les autres ne doivent plus le faire

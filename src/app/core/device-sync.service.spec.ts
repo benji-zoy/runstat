@@ -14,6 +14,8 @@ describe('synchro sur l’appareil', () => {
   let device: DeviceSyncService;
   let calls: string[];
   const state = signal<any>(null);
+  let opened: () => void;
+  let google: { status: number; body: Record<string, unknown> };
   const GARMIN_KEY = 'cle-personnelle-garmin-0123456789';
   /** Garmin derrière le relais (simulé) : un jeton contre la bonne clé seulement */
   const garminFetch = async (_url: string | URL, init?: RequestInit) =>
@@ -21,7 +23,7 @@ describe('synchro sur l’appareil', () => {
       ? new Response(`${btoa('{}').replace(/=+$/, '')}.${btoa(JSON.stringify({ exp: 2_000_000_000 })).replace(/=+$/, '')}.sig`)
       : new Response(JSON.stringify({ garmin: true }), { status: 401 });
 
-  function setup(account: { device: string } | null) {
+  function setup(account: { device: string } | null, loaded = true) {
     raw = new MemoryStore();
     calls = [];
     state.set(account && { nas: 'https://nas.example', token: 't', user: { id: 'carol', name: 'Carol' }, device: { id: account.device, name: `Appareil ${account.device}` }, keys: {} });
@@ -34,6 +36,8 @@ describe('synchro sur l’appareil', () => {
           useValue: {
             state,
             ready: signal(false),
+            loaded: new Promise<void>((r) => (opened = r)),
+            googleToken: async () => (calls.push('relais'), google),
             connected: computed(() => state() != null),
             unlocked: computed(() => Boolean(state()?.keys)),
             sync: async () => (calls.push('sync'), { changed: false }),
@@ -43,6 +47,7 @@ describe('synchro sur l’appareil', () => {
       ],
     });
     device = TestBed.inject(DeviceSyncService);
+    if (loaded) opened();
   }
   const refresh = (name = 'coros-tokens.json') => (device as any).store(raw).refresh(name, async () => (calls.push('renew'), 'acc'));
 
@@ -155,5 +160,25 @@ describe('synchro sur l’appareil', () => {
     }
     expect(device.tokens()).toMatchObject({ strava: true, stravaAthlete: 'Carol' });
     expect(JSON.parse((await raw.readText(PRIMARY_FILE))!)).toMatchObject({ device: 'A' });
+  });
+
+  it('retour de Google : attend que le compte soit relu, et dit la vraie raison d’un refus', async () => {
+    setup({ device: 'A' }, false);
+    const me = state();
+    state.set(null);
+    google = { status: 200, body: { access_token: 'a', refresh_token: 'r' } };
+    const back = (st: string) => {
+      sessionStorage.setItem('runstat-oauth', JSON.stringify({ source: 'google', state: st, verifier: 'v', redirect: 'x' }));
+      return device.finish('google', new URLSearchParams({ state: st, code: 'c' }));
+    };
+    const first = back('un');
+    await new Promise((r) => setTimeout(r));
+    state.set(me);
+    opened();
+    expect(await first).toMatchObject({ result: 'ok' });
+    expect(device.tokens().google).toBe(true);
+
+    google = { status: 400, body: { error: 'invalid_grant' } };
+    await expect(back('deux')).rejects.toThrow('invalid_grant');
   });
 });

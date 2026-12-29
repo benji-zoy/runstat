@@ -1,7 +1,7 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { SHOE_USES, type Shoe, type ShoeUse } from '../../engine/journal';
+import { SHOE_USES, usesOf, type Shoe, type ShoeUse } from '../../engine/journal';
 import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
 import { num } from '../core/format';
@@ -36,10 +36,10 @@ const parseKm = (text: string): number => Number(text.replace(/\s/g, '').replace
           <legend>Pour quoi ?</legend>
           <div class="uses">
             @for (u of uses; track u) {
-              <button type="button" class="btn" [class.on]="use() === u" [attr.aria-pressed]="use() === u" (click)="use.set(u)">{{ labels[u].label }}</button>
+              <button type="button" class="btn" [class.on]="picked().includes(u)" [attr.aria-pressed]="picked().includes(u)" (click)="toggle(u)">{{ labels[u] }}</button>
             }
           </div>
-          <span class="hint">RunStat te la conseillera pour ces séances.</span>
+          <span class="hint">Plusieurs choix possibles : RunStat te la conseillera pour ces séances.</span>
         </fieldset>
         <div class="two">
           <label class="field">Déjà parcourus (km)
@@ -70,11 +70,11 @@ const parseKm = (text: string): number => Number(text.replace(/\s/g, '').replace
       @if (shoe(); as s) {
         <div class="more">
           @if (confirming()) {
-            <p class="small">Supprimer cette paire ? Tes sorties restent, sans paire{{ s.gear ? ' ; elle te sera reproposée tant que tes sorties la portent. Pour ne plus la voir, range-la plutôt' : '' }}.</p>
+            <p class="small">Supprimer cette paire ? Tes sorties restent, sans paire{{ s.gear ? ' ; elle te sera reproposée tant que tes sorties la portent. Pour ne plus la voir, retire-la plutôt' : '' }}.</p>
             <button type="button" class="btn danger" [disabled]="entries.saving()" (click)="put(null)">Oui, supprimer</button>
             <button type="button" class="btn" (click)="confirming.set(false)">Non</button>
           } @else {
-            <button type="button" class="btn" [disabled]="entries.saving()" (click)="put({ ...s, retired: s.retired ? undefined : true, until: s.retired ? undefined : day })">{{ s.retired ? 'Ressortir la paire' : 'Ranger la paire' }}</button>
+            <button type="button" class="btn" [disabled]="entries.saving()" (click)="put({ ...s, retired: s.retired ? undefined : true, until: s.retired ? undefined : day })">{{ s.retired ? 'Remettre la paire' : 'Retirer la paire' }}</button>
             <button type="button" class="btn danger" (click)="confirming.set(true)">Supprimer</button>
           }
         </div>
@@ -133,13 +133,17 @@ export class ShoeFormPage {
   });
   // Valeurs de départ en simples textes : un rechargement des données pendant la saisie ne l'efface pas
   private readonly initName = computed(() => this.shoe()?.name ?? this.gear()?.slice(0, 80) ?? '');
-  private readonly initUse = computed<ShoeUse>(() => this.shoe()?.use ?? 'daily');
+  private readonly initUses = computed<string>(() => { const s = this.shoe(); return (s ? usesOf(s) : ['daily']).join(); });
   private readonly initStart = computed(() => String(this.shoe()?.startKm ?? '').replace('.', ','));
   private readonly initLimit = computed(() => String(this.shoe()?.limitKm ?? DEFAULT_LIMIT_KM).replace('.', ','));
   protected readonly name = linkedSignal(() => this.initName());
-  protected readonly use = linkedSignal(() => this.initUse());
+  protected readonly picked = linkedSignal(() => this.initUses().split(',') as ShoeUse[]);
   protected readonly start = linkedSignal(() => this.initStart());
   protected readonly limit = linkedSignal(() => this.initLimit());
+
+  protected toggle(u: ShoeUse): void {
+    this.picked.update((l) => (l.includes(u) ? l.filter((x) => x !== u) : [...l, u]));
+  }
 
   /** Sorties déjà rattachées à la paire */
   protected readonly done = computed(() => {
@@ -167,6 +171,7 @@ export class ShoeFormPage {
     const name = this.name().trim();
     const errors: string[] = [];
     if (!name) errors.push('Donne un nom à la paire');
+    if (!this.picked().length) errors.push('Pour quoi ? Choisis au moins un usage');
     if (!(startKm >= 0 && startKm <= 20000)) errors.push('Déjà parcourus : un nombre de kilomètres, 20 000 au plus');
     if (!(limitKm >= 50 && limitKm <= 20000)) errors.push('À remplacer vers : entre 50 et 20 000 km');
     if (errors.length) return this.errors.set(errors);
@@ -175,7 +180,8 @@ export class ShoeFormPage {
       ...s,
       id: s?.id ?? goalId(name, isoDay(this.today), this.shoes().map((x) => x.id)),
       name,
-      use: this.use(),
+      uses: this.picked(),
+      use: undefined,
       startKm: startKm || undefined,
       limitKm,
       since: s ? s.since : isoDay(this.today),

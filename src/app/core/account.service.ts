@@ -117,6 +117,8 @@ export class AccountService {
   private readonly data = inject(DataService);
   readonly state = signal<AccountState | null>(null);
   readonly ready = signal(false);
+  /** Compte relu sur l'appareil : à attendre avant de lire `state` dès l'ouverture (retour d'une connexion OAuth) */
+  readonly loaded: Promise<void>;
   readonly syncing = signal(false);
   readonly lastResult = signal<SyncResult | null>(null);
   readonly lastError = signal<string | null>(null);
@@ -125,15 +127,18 @@ export class AccountService {
   private timer?: ReturnType<typeof setTimeout>;
 
   constructor() {
+    this.loaded = LOCAL_MODE ? this.load() : Promise.resolve();
     if (!LOCAL_MODE) return;
-    void kvGet<AccountState>('account').then((s) => {
-      this.state.set(s ?? null);
-      this.ready.set(true);
-      // Nom changé ailleurs (autre appareil, propriétaire dans Proches) : relu une fois à l'ouverture
-      if (s?.token) void this.refreshProfile().catch(() => undefined);
-    });
     // Sauvegarde automatique après chaque calcul sur l'appareil (saisie, import), regroupée
     this.local.onRebuilt = () => this.schedule();
+  }
+
+  private async load(): Promise<void> {
+    const s = await kvGet<AccountState>('account');
+    this.state.set(s ?? null);
+    this.ready.set(true);
+    // Nom changé ailleurs (autre appareil, propriétaire dans Proches) : relu une fois à l'ouverture
+    if (s?.token) void this.refreshProfile().catch(() => undefined);
   }
 
   private async save(s: AccountState | null): Promise<void> {
