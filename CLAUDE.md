@@ -814,7 +814,7 @@ la source le fournit (`ScienceService.caps()`).
 - **Ressenti et type** (`src/engine/journal.ts`, `/sortie/:id/ressenti`, `/sortie/:id/type`) : `data-raw/run-notes/<clé>.json` (`GET|PUT /api/run-notes/<id>`),
   recopié dans `journal` de la sortie ; le type corrigé prime partout sur `classify`.
 - **Ajuster une séance** (`/seance/:date/:n/ajuster`, `core/adjust.ts`) : décaler, alléger, passer, chacun avec la confiance qui suivrait ; séance venue du seul
-  calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre.
+  calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre (bouton visible une fois bougé), un volume essayé mène au plan (`?partie=preparation#plan`).
 - **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
   un mot (`confidenceText`), jamais un nombre ; tester `probability !== null` avant d'afficher un %.
 - **Météo de la semaine** (`src/engine/week-forecast.ts`, `weather/week.json`) : prévision au lieu de sortie habituel, plus affichée après 24 h.

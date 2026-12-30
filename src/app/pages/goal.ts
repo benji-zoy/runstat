@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, Scroll } from '@angular/router';
 import { usePageTitle } from '../core/page-title';
 import { ScienceService } from '../core/science.service';
 import { EntriesService } from '../core/entries.service';
@@ -212,6 +212,10 @@ export class GoalPage {
     effect(() => {
       const id = this.params()?.get('id');
       if (id) motion.last = 'goal:' + id;
+    });
+    // « Ajuster mon plan » d'« Et si… ? » (`#plan`) : droit au plan, sous les cartes ; au retour arrière, la place d'avant est gardée
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
+      if (e instanceof Scroll && !e.position && e.anchor === 'plan') this.open('preparation', true);
     });
   }
   protected readonly archived = computed(() => {

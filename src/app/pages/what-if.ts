@@ -27,7 +27,8 @@ export function rangeAround(value: number, low: number, high: number, step: numb
 
 /**
  * « Et si… ? » (`/courses/:id/et-si`) : bouger le chrono visé (ou la barrière), le volume et les séances tenues, et voir la
- * confiance suivre, recalculée par le modèle de la fiche. Seul le chrono (ou la barrière) s'enregistre, au bouton.
+ * confiance suivre, recalculée par le modèle de la fiche. Seul le chrono (ou la barrière) s'enregistre, au bouton ; un volume
+ * essayé mène au plan (partie Préparation de la fiche).
  */
 @Component({
   selector: 'app-what-if',
@@ -64,12 +65,12 @@ export function rangeAround(value: number, low: number, high: number, step: numb
               </label>
             }
             @if (kmRange(); as s) {
-              <label><span>Volume par semaine</span><output class="mono">{{ km() }} km</output>
+              <label><span>Volume par semaine <small>pour voir</small></span><output class="mono">{{ km() }} km</output>
                 <input type="range" [min]="s.min" [max]="s.max" [step]="s.step" [value]="km()" [attr.aria-valuetext]="km() + ' km'" (input)="km.set(read($event))" />
               </label>
             }
             @if (followRange(); as s) {
-              <label><span>Séances tenues</span><output class="mono">{{ follow() }} %</output>
+              <label><span>Séances tenues <small>pour voir</small></span><output class="mono">{{ follow() }} %</output>
                 <input type="range" [min]="s.min" [max]="s.max" [step]="s.step" [value]="follow()" [attr.aria-valuetext]="follow() + ' %'" (input)="follow.set(read($event))" />
               </label>
             }
@@ -80,12 +81,13 @@ export function rangeAround(value: number, low: number, high: number, step: numb
 
           <div class="actions">
             <button type="button" class="btn" [disabled]="!changed()" (click)="reset()">{{ b.plannedPrep ? 'Revenir au plan' : 'Tout remettre' }}</button>
-            @if (entries.available() && timeRange()) {
-              <button type="button" class="btn primary" [disabled]="time() === timeRange()!.value || entries.saving()" (click)="keep()">{{ b.goal.targetSec ? 'Garder ce chrono' : 'Garder cette barrière' }}</button>
+            @if (entries.available() && timeMoved()) {
+              <button type="button" class="btn primary" [disabled]="entries.saving()" (click)="keep()">{{ b.goal.targetSec ? 'Garder ce chrono' : 'Garder cette barrière' }}</button>
             }
-            <p class="muted" role="status">{{ message() ?? (timeRange()
-              ? 'Rien ne change tant que tu n’as pas validé, et seul ' + (b.goal.targetSec ? 'le chrono visé' : 'le temps de la barrière') + ' est enregistré.'
-              : 'C’est pour voir : rien n’est enregistré.') }}</p>
+            @if (kmMoved()) {
+              <a class="btn" [routerLink]="['/courses', b.goal.id]" [queryParams]="{ partie: 'preparation' }" fragment="plan"><app-icon name="calendar" />{{ hasPlan() ? 'Ajuster mon plan' : 'Préparer mon plan' }}</a>
+            }
+            <p class="muted" role="status">{{ message() ?? hint() }}</p>
           </div>
         </div>
       }
@@ -112,6 +114,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
     .progress span { display: block; height: 100%; border-radius: 4px; background: var(--tone); }
     .sliders { display: grid; gap: 0.8rem; align-content: start; }
     .sliders label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; font-weight: 600; }
+    .sliders small { margin-left: 0.3rem; font-size: var(--fs-s); font-weight: 400; color: var(--text-muted); }
     .sliders output { font-size: var(--fs-l); }
     .sliders input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; cursor: pointer; }
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
@@ -157,8 +160,18 @@ export class WhatIfPage {
   protected readonly follow = linkedSignal(() => this.followRange()?.value ?? null);
   protected readonly message = signal<string | null>(null);
 
-  protected readonly changed = computed(() =>
-    this.time() !== (this.timeRange()?.value ?? null) || this.km() !== (this.kmRange()?.value ?? null) || this.follow() !== (this.followRange()?.value ?? null));
+  protected readonly timeMoved = computed(() => this.time() !== (this.timeRange()?.value ?? null));
+  protected readonly kmMoved = computed(() => this.km() !== (this.kmRange()?.value ?? null));
+  protected readonly changed = computed(() => this.timeMoved() || this.kmMoved() || this.follow() !== (this.followRange()?.value ?? null));
+  protected readonly hasPlan = computed(() => !!(this.base()?.plannedPrep || this.base()?.goal.plan));
+
+  /** Ce que devient chaque réglage : le chrono s'enregistre, le volume passe par le plan, le reste est pour voir */
+  protected readonly hint = computed(() => {
+    const chrono = !!this.base()?.goal.targetSec, savable = this.entries.available() && !!this.timeRange();
+    const plan = this.kmMoved() ? ` Pour changer de volume, ${this.hasPlan() ? 'ajuste' : 'prépare'} ton plan.` : '';
+    if (savable && this.timeMoved()) return `Seul${chrono ? ' le chrono visé' : 'e la barrière'} s’enregistre ici.${plan}`;
+    return `C’est pour voir : rien n’est enregistré.${plan || (savable ? ` Bouge ${chrono ? 'le chrono' : 'la barrière'} pour pouvoir ${chrono ? 'le' : 'la'} garder.` : '')}`;
+  });
 
   protected readonly result = computed(() => {
     const b = this.base(), x = this.inputs();
