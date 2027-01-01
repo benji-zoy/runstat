@@ -20,6 +20,7 @@ import { durabilitySummary } from '../core/durability';
 import { ChartComponent } from '../ui/chart';
 import { BriefComponent } from '../ui/brief';
 import { C, alpha } from '../ui/palette';
+import { PAIN_AXIS, PainStripComponent } from '../sections/pain-strip';
 import { RunnerMatrixSection } from '../sections/runner-matrix';
 import { worldLevel } from '../core/matrix';
 
@@ -60,11 +61,13 @@ const LOAD_STATUS: Record<string, { label: string; tone: 'good' | 'neutral' | 'w
  * Vues d'analyse, un sous-onglet de Comprendre chacune (core/topics.ts). Les `id` du gabarit sont les ancres de « Toutes les analyses ».
  */
 export type AnalysisView = 'predictions' | 'matrice' | 'efficacite' | 'durabilite' | 'charge' | 'seances';
+/** Même largeur d'axe pour la forme, la fraîcheur et la frise des gênes : un jour tombe à la même abscisse sur les trois */
+const axisWidth = (s: { width: number }) => { s.width = Math.max(s.width, PAIN_AXIS.left); };
 const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: '2-digit' });
 
 @Component({
   selector: 'app-analysis',
-  imports: [ChartComponent, DecimalPipe, RunnerMatrixSection, BriefComponent],
+  imports: [ChartComponent, PainStripComponent, DecimalPipe, RunnerMatrixSection, BriefComponent],
   templateUrl: './analysis.html',
   styleUrl: './analysis.scss',
 })
@@ -599,6 +602,7 @@ export class AnalysisSection {
     const from = addDays(this.today, -days);
     return this.pmcAll().filter((d) => d.date > from);
   });
+  protected readonly pmcDates = computed(() => this.pmcShown().map((d) => d.date));
   protected readonly pmcNow = computed(() => this.pmcAll().at(-1) ?? null);
   protected readonly freshness = computed(() => freshnessState(this.pmcNow()?.tsb ?? 0));
 
@@ -622,7 +626,8 @@ export class AnalysisSection {
       },
       options: {
         interaction: { mode: 'index', intersect: false },
-        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 16 } }, y: { beginAtZero: true } },
+        layout: { padding: { right: PAIN_AXIS.right } },
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 16 } }, y: { beginAtZero: true, afterFit: axisWidth } },
         plugins: {
           legend: { position: 'top', align: 'end' },
           tooltip: { callbacks: { footer: (i) => `Charge du jour : ${num(days[i[0].dataIndex].load)}` } },
@@ -648,7 +653,8 @@ export class AnalysisSection {
         ],
       },
       options: {
-        scales: { x: { display: false }, y: { title: { display: true, text: 'Fraîcheur' } } },
+        layout: { padding: { right: PAIN_AXIS.right } },
+        scales: { x: { display: false }, y: { title: { display: true, text: 'Fraîcheur' }, afterFit: axisWidth } },
         plugins: { legend: { display: false } },
       },
     };

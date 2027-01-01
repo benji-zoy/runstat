@@ -1,6 +1,7 @@
 // Données d'exemple de l'accueil (« Essayer ») : une coureuse entièrement inventée qui prépare un marathon, au format de la zone
 // raw (Strava + santé COROS), donc calculée par le même moteur que de vraies données. Déterministe : mêmes fichiers pour un même
 // jour. Rien n'est écrit sur l'appareil (stockage en mémoire, voir core/engine.worker.ts).
+import type { RunNote } from './journal.ts';
 import type { PlanSession } from './plan/plan.ts';
 
 const WEEKS_BEFORE = 56;
@@ -40,6 +41,9 @@ interface Session {
   blocks: Block[];
   race?: (typeof RACES)[number];
 }
+
+/** Gênes notées, par semaine et jour : assez anciennes pour ne pas changer le feu du jour */
+const PAINS: Record<string, Pick<RunNote, 'pain'>> = { '-4/1': { pain: 'calf' }, '-4/6': { pain: 'calf' }, '-3/2': { pain: 'shin' }, '-2/1': { pain: 'calf' } };
 
 const EASY = 0.77;
 const repeat = (n: number, ...b: Block[]) => Array.from({ length: n }, () => b).flat();
@@ -159,7 +163,7 @@ export function demoFiles(now = new Date()): Record<string, string> {
       activities.push({ id, sportType: 100, name: s.plan.name, date, ...summary, ...(s.race && { race: true }) });
       gear[id] = s.plan.kind === 'easy' || s.plan.kind === 'long' ? 'Paire quotidienne' : 'Paire rapide';
       json(`tracks/strava-${n}.json`, streams);
-      if (w >= -4) json(`run-notes/strava-${n}.json`, { rpe: { easy: 3, long: 5, quality: 7 }[s.plan.kind as string] ?? 9, legs: 'normal' });
+      if (w >= -4) json(`run-notes/strava-${n}.json`, { rpe: { easy: 3, long: 5, quality: 7 }[s.plan.kind as string] ?? 9, legs: 'normal', ...PAINS[`${w}/${s.day}`] });
       if (s.race) {
         const { name, km, field } = s.race;
         const rank = Math.round(field * (0.4 - w * 0.002));
