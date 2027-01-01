@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { clock, num } from '../core/format';
@@ -16,9 +17,23 @@ const pad = (n: number) => String(n).padStart(2, '0');
  */
 @Component({
   selector: 'app-race-day',
-  imports: [RouterLink, IconComponent],
+  imports: [RouterLink, IconComponent, NgTemplateOutlet],
   host: { class: 'always-dark', '(document:visibilitychange)': 'wake()' },
   template: `
+    <ng-template #help>
+      <details class="method">
+        <summary>Comment ça marche</summary>
+        <ol class="steps">
+          <li><b>Avant le départ.</b> Ouvre cette page tant que tu as du réseau et garde-la ouverte. Ensuite, elle marche sans réseau.</li>
+          <li><b>«&nbsp;Je pars&nbsp;».</b> Touche-le en passant la ligne de départ. Trop tôt ou trop tard&nbsp;? Corrige l'heure tout en bas.</li>
+          <li><b>«&nbsp;Passé&nbsp;».</b> Touche-le à chaque point, au panneau du parcours plutôt qu'au kilomètre de ta montre, qui mesure souvent un peu long.</li>
+          <li><b>L'arrivée.</b> Touche «&nbsp;Passé&nbsp;» une dernière fois&nbsp;: le chrono s'arrête.</li>
+        </ol>
+        <p><b>Visé</b> est l'heure de ta stratégie, elle ne bouge pas. <b>Probable</b> ajoute ton avance ou ton retard au dernier point&nbsp;: passé au km 5 avec 1 min de retard, tu as 1 min de plus partout ensuite. Si tu ralentis encore après, ce sera plus tard que prévu.</p>
+        <p>Un point oublié&nbsp;? Laisse-le et note le suivant, tout se recale. Touché par erreur&nbsp;? «&nbsp;Annuler&nbsp;», dans la liste.</p>
+        <p>Le téléphone ne suit pas ta position&nbsp;: sans «&nbsp;Passé&nbsp;», il ne sait pas où tu es. L'écran reste allumé si le téléphone l'accepte, ce qui use la batterie. Rien n'est envoyé&nbsp;: ta montre enregistre la course comme d'habitude.</p>
+      </details>
+    </ng-template>
     <header>
       <a class="back" [routerLink]="['/courses', id()]"><app-icon name="back" />Fiche</a>
       <h1>{{ plan()?.name ?? 'Jour de course' }}</h1>
@@ -81,9 +96,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
         <label>Départ <input type="time" step="1" [value]="startValue()" (change)="fix($any($event.target))" /></label>
         <button type="button" class="btn danger" (click)="cancel()">Annuler le départ</button>
       </section>
+      <ng-container [ngTemplateOutlet]="help" />
     } @else if (plan(); as p) {
       <button type="button" class="btn primary huge-btn" (click)="go()"><app-icon name="flag" />Je pars</button>
       <p class="muted">Touche au moment du départ{{ planned() ? ', prévu à ' + planned() : '' }}. Tu pourras corriger l'heure. Tout reste sur ton téléphone, même sans réseau.</p>
+      <ng-container [ngTemplateOutlet]="help" />
       <ol aria-label="Points de passage">
         @for (r of p.points; track $index) {
           <li><span class="km">{{ num(r.km, 1) }}</span><span class="what"><b>{{ r.label }}</b></span><b class="at">{{ clock(r.sec) }}</b></li>
@@ -122,8 +139,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
     .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.8rem; }
     .pair section { align-content: start; padding: 0.9rem; border-radius: var(--radius); background: var(--surface-1); }
     .pair .aim { font-size: var(--fs-base); }
-    ol { padding: 0; list-style: none; }
-    li { display: flex; align-items: center; gap: 0.8rem; min-height: 64px; border-top: 1px solid var(--border); }
+    ol:not(.steps) { padding: 0; list-style: none; }
+    .steps { display: grid; gap: 0.5rem; margin: 0.6rem 0; padding-left: 1.3rem; }
+    .method { font-size: var(--fs-base); line-height: 1.5; }
+    .method summary { min-height: 44px; font-size: var(--fs-base); }
+    .method p { margin-top: 0.6rem; }
+    ol:not(.steps) > li { display: flex; align-items: center; gap: 0.8rem; min-height: 64px; border-top: 1px solid var(--border); }
     .km { flex: none; width: 3.6rem; font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 800; font-size: var(--fs-2xl); color: var(--text-secondary); }
     .what { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
     .what span { color: var(--text-secondary); }

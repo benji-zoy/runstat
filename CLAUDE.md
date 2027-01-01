@@ -830,6 +830,7 @@ la source le fournit (`ScienceService.caps()`).
   ni position. « Je pars », puis « Passé » à chaque point : l'écart constaté est reporté tel quel sur les suivants (`raceState`). Départ, passages et **plan figé
   au départ** dans `localStorage` `runstat-jour-j-<id>`. Tous les temps viennent de `racePlan` (`checkpoints`, `gels`, `gelEverySec`), jamais d'un second calcul.
   Bracelet d'allures (`paceBand`, `ui/pace-band.ts`, fiche › Stratégie) : image pour l'écran verrouillé, 30 % libres en haut, 16 lignes au plus.
+  Mode d'emploi dans l'écran (« Comment ça marche ») et sous le bracelet (« Comment l'utiliser ») : à tenir à jour avec le comportement.
 - **Mots courants** (`core/plain-words.ts`) : l'accueil dit la conséquence d'abord, le terme technique ensuite. `stepsInWords` / `nameInWords` lisent les
   étapes en clair (forme inconnue = texte inchangé) ; la notation compacte reste sur la fiche de la séance. Terme expliqué au toucher :
   `<app-term [term]="TERMS.hrv">` (`ui/term.ts`, popover native), jamais un `title` seul ni dans un lien. Un libellé ajouté à `freshnessState` ou `hrvStatus`
