@@ -1,6 +1,10 @@
 import { sessionIcs, watchBlocks, watchText } from './watch';
 
 describe('séance à recopier', () => {
+  it('course et marche alternées : ni effort ni récupération', () => {
+    expect(watchBlocks({ steps: "6×(3' Z2 / 1' Z1)", durationSec: 1440, distanceKm: null })[0].steps!.map((b) => b.title)).toEqual(['Course', 'Marche']);
+  });
+
   it('suit l’ordre demandé par la montre', () => {
     const blocks = watchBlocks({ steps: "15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1", durationSec: null, distanceKm: null });
     expect(blocks.map((b) => b.title)).toEqual(['Échauffement', 'Répéter 6 fois', 'Retour au calme']);

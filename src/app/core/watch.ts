@@ -2,7 +2,7 @@
  * Séance à recopier à la main dans l'appli de la montre (Garmin Connect : les API sont en lecture seule), dans l'ordre où elle la
  * demande, et le fichier calendrier d'une séance. Tout est produit sur l'appareil.
  */
-import { type Step, parseSteps, targetText } from '../../engine/plan/plan';
+import { type Step, isEasy, parseSteps, targetText } from '../../engine/plan/plan';
 import { duration, num } from './format';
 import { PlannedSession } from './models';
 import { nameInWords } from './plain-words';
@@ -36,7 +36,9 @@ export function watchBlocks(p: Pick<PlannedSession, 'steps' | 'durationSec' | 'd
   }
   return parts.map((part, i) => {
     if ('repeat' in part) {
-      return { title: `Répéter ${part.repeat} fois`, steps: part.steps.map((s, j) => block(j && easy(s) ? 'Récupération' : 'Effort', s)) };
+      // Course et marche alternées : ni effort ni récupération
+      const [work, rest] = part.steps.every(isEasy) ? ['Course', 'Marche'] : ['Effort', 'Récupération'];
+      return { title: `Répéter ${part.repeat} fois`, steps: part.steps.map((s, j) => block(j && easy(s) ? rest : work, s)) };
     }
     const edge = parts.length > 1 && easy(part.step);
     return block(edge && i === 0 ? 'Échauffement' : edge && i === parts.length - 1 ? 'Retour au calme' : easy(part.step) && i ? 'Récupération' : 'Course', part.step);
