@@ -99,7 +99,7 @@ export interface PlanFollowDoc {
     verdict: string;
     qualities: { label: string; unit: string; planned: number; done: number }[];
     keep: { text: string; proof: string }[];
-    fix: { text: string; proof: string }[];
+    fix: { text: string; proof: string; proofNoReason?: string }[];
   } | null;
 }
 
@@ -137,8 +137,11 @@ export function followOf(match: PlanMatch | null, today: Date, name: string | nu
 const KIND_NAME: Record<string, string> = { easy: 'facile', quality: 'qualité', long: 'sortie longue', race: 'course' };
 const STATE_NAME = { missed: 'manquée', skipped: 'sautée volontairement', late: 'à rattraper' } as const;
 
-/** Plan suivi : assiduité sur 4 semaines, séances manquées ou sautées et complétion (rien si pas de plan suivi) */
-export function followSection(doc: MdDoc, f: PlanFollowDoc | null | undefined): void {
+/**
+ * Plan suivi : assiduité sur 4 semaines, séances manquées ou sautées et complétion (rien si pas de plan suivi). Le motif d'une séance
+ * sautée, écrit par la personne (fatigue, gêne, maladie), est une donnée de santé : seulement si elle est partagée.
+ */
+export function followSection(doc: MdDoc, f: PlanFollowDoc | null | undefined, health: boolean): void {
   if (!f) return;
   const ratio = (r: RatioDoc) => (r.due ? `${r.done} sur ${r.due}${r.pct !== null ? ` (${r.pct} %)` : ''}` : null);
   doc.h(2, 'Suivi du plan, 4 dernières semaines').use('suivi');
@@ -151,7 +154,7 @@ export function followSection(doc: MdDoc, f: PlanFollowDoc | null | undefined): 
   ]);
   if (f.missed.length) {
     doc.h(3, 'Séances prévues sans sortie');
-    doc.table(['Date', 'Séance', 'Nature', 'État', 'Motif'], f.missed.map((m) => [m.date, inline(m.name), KIND_NAME[m.kind] ?? m.kind, STATE_NAME[m.state], m.reason ? inline(m.reason) : null]));
+    doc.table(['Date', 'Séance', 'Nature', 'État', 'Motif'], f.missed.map((m) => [m.date, inline(m.name), KIND_NAME[m.kind] ?? m.kind, STATE_NAME[m.state], health && m.reason ? inline(m.reason) : null]));
   }
   const r = f.review;
   if (r) {
@@ -159,7 +162,7 @@ export function followSection(doc: MdDoc, f: PlanFollowDoc | null | undefined): 
     doc.p(r.verdict);
     if (r.qualities.length) doc.table(['Qualité', 'Prévu', 'Fait'], r.qualities.map((q) => [q.label, `${q.planned} ${q.unit}`, `${q.done} ${q.unit}`]));
     if (r.keep.length) doc.p('À garder :').list(r.keep.map((x) => `${x.text} (${x.proof})`));
-    if (r.fix.length) doc.p('À corriger :').list(r.fix.map((x) => `${x.text} (${x.proof})`));
+    if (r.fix.length) doc.p('À corriger :').list(r.fix.map((x) => `${x.text} (${health ? x.proof : (x.proofNoReason ?? x.proof)})`));
   }
 }
 
@@ -167,7 +170,7 @@ export type AiDetail = 'summary' | 'full';
 
 export interface AiOptions {
   detail: AiDetail;
-  /** Joindre la santé (sommeil, VFC, FC de repos, poids, ressenti) */
+  /** Joindre la santé (sommeil, VFC, FC de repos, poids, ressenti, motif des séances sautées) */
   health: boolean;
   /** Question libre de la personne, ajoutée à la consigne */
   question?: string;
