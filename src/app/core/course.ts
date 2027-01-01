@@ -18,6 +18,7 @@ export interface Segment {
 }
 
 export interface Waypoint {
+  cutoffSec?: number;
   name: string;
   km: number;
 }
@@ -233,7 +234,17 @@ export function courseWaypoints(g: CourseInput): Waypoint[] {
   const c = g.course;
   if (!c?.waypoints?.length) return [];
   const sx = g.distanceKm / (c.stepKm * (c.ele.length - 1));
-  return c.waypoints.map((w) => ({ name: w.name, km: Math.min(g.distanceKm, w.km * sx) }));
+  const out: Waypoint[] = [];
+  for (const w of c.waypoints.map((x) => ({ ...x, km: Math.min(g.distanceKm, x.km * sx) })).sort((a, b) => a.km - b.km)) {
+    const p = out.at(-1);
+    // Deux points au même endroit (entrée et sortie d'un ravitaillement) : un seul, sinon un tronçon « km 19,1 → 19,1 »
+    if (!p || w.km - p.km >= 0.2) out.push(w);
+    else {
+      const cut = Math.min(p.cutoffSec ?? Infinity, w.cutoffSec ?? Infinity);
+      out[out.length - 1] = { ...p, name: p.name === w.name ? p.name : `${p.name} · ${w.name}`, ...(Number.isFinite(cut) ? { cutoffSec: cut } : {}) };
+    }
+  }
+  return out.filter((w) => w.km >= 0.2);
 }
 
 /** Profil (km, altitude) à la distance officielle, pour le graphique */

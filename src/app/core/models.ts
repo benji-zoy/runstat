@@ -271,7 +271,7 @@ export interface Cycle {
 export interface GoalCourse {
   stepKm: number;
   ele: number[];
-  waypoints?: { name: string; km: number }[];
+  waypoints?: { name: string; km: number; /** Barrière : temps maximal depuis le départ */ cutoffSec?: number }[];
   /** Nom du fichier importé */
   file?: string;
 }

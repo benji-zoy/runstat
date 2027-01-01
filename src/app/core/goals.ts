@@ -1515,7 +1515,7 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
       projection: projectionSd,
     };
     const sigma = Math.hypot(uncertainty.models, uncertainty.day, uncertainty.extrapolation, uncertainty.projection);
-    // Chrono visé, ou barrière horaire d'un objectif « finir » (validés exclusifs) : même loi, sans modèle d'abandon
+    // Chrono visé, ou barrière horaire d'un objectif « finir » (le chrono visé passe devant) : même loi, sans modèle d'abandon
     const limit = goal.targetSec ?? goal.cutoffSec;
     const probability = limit ? chance(limit, predicted, sigma) : null;
     const index = Math.round(100 * (probability ?? ready));
@@ -1586,7 +1586,7 @@ export function evaluateGoal(goal: Goal, ctx: GoalContext, today: Date, all: Act
   }
   const lastMarathon = lastMarathonRace(ctx.acts, ctx.types);
   if (lastMarathon && wallAnalysis(lastMarathon)?.wall && (goal.distanceKm >= 30 || goal.kind === 'trail')) {
-    advice.push(`Ton marathon s'est terminé au mur : vise 60 à 90 g de glucides par heure dès la première heure, et teste ton ravitaillement sur les sorties longues.`);
+    advice.push(`Ton marathon s'est terminé au mur : vise au moins 60 g de glucides par heure dès la première heure, et teste ton ravitaillement sur les sorties longues.`);
   }
   // Les conseils des critères deviennent des leviers quand ils sont chiffrés : pas deux fois
   const inLevers = new Set(levers.map((l) => l.detail));

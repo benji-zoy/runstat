@@ -106,15 +106,17 @@ function validateCourse(obj: unknown, prefix: string, errors: string[]) {
   if (!Array.isArray(ele) || ele.length < 2 || ele.length > MAX_COURSE_POINTS || ele.some((z) => typeof z !== 'number' || !(z >= -500 && z <= 9000)))
     errors.push(`${prefix}ele : 2 à ${MAX_COURSE_POINTS} altitudes (−500 à 9 000 m) attendues`);
   const length = Array.isArray(ele) && stepKm ? stepKm * (ele.length - 1) : 0;
-  let waypoints: { name: string; km: number }[] | undefined;
+  let waypoints: { name: string; km: number; cutoffSec?: number }[] | undefined;
   const wps = r.raw('waypoints');
   if (wps != null) {
     if (!Array.isArray(wps) || wps.length > 80) errors.push(`${prefix}waypoints : 80 points au plus`);
     else {
       waypoints = wps.map((w, i) => {
         const wr = reader(w, `${prefix}waypoints ${i + 1} · `, errors);
-        wr.unknown(['name', 'km']);
-        return clean({ name: wr.str('name', { required: true, max: 60 }), km: wr.num('km', { required: true, min: 0, max: Math.max(0, length + 0.5) }) });
+        wr.unknown(['name', 'km', 'cutoffSec']);
+        return clean({ name: wr.str('name', { required: true, max: 60 }), km: wr.num('km', { required: true, min: 0, max: Math.max(0, length + 0.5) }),
+          // Barrière au point : temps maximal depuis le départ
+          cutoffSec: wr.num('cutoffSec', { min: 60, max: 72 * 3600, int: true }) });
       });
     }
   }
@@ -142,7 +144,7 @@ export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
     elevLoss: r.num('elevLoss', { min: 0, max: 30000, int: true }),
     targetSec: r.num('targetSec', { min: 60, max: 72 * 3600, int: true }),
     stretchSec: r.num('stretchSec', { min: 60, max: 72 * 3600, int: true }),
-    // Barrière horaire d'un objectif « finir » : temps maximal pour finir
+    // Barrière horaire à l'arrivée : temps maximal pour finir (avec un chrono visé, sert à la marge)
     cutoffSec: r.num('cutoffSec', { min: 60, max: 72 * 3600, int: true }),
     kind: r.oneOf('kind', ['road', 'trail'], { required: true }),
     lat: r.num('lat', { min: -90, max: 90 }),
@@ -157,7 +159,6 @@ export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
   if (goal.stretchSec != null && goal.targetSec == null) errors.push(`${prefix}stretchSec : chrono visé manquant`);
   if (goal.stretchSec != null && goal.targetSec != null && goal.stretchSec >= goal.targetSec)
     errors.push(`${prefix}stretchSec : doit être plus rapide que le chrono visé`);
-  if (goal.cutoffSec != null && goal.targetSec != null) errors.push(`${prefix}cutoffSec : réservée à un objectif « finir », sans chrono visé`);
   if ((goal.lat == null) !== (goal.lon == null)) errors.push(`${prefix}lat/lon : renseigner les deux ou aucun`);
   return goal;
 }
