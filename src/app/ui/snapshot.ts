@@ -140,7 +140,7 @@ function canShareImage(file: File): boolean {
   }
 }
 
-function downloadFile(file: File): void {
+export function downloadFile(file: File): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;

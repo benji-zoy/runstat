@@ -19,6 +19,7 @@ import { Activity } from '../core/models';
 import { IconComponent } from '../ui/icon';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
+import { WatchSheetComponent } from '../ui/watch-sheet';
 import { LinkDialogComponent } from '../ui/forms/link-dialog';
 import { errorList } from '../ui/forms/form-dialog';
 
@@ -31,7 +32,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
  */
 @Component({
   selector: 'app-session',
-  imports: [RouterLink, IconComponent, PlanBlocksComponent, SessionHintsComponent, LinkDialogComponent, SessionFormComponent],
+  imports: [RouterLink, IconComponent, PlanBlocksComponent, SessionHintsComponent, LinkDialogComponent, SessionFormComponent, WatchSheetComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     <app-link-dialog #links />
@@ -87,6 +88,8 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
           </section>
         }
       }
+
+      @if (watch(); as w) { <app-watch-sheet [session]="w" /> }
 
       @if (entries.available()) {
         <div class="row-actions">
@@ -290,6 +293,8 @@ export class SessionPage {
     const s = this.session();
     return !!s && !!this.planned() && s.kind !== 'strength' && s.kind !== 'other' && s.state === 'upcoming' && s.date >= this.today();
   });
+  /** Séance de course à venir que RunStat ne peut pas envoyer (toute source sauf COROS) */
+  protected readonly watch = computed(() => (this.sci.sources().activities !== 'coros' && this.hinted() ? this.planned() : null));
   protected readonly stepLines = computed(() => (this.planned()?.steps ?? '').split(/\s\+\s/).map((x) => x.trim()).filter(Boolean));
   protected readonly weekNumber = computed(() => {
     const m = this.sci.planMatch();
