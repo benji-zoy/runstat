@@ -46,7 +46,9 @@ export class RunBadgesComponent {
 
   // routes.json (tours de piste) est chargé par la fiche
   protected readonly badges = computed(() =>
-    runBadges(this.store.activities(), this.run().id, { goals: this.store.data()?.goals ?? [], routes: this.store.routes() }),
+    runBadges(this.store.activities(), this.run().id, { goals: this.store.data()?.goals ?? [], routes: this.store.routes() })
+      // « ×538 » n'apprend rien : les premières fois, et les badges encore rares
+      .filter((b) => b.isNew || b.times <= 10),
   );
   protected readonly hint = computed(() => {
     const n = this.badges().length, fresh = this.badges().filter((b) => b.isNew).length;

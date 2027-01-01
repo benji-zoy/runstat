@@ -181,6 +181,11 @@ export class ScienceService {
 
   /** Blessure déclarée en cours (core/pause.ts) */
   readonly pause = computed(() => activePause(this.store.data()?.pauses ?? []));
+  /** « En pause depuis le 12 mars », à la place de toute confiance ; null sans blessure en cours */
+  readonly pauseText = computed(() => {
+    const p = this.pause();
+    return p && `En pause depuis le ${parseDay(p.since).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+  });
   /** Jours sans courir pas encore expliqués : Aujourd'hui pose la question ; null si les données sont en retard */
   readonly unexplainedStop = computed(() => (this.frozen() ? null : unexplainedStop(this.store.activities(), this.store.data()?.pauses ?? [], this.today)));
   /** Reprise après un arrêt : pas de séance dure proposée */
@@ -484,6 +489,8 @@ export class ScienceService {
   planReview(from: string, to: string, effect = false): PlanReview | null {
     const match = this.planMatch();
     if (!match) return null;
+    // Rien à juger au-delà des jours synchronisés
+    if (to > this.known()) to = this.known();
     const base = this.qualityBase();
     const { rates, easy } = this.plannedRates();
     const calendar = new Map(this.planCalendar().map((p) => [sessionKey(p.date, p.name), p]));

@@ -302,7 +302,7 @@ export function notables(target: Activity, acts: Activity[]): string[] {
 // Projection & forme
 // ---------------------------------------------------------------------------
 
-/** Projection de fin d'année : rythme de l'année en cours, pondéré par les 30 derniers jours. */
+/** Projection de fin d'année : rythme de l'année en cours, pondéré par son avancement ; le reste vient des 12 derniers mois. */
 export function yearProjection(acts: Activity[], today: Date): { projected: number; done: number; daysLeft: number } {
   const y = today.getFullYear();
   const yearStart = new Date(y, 0, 1);
@@ -312,8 +312,11 @@ export function yearProjection(acts: Activity[], today: Date): { projected: numb
   const daysLeft = Math.round((yearEnd.getTime() - t.getTime()) / DAY_MS) - 1;
   const yearActs = acts.filter((a) => a.date.startsWith(String(y)));
   const done = yearActs.reduce((s, a) => s + a.distanceKm, 0);
-  const last30 = acts.filter((a) => parseDay(a.date) > addDays(t, -30)).reduce((s, a) => s + a.distanceKm, 0) / 30;
-  const rate = 0.5 * (done / elapsed) + 0.5 * last30;
+  // Historique disponible, 28 jours au moins : la première sortie d'un débutant ne vaut pas un rythme quotidien
+  const history = acts.length ? Math.min(365, Math.max(28, Math.round((t.getTime() - parseDay(acts[0].date).getTime()) / DAY_MS) + 1)) : 365;
+  const past = acts.filter((a) => parseDay(a.date) > addDays(t, -365) && parseDay(a.date) <= t).reduce((s, a) => s + a.distanceKm, 0) / history;
+  const share = Math.min(1, elapsed / 365);
+  const rate = share * (done / elapsed) + (1 - share) * past;
   return { projected: done + rate * daysLeft, done, daysLeft };
 }
 
@@ -424,7 +427,7 @@ export interface Freshness {
 
 /** Lecture de la fraîcheur (forme − fatigue), avec les seuils usuels du modèle de Banister */
 export function freshnessState(tsb: number): Freshness {
-  if (tsb > 15) return { tone: 'warning', label: 'Désentraînement', text: 'Très reposé : la forme commence à baisser.' };
+  if (tsb > 25) return { tone: 'warning', label: 'Désentraînement', text: 'Très reposé : la forme commence à baisser.' };
   if (tsb > 5) return { tone: 'good', label: 'Frais', text: 'Idéal pour une course ou un test.' };
   if (tsb > -10) return { tone: 'neutral', label: 'Neutre', text: 'Équilibre entre charge et récupération.' };
   if (tsb > -30) return { tone: 'good', label: 'Productif', text: "Fatigue d'entraînement qui fait progresser." };

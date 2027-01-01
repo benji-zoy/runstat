@@ -240,7 +240,7 @@ export type GoalPart = 'chrono' | 'origine' | 'strategie' | 'preparation' | 'lev
             <tbody>
               @for (c of e.plan.checkpoints; track c.km) {
                 <tr>
-                  <td class="wrap">{{ $last ? 'Arrivée' : c.name ?? 'km ' + num(c.km) }}@if (c.name && !$last) {<small class="muted"> · km {{ num(c.km, 1) }}</small>}</td>
+                  <td class="wrap">{{ $last ? 'Arrivée' : c.name ?? 'km ' + num(c.km) }}@if (c.name && !$last) {<small class="muted"> · km {{ num(c.km, 1) }}</small>}@if (c.cutoffSec) {<small class="muted"> · barrière {{ e.plan.startMin !== null ? hourOf(e.plan.startMin, c.cutoffSec) : clock(c.cutoffSec) }}</small>}</td>
                   @if (c.target !== null) {
                     <td class="num">{{ clock(c.target) }}@if (e.plan.startMin !== null) {<br /><small class="muted">{{ hourOf(e.plan.startMin, c.target) }}</small>}</td>
                   }

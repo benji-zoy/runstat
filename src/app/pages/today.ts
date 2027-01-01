@@ -31,6 +31,7 @@ import { PauseCardComponent } from '../ui/pause-card';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
 import { StaleBannerComponent } from '../ui/stale-banner';
+import { SyncAlertComponent } from '../ui/sync-alert';
 import { TermComponent } from '../ui/term';
 import { WeekStripComponent, weekDays } from '../ui/week-strip';
 
@@ -46,7 +47,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   selector: 'app-today',
   imports: [
     RouterLink, IconComponent, MorphDirective, PauseCardComponent, PlanWizardComponent, PlanBlocksComponent, SessionHintsComponent, StaleBannerComponent,
-    TermComponent, TodayOverviewComponent, WeekStripComponent,
+    TermComponent, TodayOverviewComponent, WeekStripComponent, SyncAlertComponent,
   ],
   template: `
     <header class="page-head lanes">
@@ -60,6 +61,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         <span><b>Jour de course</b><span>{{ g.name }}</span></span><app-icon name="arrow" />
       </a>
     }
+    @if (!sci.frozen()) { <app-sync-alert class="top" /> }
     @if (sci.frozen()) {
       @if (pwa.online()) { <app-stale-banner class="top" /> }
     } @else if (review(); as y) {
@@ -133,6 +135,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                   }
                 </div>
               } @empty {
+                @if (!raceDay()) {
                 <div class="session">
                   <h2 class="kicker">Aujourd’hui</h2>
                   <p class="display title">{{ hasPlan() ? (early() ? 'Séance déjà faite' : 'Repos') : 'Rien de prévu' }}</p>
@@ -143,6 +146,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                     <p class="line">{{ idea() }}</p>
                   }
                 </div>
+                }
               }
               @if (moment() === 'stale') {
                 <div class="light" data-color="none"><i aria-hidden="true"></i><div><span>Pas de feu aujourd’hui : ta forme n’est connue que {{ until() }}.</span></div></div>

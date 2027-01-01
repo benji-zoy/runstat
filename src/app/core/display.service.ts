@@ -5,7 +5,7 @@ const KEY = 'runstat-affichage';
 
 /**
  * Affichage choisi dans Moi. Simple : Comprendre s'arrête à la réponse et ses chiffres (l'analyse au bouton) et cache TRIMP, découplage, monotonie, exposant de fatigue et R²
- * (`expert` dans `ANALYSES`, core/topics.ts), toujours accessibles par « Toutes les analyses ». Expert par défaut.
+ * (`expert` dans `ANALYSES`, core/topics.ts), toujours accessibles par « Toutes les analyses ». Simple par défaut.
  */
 @Injectable({ providedIn: 'root' })
 export class DisplayService {
@@ -24,8 +24,8 @@ export class DisplayService {
 
 function read(): Display {
   try {
-    return localStorage.getItem(KEY) === 'simple' ? 'simple' : 'expert';
+    return localStorage.getItem(KEY) === 'expert' ? 'expert' : 'simple';
   } catch {
-    return 'expert';
+    return 'simple';
   }
 }

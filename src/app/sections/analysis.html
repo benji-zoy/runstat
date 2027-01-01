@@ -220,8 +220,10 @@
     </div>
     <p class="muted small">
       Calculée sur tes séances d'entraînement, sans course récente : ce ne sont pas forcément des efforts maximaux,
-      la vraie CS est sans doute un peu plus rapide. À comparer avec ton allure seuil Coros
-      ({{ store.data()?.fitness?.thresholdPace ?? '–' }} /km).
+      la vraie CS est sans doute un peu plus rapide.
+      @if (sci.caps().corosFitness && store.data()?.fitness?.thresholdPace; as threshold) {
+        À comparer avec ton allure seuil COROS ({{ threshold }} /km).
+      }
     </p>
   } @else {
     <p class="muted">Pas encore assez de fichiers FIT récents (il faut au moins 3 meilleurs efforts entre 2 et 25 min).</p>
@@ -658,8 +660,8 @@
         {{ num(zonesTotal().pct[2]) }} % intense → répartition <b class="txt">{{ zonesTotal().model }}</b>
         @if (zonesTotal().pi !== null) {
           (index de polarisation {{ num(zonesTotal().pi!, 2) }}, polarisé au-delà de 2 · Treff 2019)
-        }. Seuils estimés à {{ ath().hrMax * 0.8 | number: '1.0-0' }} et {{ ath().hrMax * 0.89 | number: '1.0-0' }} bpm
-        (80 et 89 % de ta FC max).
+        }. Seuils employés : {{ sci.hrLimits().lt1 }} et {{ sci.hrLimits().lt2 }} bpm
+        (ceux de Réglages, sinon 80 et 89 % de ta FC max).
       </p>
     }
   </div>

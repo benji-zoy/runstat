@@ -428,6 +428,9 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   (jamais envoyée). Tests : `social.test.mjs`, `engine/social/challenge.spec.ts`, `core/challenges.spec.ts`, `core/friend-card.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
+- Altitude (Open-Meteo) : rien n'est demandé pour une sortie à `fit.altMean` ; sinon case de 0,1° (anciennes clés à 0,01° d'`elevation.json` encore lues). Sans santé cochée : ni FC de repos ni VFC, y compris dans le score Physiologie (`withoutHealth` de `matrix.ts`, aussi pour la carte d'ami). Tracé masqué : distance publiée = partie visible (`sharedDistanceKm`).
+- Proche hébergé (`member`) : écran d'accord à la première ouverture (`pages/consent.ts`, « le propriétaire peut lire tes données »), daté dans `users/<id>/consent.json` (`POST /api/me/consent`, `consent` de `GET /api/me`) ; export, suppression et Confidentialité restent accessibles. Après suppression, les caches du service worker sont vidés.
+- Compte d'un proche : inscription coupée après la passkey → `AccountService.needsSetup` (session, pas de clé, aucune sauvegarde) ramène à la phrase de passe ; phrase oubliée → code de secours puis nouvelle phrase (`changePassphrase(…, 'recovery')`) ; plus rien → `resetBackup` (`DELETE /backup`, passkey redemandée, index local oublié ; les autres appareils doivent se déconnecter puis reconnecter). Phrase retapée sans majuscules ni accents acceptée (`unwrapKey`). `ui/lost-access.ts`, `ui/server-name.ts`.
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et
   « Mes données ») : ce qui va où selon le mode, tiers contactés, durées, droits. **À tenir à jour** quand un flux change.
 - Export (portabilité) : zip « stocké » du moteur (`src/engine/archive/zip-writer.ts`, `zipStream`, sans zip64 : 4 Gio et 65 535 fichiers
@@ -747,7 +750,8 @@ d'entraînement (`/courses/:id`, assistant à part, voir Plan d'entraînement), 
   Elles reçoivent les calculs de l'interface (`GoalEvaluation`, `RaceDebrief`, `RunnerMatrix`, `ConditionsReport`).
 - Confidentialité : ni coordonnées, ni lieu, ni nom de sortie (type de séance à la place ; seul le nom d'une épreuve ou d'un objectif),
   ni nom de tiers ; sans la santé : ni poids, ni taille, ni VFC / FC de repos / sommeil (critère et ajustement « Récupération » masqués,
-  métriques `rhr` / `hrv` de la Runner Matrix retirées). Texte saisi ramené à une ligne (`inline`). Page Confidentialité à jour.
+  métriques `rhr` / `hrv` de la Runner Matrix retirées). Pause et reprise dites dans tous les exports, avec une consigne de reprise progressive
+  (`stopNote` ; la blessure et sa zone seulement avec la santé). Texte saisi ramené à une ligne (`inline`). Page Confidentialité à jour.
 - Glossaire à tenir à jour si un calcul change. Tests : `core/ai/exports.spec.ts` (snapshot fictif des fixtures du moteur).
 
 ## Coût des conditions (fiche d'une sortie et Aujourd'hui, `src/app/core/conditions.ts`, `ui/conditions-card.ts`)
@@ -818,7 +822,7 @@ la source le fournit (`ScienceService.caps()`).
   revient = rouge à elle seule (`stop`). La préparation estimée par RunStat ne freine pas un footing si VFC et cœur au repos sont normaux.
 - **Blessure, coupure, reprise** (`core/pause.ts` pur, `ui/pause-card.ts`) : `data-raw/pause.json` (`{ v: 1, pauses: [{ kind: injury|break, since, until?, zone? }] }`,
   sans `until` = en cours ; `GET|PUT /api/pause` ; `pauses` du snapshot). Blessure : séances `paused` dans le rapprochement (ni manquées, ni dues), ni séance, ni feu, ni
-  confiance sur l'accueil et la fiche de la course. « Je reprends » ouvre l'assistant sur « Reprendre ». 14 jours sans sortie, données à jour : « coupure, blessure ? »
+  confiance, chances ou leviers nulle part (`ScienceService.pauseText` à la place ; Jour J et Stratégie restent). « Je reprends » ouvre l'assistant sur « Reprendre ». 14 jours sans sortie, données à jour : « coupure, blessure ? »
   (`unexplainedStop`, redemandé 14 jours après la réponse ; une coupure ne rend pas les séances neutres). Reprise (`comeback` : moitié de l'arrêt, 14 jours au plus) :
   footing de 30 min à la place d'une séance dure ou longue (`softened`), feu orange au mieux ; « Ajuster » propose d'abord « Passer », « Alléger » en fait un footing.
 - **Données en retard** (`core/freshness.ts`, `ui/stale-banner.ts`) : plus de 3 jours sans synchro réussie → calculs figés à `ScienceService.asOf()` (jamais
@@ -834,9 +838,13 @@ la source le fournit (`ScienceService.caps()`).
   première sortie, mais toute sortie du parcours ouvre la fiche. Calcul par tranches de 25 ms, gardé en mémoire. Jamais un nom de lieu. Tendance
   (`courseTrend`) : endurance et trail avec cardio et météo, allure standard (`conditions.ts`) ramenée à la même FC ; verdict dès 6 passages sur 42 jours,
   au-delà de 2 % et du bruit.
-- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss`), sans réseau
+- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss` ; bouton soleil : `.always-light`, mémorisé `runstat-ecran-jour-j`), sans réseau
   ni position. « Je pars », puis « Passé » à chaque point : l'écart constaté est reporté tel quel sur les suivants (`raceState`). Départ, passages et **plan figé
   au départ** dans `localStorage` `runstat-jour-j-<id>`. Tous les temps viennent de `racePlan` (`checkpoints`, `gels`, `gelEverySec`), jamais d'un second calcul.
+  Barrières : `cutoffSec` (arrivée, chrono visé ou non ; la confiance reste celle du chrono) et `course.waypoints[].cutoffSec`, en temps depuis le départ ; la prochaine et sa marge
+  en gros. Un point attendu et pas validé compte en retard (pas pour les gels au km). Passage à moins de 60 % du temps prévu et arrivée : confirmation (`doubtfulPass`).
+  Gel affiché jusqu'à « Gel pris » (vibration) ; « J'arrête la course » garde les passages ; ils s'affichent dans Bilan (`ui/race-splits.ts`, plan figé, sur l'appareil seulement).
+  Points GPX à moins de 200 m fusionnés (`courseWaypoints`) ; 10 km et moins : un point par km. « À emporter » (`takeaway`) au-dessus du bracelet.
   Bracelet d'allures (`paceBand`, `ui/pace-band.ts`, fiche › Stratégie) : image pour l'écran verrouillé, 30 % libres en haut, 16 lignes au plus.
   Mode d'emploi dans l'écran (« Comment ça marche ») et sous le bracelet (« Comment l'utiliser ») : à tenir à jour avec le comportement.
 - **Mots courants** (`core/plain-words.ts`) : l'accueil dit la conséquence d'abord, le terme technique ensuite. `stepsInWords` / `nameInWords` lisent les
@@ -845,13 +853,17 @@ la source le fournit (`ScienceService.caps()`).
   reçoit ses mots dans `plain-words.ts`.
 - **Ajuster une séance** (`/seance/:date/:n/ajuster`, `core/adjust.ts`) : décaler, alléger, passer, chacun avec la confiance qui suivrait ; séance venue du seul
   calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre (bouton visible une fois bougé), un volume essayé mène au plan (`?partie=preparation#plan`).
-- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
+- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : sans chrono visé, la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
   un mot (`confidenceText`), jamais un nombre ; tester `probability !== null` avant d'afficher un %.
 - **Météo de la semaine** (`src/engine/week-forecast.ts`, `weather/week.json`) : prévision au lieu de sortie habituel, plus affichée après 24 h.
 - **Chaussures** (`core/shoes.ts`, `/chaussures`, `ui/run-shoe.ts`) : `shoes.json` (`PUT /api/shoes`) et `gear.json` (paire de la montre COROS ou de Strava,
   étape non bloquante ; Garmin n'en donne pas). Paire d'une sortie : choix à la main (`NO_SHOE` = aucune) > source > seule paire de cet usage depuis son
   ajout (`since`), jamais entre deux. Plusieurs usages par paire (`uses`, `usesOf` relit l'ancien `use`). Conseil : footing → Tous les jours ; récupération → Récupération sinon Tous les jours ; longue → Sortie longue sinon Tous les jours ;
   seuil, fractionné → Vitesse ; côte (d'après le nom) → Côte sinon Vitesse ; course → Course sinon Vitesse ; trail → Trail ; paire retirée (`retired`, « Remettre ») : jamais ; la moins portée récemment ; plus conseillée 50 km avant sa limite, sauf si c'est la seule ; aucune paire adaptée : rien.
+- **Début d'année** : tant que l'année en cours est vide, périodes (`openingDay`, sans `?vue` ni `?date`) et cartes d'Aujourd'hui montrent la dernière
+  année remplie ; projection de fin d'année = rythme de l'année pondéré par son avancement, reste sur les 12 derniers mois.
+- **Synchro en échec** : `ui/sync-alert.ts` sur Aujourd'hui dit tout de suite la cause et le geste (aussi clé Garmin à moins de 14 jours, `garminKeyWarning`).
+  Désentraînement seulement au-delà d'une fraîcheur de +25. `planReview` ne juge rien après le dernier jour synchronisé.
 - **Accueil** (`pages/welcome.ts`) : montre, connexion, résultats, aucune montre choisie d'avance ; données d'exemple inventées (`src/engine/demo.ts`).
 - **Défi « tous ensemble »** (`together`, `teamProgress` de `core/challenges.ts`) : un total, sans rang ; parts non partagées dites, jamais comptées zéro.
 - **Notifications** (`scripts/sync/push.mjs`, `/moi/notifications`, `GET|PUT|DELETE /api/push`) : comptes hébergés, éteintes par défaut ; sortie analysée, bilan
@@ -900,11 +912,11 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Comprendre** (`pages/understand.ts`, `core/answers.ts`) : cinq questions (forme, progrès, entraînement, objectif, niveau), chacune une réponse en
   quelques mots, sa raison et ses chiffres ; le détail dans `/comprendre/<id>` (`pages/topic.ts`). « Toutes les analyses » (`/comprendre/analyses`) :
   inventaire `ANALYSES` de `core/topics.ts`, dont un test vérifie que chaque ancre existe : **toute nouvelle analyse s'y déclare**. Moi › Affichage
-  Simple / Expert (`core/display.service.ts`) : Simple s'arrête à la réponse et ses chiffres (« Voir l'analyse complète » ouvre la suite) et cache les analyses `expert`, toujours accessibles par l'inventaire.
+  Simple / Expert (`core/display.service.ts`) : Simple s'arrête à la réponse et ses chiffres (« Voir l'analyse complète » ouvre la suite) et cache les analyses `expert`, toujours accessibles par l'inventaire. Simple par défaut (choix gardé sur l'appareil).
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
   par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).
-- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Album (`pages/memories.ts`, `/album`, ancienne adresse `/souvenirs` redirigée : Récap, Carte, Badges, Jalons, Équivalences ; carte de coureur, voir ci-dessous ; badges dans `core/badges.ts`, filtre Tous / Obtenus / À gagner, ceux d'une sortie sur sa fiche (`runBadges`, `ui/run-badges.ts` : premières fois et regagnés), contexte facultatif `BadgeContext` : objectifs pour les courses déclarées (Dossard, Negative split) et « Objectif tenu », `routes.json` pour « Tourniquet » : tours de piste de n'importe quelle longueur repérés sur le tracé par `core/track-laps.ts`, boucles fermées de 150 à 450 m, de même longueur à ± 20 %, rondes (pas un aller-retour en côte), dans le même sens ; récap `pages/recap.ts` façon story, une carte graphite par diapositive sur un fond de couleur, tailles en `cqw`/`cqh`, ouvert en décembre sur l'année en cours, sinon sur la dernière année complète, `defaultRecapYear` de `core/recap-stats.ts` ; records de l'année (`yearRecords` : meilleurs passages, sans le 3 km, passage dans un ultra compris, « PR » s'ils battent les années d'avant), badges remportés dans l'année (`yearBadges` : évalués sur les seules sorties de l'année, « nouveau » si jamais obtenus) dont une sélection nommée en écussons (`highlightBadges` : un par famille, premières fois d'abord) ; carte bilan = chiffres, quatre records (`summaryRecords` : les PR de l'année parmi 1 km, 5 km, 10 km, semi, marathon, les quatre plus longs) et badges ; « Partager » = image 1080 px de large ou autocollant à fond transparent, faite sur l'appareil par `ui/snapshot.ts` (`shareImage`, aussi pour la carte de coureur) : clone aux styles calculés dans un SVG `foreignObject`, polices latines embarquées, `data-noexport` retiré, valeur finale des chiffres qui défilent, jamais de pseudo-éléments dans une carte),
+- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Album (`pages/memories.ts`, `/album`, ancienne adresse `/souvenirs` redirigée : Récap, Carte, Badges, Jalons, Équivalences ; carte de coureur, voir ci-dessous ; badges dans `core/badges.ts`, filtre Tous / Obtenus / À gagner, ceux d'une sortie sur sa fiche (`runBadges`, `ui/run-badges.ts` : premières fois, et regagnés jusqu'à la 10e fois), contexte facultatif `BadgeContext` : objectifs pour les courses déclarées (Dossard, Negative split) et « Objectif tenu », `routes.json` pour « Tourniquet » : tours de piste de n'importe quelle longueur repérés sur le tracé par `core/track-laps.ts`, boucles fermées de 150 à 450 m, de même longueur à ± 20 %, rondes (pas un aller-retour en côte), dans le même sens ; récap `pages/recap.ts` façon story, une carte graphite par diapositive sur un fond de couleur, tailles en `cqw`/`cqh`, ouvert en décembre sur l'année en cours, sinon sur la dernière année complète, `defaultRecapYear` de `core/recap-stats.ts` ; records de l'année (`yearRecords` : meilleurs passages, sans le 3 km, passage dans un ultra compris, « PR » s'ils battent les années d'avant), badges remportés dans l'année (`yearBadges` : évalués sur les seules sorties de l'année, « nouveau » si jamais obtenus) dont une sélection nommée en écussons (`highlightBadges` : un par famille, premières fois d'abord) ; carte bilan = chiffres, quatre records (`summaryRecords` : les PR de l'année parmi 1 km, 5 km, 10 km, semi, marathon, les quatre plus longs) et badges ; « Partager » = image 1080 px de large ou autocollant à fond transparent, faite sur l'appareil par `ui/snapshot.ts` (`shareImage`, aussi pour la carte de coureur) : clone aux styles calculés dans un SVG `foreignObject`, polices latines embarquées, `data-noexport` retiré, valeur finale des chiffres qui défilent, jamais de pseudo-éléments dans une carte),
   réglages : athlète et sources, compte et sauvegarde, proches, apparence, confidentialité. Les fenêtres de saisie restent dans `app.html`
   et s'ouvrent par `ShellService.open('athlete' | 'users' | 'account')`.
 

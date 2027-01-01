@@ -281,7 +281,7 @@ const read = (k: string) => {
                   </button>
                 </div>
                 @if (live(); as e) {
-                  @if (e.probability !== null) {
+                  @if (e.probability !== null && !sci.pause()) {
                     @let p = e.withoutPlan?.probability ?? e.probability;
                     <p class="muted small">{{ e.goal.targetSec ? 'Objectif' : 'Barrière' }} {{ clock(e.goal.targetSec ?? e.goal.cutoffSec!) }} : {{ num(p! * 100) }} % de chances si tu continues comme ces 4 dernières semaines.
                       {{ advisedAmbitious() ? 'Le mode ambitieux t’aide à combler l’écart.' : 'Le mode normal suffit pour le tenir.' }}</p>
@@ -431,7 +431,7 @@ const read = (k: string) => {
 export class PlanWizardComponent {
   protected readonly ai = inject(AiExportService);
   protected readonly entries = inject(EntriesService);
-  private readonly sci = inject(ScienceService);
+  protected readonly sci = inject(ScienceService);
   private readonly data = inject(DataService);
   private readonly sync = inject(SyncService);
   /** COROS connecté : ses limites (16 semaines, envoi) valent d'être dites */

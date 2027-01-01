@@ -1,5 +1,5 @@
 // Météo horaire (Open-Meteo, gratuit, sans clé, CORS ouvert) pour chaque lieu de départ, coordonnées arrondies à 0,1°
-// (≈ 10 km) : weather/<lat>_<lon>.json ; altitude des points de départ (API elevation, à 0,01° près) : weather/elevation.json ;
+// (≈ 10 km) : weather/<lat>_<lon>.json ; altitude des points de départ sans altitude mesurée (API elevation, 0,1° aussi) : weather/elevation.json ;
 // prévision des objectifs des 15 prochains jours : weather/forecast-<id>.json ; prévision de la semaine au lieu habituel, pour
 // les séances du plan : weather/week.json (week-forecast.ts). Sur le NAS (scripts/fetch-weather.mjs) comme
 // dans le navigateur (mode local-first), avec le cache déjà présent : seuls les jours manquants sont demandés.
@@ -29,6 +29,7 @@ interface Place {
   lat: number | null;
   lon: number | null;
   date: string;
+  fit?: { altMean?: number | null } | null;
 }
 interface Goal {
   id: string;
@@ -155,8 +156,13 @@ export async function fetchWeather(raw: FileStore, snapshot: FileStore, { fetch:
   // Altitude des points de départ (modèle numérique de terrain Copernicus, 90 m), par lots de 100
   const elevFile = 'weather/elevation.json';
   const elevation = (await readJson<Record<string, number>>(raw, elevFile)) ?? {};
+  // Rien n'est demandé pour une sortie à l'altitude mesurée ; sinon 0,1° seulement (les anciennes clés à 0,01° restent lues)
   const toFetch = [
-    ...new Set(activities.filter((a) => a.lat != null && a.lon != null).map((a) => `${a.lat!.toFixed(2)}_${a.lon!.toFixed(2)}`)),
+    ...new Set(
+      activities
+        .filter((a) => a.lat != null && a.lon != null && a.fit?.altMean == null && elevation[`${a.lat.toFixed(2)}_${a.lon.toFixed(2)}`] == null)
+        .map((a) => `${a.lat!.toFixed(1)}_${a.lon!.toFixed(1)}`),
+    ),
   ].filter((k) => elevation[k] == null);
   let fetched = 0;
   for (let i = 0; i < toFetch.length; i += 100) {

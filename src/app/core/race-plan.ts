@@ -4,7 +4,7 @@
  *
  * Repères usuels, personnalisés avec tes données : FC max et poids (athlete.json), chrono prédit, courses déjà faites
  * sur la distance, prévision météo. Nutrition : recommandations ACSM / Burke (glucides 30-60 g/h jusqu'à 2 h 30,
- * 60-90 g/h au-delà ; recharge 7-12 g/kg selon la durée). Chaleur : règle de Hadley.
+ * ≈ 60 g/h au-delà, 90 seulement si déjà pratiqué ; recharge au-delà de 90 min seulement). Chaleur : règle de Hadley.
  */
 import type { CourseModel, RaceReference } from './goals';
 import { Activity, Athlete, Goal } from './models';
@@ -48,6 +48,11 @@ export interface Checkpoint {
   name?: string | null;
   target: number | null;
   realistic: number;
+  /** Barrière à ce point : temps maximal depuis le départ (s) */
+  cutoffSec?: number;
+  /** D+ / D− depuis le point précédent (m), avec un tracé GPX */
+  gain?: number;
+  loss?: number;
 }
 
 export interface PlanBlock {
@@ -67,6 +72,9 @@ export interface RacePlan {
   gels: Checkpoint[];
   /** Course de plus de 2 h 30 : un gel (ou équivalent) au plus tard toutes les … secondes, dès le départ ; null sinon */
   gelEverySec: number | null;
+  /** Boisson et tenue en une ligne (résumé « À emporter ») */
+  water: string;
+  outfit: string | null;
   /** Heure de départ (minutes) pour afficher l'heure de passage ; null sans heure ou sur route */
   startMin: number | null;
   /** Temps de passage calés sur le profil du tracé GPX */
@@ -155,8 +163,9 @@ export function passage(x: number, parts: { from: number; to: number }[], paces:
 }
 
 function checkpointsKm(D: number, kind: Goal['kind']): number[] {
-  const step = kind === 'trail' ? (D > 50 ? 20 : 10) : 5;
-  const out = kind === 'trail' ? [] : [1];
+  // 10 km ou moins : un point à chaque kilomètre
+  const step = D <= 10.5 ? 1 : kind === 'trail' ? (D > 50 ? 20 : 10) : 5;
+  const out = kind === 'trail' || step === 1 ? [] : [1];
   for (let k = step; k < D - 0.5; k += step) out.push(k);
   out.push(D);
   return out;
@@ -240,9 +249,13 @@ export function racePlan(p: PlanInput): RacePlan {
     const real = courseTimeline(c, p.predicted, goal);
     const tgt = goal.targetSec ? courseTimeline(c, goal.targetSec, goal) : null;
     const span = (tl: Timeline, a: number, b: number) => timeAt(tl, b) - timeAt(tl, a);
-    const marks = trail && c.waypoints.length
-      ? [...c.waypoints.filter((w) => w.km < D - 0.3).map((w) => ({ km: w.km, name: w.name as string | null })), { km: D, name: null }]
-      : checkpointsKm(D, goal.kind).map((km) => ({ km, name: null }));
+    type Mark = { km: number; name: string | null; cutoffSec?: number };
+    const barriers: Mark[] = c.waypoints.filter((w) => w.cutoffSec && w.km < D - 0.3);
+    const marks: Mark[] = trail && c.waypoints.length
+      ? [...c.waypoints.filter((w) => w.km < D - 0.3), { km: D, name: null }]
+      // Sur route, ou sans point de passage : tous les x km, plus les points à barrière
+      : [...checkpointsKm(D, goal.kind).filter((km) => !barriers.some((b) => Math.abs(b.km - km) < 0.2)).map((km) => ({ km, name: null })), ...barriers]
+        .sort((a, b) => a.km - b.km);
     if (trail) {
       const bounds = c.waypoints.length
         ? [{ km: 0, name: 'Départ' }, ...marks.map((m) => ({ km: m.km, name: m.name ?? 'Arrivée' }))]
@@ -269,7 +282,14 @@ export function racePlan(p: PlanInput): RacePlan {
         tip: s.tip,
       }));
     }
-    checkpoints = marks.map((m) => ({ km: m.km, name: m.name, target: tgt ? timeAt(tgt, m.km) : null, realistic: timeAt(real, m.km) }));
+    checkpoints = marks.map((m, i) => {
+      const climb = c.gpx ? elevationBetween(c.segments, marks[i - 1]?.km ?? 0, m.km) : null;
+      return {
+        km: m.km, name: m.name, target: tgt ? timeAt(tgt, m.km) : null, realistic: timeAt(real, m.km),
+        ...(m.cutoffSec ? { cutoffSec: m.cutoffSec } : {}),
+        ...(climb ? { gain: Math.round(climb.gain), loss: Math.round(climb.loss) } : {}),
+      };
+    });
   } else {
     const real = segmentPaces(p.predicted, D, goal.kind);
     const tgt = goal.targetSec ? segmentPaces(goal.targetSec, D, goal.kind) : null;
@@ -282,6 +302,11 @@ export function racePlan(p: PlanInput): RacePlan {
       realistic: passage(km, parts, real),
     }));
   }
+
+  // Barrière à l'arrivée : la saisie de l'objectif, ou un point du GPX posé sur la ligne
+  const atFinish = c?.waypoints.find((x) => x.cutoffSec && x.km >= D - 0.3)?.cutoffSec;
+  const finalCutoff = goal.cutoffSec ?? atFinish;
+  if (finalCutoff) checkpoints[checkpoints.length - 1].cutoffSec = finalCutoff;
 
   // Écart GPS mesuré sur les courses de référence (la montre « mesure » plus long que le tracé officiel)
   const drifts = roadRefs.filter((r) => r.gpsDrift > 0 && r.gpsDrift < 0.04);
@@ -337,8 +362,9 @@ export function racePlan(p: PlanInput): RacePlan {
     food.push(`Un gel 10 à 15 min avant le départ, puis ${gels.map((g) => `au km ${g.km} (≈ ${Math.round(g.realistic / 60)}e minute)`).join(' et ')}, avec de l'eau.`);
     food.push(`Quelques gorgées à chaque ravitaillement (${water} par heure selon la chaleur) ; prends ton gel juste avant un ravito.`);
   } else {
-    food.push(`≈ ${hm(p.predicted)} d'effort : 60 à 90 g de glucides par heure, soit ${frNum(60 * hours)} à ${frNum(90 * hours)} g (≈ ${Math.round((60 * hours) / 25)} à ${Math.round((90 * hours) / 25)} gels ou équivalent).`);
-    food.push(`Commence dès la 30e minute, puis toutes les 20 à 30 min, sans attendre la faim. Eau : ${water} par heure.`);
+    food.push(`≈ ${hm(p.predicted)} d'effort : vise ≈ 60 g de glucides par heure, soit ≈ ${frNum(60 * hours)} g en tout.`);
+    food.push(`Un gel (ou équivalent, ≈ 25 g) toutes les 30 min dès le départ, sans attendre la faim ; le reste par la boisson d'effort ou un peu de solide. Eau : ${water} par heure.`);
+    food.push('Jusqu\'à 90 g par heure seulement si tu l\'as déjà fait à l\'entraînement : sans habitude, l\'estomac ne suit pas.');
     if (hours > 3) food.push('Sodium : 300 à 600 mg par heure (boisson d\'effort ou pastilles de sel), davantage si tu transpires beaucoup.');
     if (hours > 6) food.push('Alterne sucré et salé dès la 3e heure (compote, bouillon, pain, fromage, soupe) : l\'estomac sature des gels.');
     if (trail && dark) food.push('La nuit, une boisson chaude à chaque ravito aide à garder la température.');
@@ -355,9 +381,9 @@ export function racePlan(p: PlanInput): RacePlan {
     const days: string[] = [];
     // Quantités en grammes : déduites du poids, donc absentes de la version sans santé
     const weighed: [string, string][] = [];
-    if (hours < 1.5) weighed.push([`La veille : repas riches en glucides (≈ ${frNum(7 * w)} g dans la journée, 7 g/kg), pauvres en fibres et en graisses.`, 'La veille : repas riches en glucides (7 g/kg dans la journée), pauvres en fibres et en graisses.']);
-    else if (hours < 4) weighed.push([`Recharge J-2 et J-1 : 7 à 10 g de glucides par kg, soit ${tens(7 * w)} à ${tens(10 * w)} g par jour (pâtes, riz, pain, semoule, jus), en réduisant fibres et graisses.`, 'Recharge J-2 et J-1 : 7 à 10 g de glucides par kg et par jour (pâtes, riz, pain, semoule, jus), en réduisant fibres et graisses.']);
-    else weighed.push([`Recharge de J-3 à J-1 : 10 à 12 g de glucides par kg, soit ${tens(10 * w)} à ${tens(12 * w)} g par jour, fractionnés (collations, jus, compotes).`, 'Recharge de J-3 à J-1 : 10 à 12 g de glucides par kg et par jour, fractionnés (collations, jus, compotes).']);
+    // Burke et al. 2011, position ACSM / AND / DC 2016 : recharge de 36 à 48 h à 10-12 g/kg/j pour un effort de plus de 90 min seulement
+    if (hours < 1.5) days.push('Rien de spécial à manger avant : tes repas habituels, avec des féculents la veille.');
+    else weighed.push([`Recharge les 36 à 48 h avant : 10 à 12 g de glucides par kg et par jour, soit ${tens(10 * w)} à ${tens(12 * w)} g (pâtes, riz, pain, semoule, jus), fractionnés, peu de fibres et de graisses.`, 'Recharge les 36 à 48 h avant : 10 à 12 g de glucides par kg et par jour (pâtes, riz, pain, semoule, jus), fractionnés, peu de fibres et de graisses.']);
     if (night) days.push(`Départ à ${hourLabel(startMin)} : vrai repas riche en glucides vers ${hourLabel(startMin - 240)}, collation 1 h avant, et essaie de dormir 1 à 2 h l'après-midi.`);
     else weighed.push([`Petit-déjeuner vers ${hourLabel(startMin - 180)} (3 h avant) : 1 à 2 g de glucides par kg (${tens(w)} à ${tens(2 * w)} g), aliments habituels, peu de fibres.`, `Petit-déjeuner vers ${hourLabel(startMin - 180)} (3 h avant) : 1 à 2 g de glucides par kg, aliments habituels, peu de fibres.`]);
     if (!trail && p.daysLeft <= 7) {
@@ -399,10 +425,11 @@ export function racePlan(p: PlanInput): RacePlan {
   // Conditions et tenue
   const cond: string[] = [];
   const f = goal.forecast;
+  let outfit: string | null = null;
   if (f) {
     cond.push(`Prévision : ${Math.round(f.temp)} °C, point de rosée ${Math.round(f.dew)} °C, vent ${Math.round(f.wind)} km/h.`);
     cond.push(
-      f.temp < 5 ? 'Froid : manches longues, gants et bonnet légers, couche jetable au départ.'
+      outfit = f.temp < 5 ? 'Froid : manches longues, gants et bonnet légers, couche jetable au départ.'
         : f.temp < 10 ? 'Frais : t-shirt et manchettes (ou manches longues fines), gants légers, vieux pull à jeter dans le sas.'
         : f.temp < 17 ? 'Conditions idéales : t-shirt et short.'
         : f.temp < 22 ? 'Doux : tenue légère, casquette, bois dès le premier ravitaillement.'
@@ -413,7 +440,7 @@ export function racePlan(p: PlanInput): RacePlan {
     if (f.wind >= 15) cond.push(`Vent de ${Math.round(f.wind)} km/h : abrite-toi dans un groupe sur les portions face au vent.`);
     if (ref?.activity.weather) cond.push(`Pour comparer, il faisait ${Math.round(ref.activity.weather.temp)} °C à ${ref.activity.name}.`);
   } else {
-    cond.push(p.daysLeft > 15 ? 'Prévision météo disponible à J-15 (npm run weather puis npm run data).' : 'Pas encore de prévision : lance npm run weather puis npm run data.');
+    cond.push(p.daysLeft > 15 ? 'La prévision météo arrivera 15 jours avant la course.' : 'Pas encore de prévision : elle arrivera à la prochaine mise à jour de tes données.');
   }
   const month = race.getMonth();
   if (trail && dark && (month >= 9 || month <= 2)) {
@@ -454,5 +481,6 @@ export function racePlan(p: PlanInput): RacePlan {
   }
   if (lessons.length) blocks.unshift({ title: 'Leçons de tes courses', items: lessons });
 
-  return { segments, checkpoints, watch, blocks, gels, gelEverySec: hours >= 2.5 ? 30 * 60 : null, startMin: trail && goal.startTime ? startMin : null, fromGpx: !!c?.gpx };
+  return { segments, checkpoints, watch, blocks, gels, gelEverySec: hours >= 2.5 ? 30 * 60 : null,
+    water: hours < 1.25 ? 'quelques gorgées aux ravitaillements' : `${water} par heure`, outfit, startMin: trail && goal.startTime ? startMin : null, fromGpx: !!c?.gpx };
 }

@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { adviseSources, StravaPlan, Watch } from '../../core/sources-advice';
 import { LOCAL_MODE } from '../../core/runtime';
 import { ActivitySource, HealthSource } from '../../core/models';
@@ -42,19 +42,21 @@ const PLANS: { id: StravaPlan; label: string }[] = [
           <button type="button" [class.active]="google()" (click)="google.set(true)">Oui</button>
         </div>
       </div>
+      @if (advice(); as advice) {
       <div class="advice">
-        <p class="verdict"><b>{{ activityLabel() }}</b> pour les activités{{ advice().health === 'none' ? ', pas de source de santé' : ', ' + healthLabel() + ' pour la santé' }}.</p>
-        <p class="hint">{{ advice().headline }}</p>
+        <p class="verdict"><b>{{ activityLabel() }}</b> pour les activités{{ advice.health === 'none' ? ', pas de source de santé' : ', ' + healthLabel() + ' pour la santé' }}.</p>
+        <p class="hint">{{ advice.headline }}</p>
         <ol class="hint">
-          @for (s of advice().steps; track s) {
+          @for (s of advice.steps; track s) {
             <li>{{ s }}</li>
           }
         </ol>
-        @for (n of advice().notes; track n) {
+        @for (n of advice.notes; track n) {
           <p class="hint note">{{ n }}</p>
         }
-        <button type="button" class="btn primary" (click)="apply.emit({ activities: advice().activities, health: advice().health })">Appliquer ce choix</button>
+        <button type="button" class="btn primary" (click)="apply.emit({ activities: advice.activities, health: advice.health })">Appliquer ce choix</button>
       </div>
+      }
     </details>
   `,
   styles: `
@@ -72,14 +74,21 @@ const PLANS: { id: StravaPlan; label: string }[] = [
 export class SourceGuideComponent {
   /** Déjà déplié (accueil guidé) */
   readonly open = input(false);
+  /** Source déjà choisie (Réglages) : présélectionnée ; à l'arrivée, aucune montre d'avance */
+  readonly current = input<ActivitySource | null>(null);
   readonly apply = output<{ activities: ActivitySource; health: HealthSource }>();
   protected readonly watches = WATCHES;
   protected readonly plans = PLANS;
-  protected readonly watch = signal<Watch>('coros');
+  protected readonly watch = linkedSignal<Watch | null>(() => {
+    const c = this.current();
+    return c === null ? null : c === 'strava' ? 'other' : c;
+  });
   protected readonly strava = signal<StravaPlan>('none');
   protected readonly google = signal(false);
-  protected readonly advice = computed(() =>
-    adviseSources({ watch: this.watch(), strava: this.strava(), google: this.google(), local: LOCAL_MODE }));
-  protected readonly activityLabel = computed(() => CAPABILITIES[this.advice().activities].label);
-  protected readonly healthLabel = computed(() => HEALTH_LABELS[this.advice().health]);
+  protected readonly advice = computed(() => {
+    const watch = this.watch();
+    return watch && adviseSources({ watch, strava: this.strava(), google: this.google(), local: LOCAL_MODE });
+  });
+  protected readonly activityLabel = computed(() => CAPABILITIES[this.advice()?.activities ?? 'coros'].label);
+  protected readonly healthLabel = computed(() => HEALTH_LABELS[this.advice()?.health ?? 'none']);
 }

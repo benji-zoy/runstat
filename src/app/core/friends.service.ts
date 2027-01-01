@@ -1,7 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FriendCard, NO_SHARE, Share } from '../../engine/social/card';
 import type { Challenge, ChallengeInput, Reaction } from '../../engine/social/challenge';
-import { SharedTrace, TraceInfo, TraceMask, maskTimeline, shareableTimeline } from '../../engine/social/trace';
+import { SharedTrace, TraceInfo, TraceMask, maskTimeline, sharedDistanceKm, shareableTimeline } from '../../engine/social/trace';
 import { AccountService } from './account.service';
 import { CompareService } from './compare.service';
 import { DataService } from './data.service';
@@ -269,7 +269,7 @@ export class FriendsService {
       );
       return false;
     }
-    const trace: SharedTrace = { v: 1, event: race.event.slice(0, 80), date: a.date, distanceKm: a.distanceKm, race: true, timeline: points };
+    const trace: SharedTrace = { v: 1, event: race.event.slice(0, 80), date: a.date, distanceKm: sharedDistanceKm(a.distanceKm, mask, masked!), race: true, timeline: points };
     if (race.officialSec) trace.officialSec = race.officialSec;
     const list = await this.run(async () => this.call<TraceInfo[]>('PUT', `/traces/${await traceIdOf(a.id)}`, trace));
     if (list) this.traces.set(list);

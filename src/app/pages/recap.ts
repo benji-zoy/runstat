@@ -95,8 +95,8 @@ const SLIDE_MS = 6000;
               </div>
               <div class="tiles three">
                 <div class="tile"><b class="display">{{ r.s.count }}</b><span>sorties</span></div>
-                <div class="tile"><b class="display">{{ r.rhythm.dayStreak }}</b><span>jours d'affilée max</span></div>
-                <div class="tile"><b class="display">{{ r.weeks }}</b><span>semaines d'affilée</span></div>
+                <div class="tile"><b class="display">{{ r.rhythm.dayStreak }}</b><span>jour{{ r.rhythm.dayStreak > 1 ? 's' : '' }} d'affilée max</span></div>
+                <div class="tile"><b class="display">{{ r.weeks }}</b><span>semaine{{ r.weeks > 1 ? 's' : '' }} d'affilée</span></div>
               </div>
             }
             @case (2) {

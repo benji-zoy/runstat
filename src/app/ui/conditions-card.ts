@@ -74,7 +74,7 @@ import { IconComponent } from './icon';
           <ul>
             <li><b>Altitude</b> : VO₂max −6,3 % par 1 000 m au-dessus de 300 m (Wehrlin et Hallén, 2006), dont environ 55 % se
               retrouve sur le chrono (10 000 m de Mexico 1968), moins le gain d'un air moins dense. Altitude moyenne du FIT, sinon celle du départ.</li>
-            <li><b>Dénivelé</b> : distance « équivalent plat » de Minetti (2002) calculée sur le FIT ; sans FIT, D+ et D− de COROS
+            <li><b>Dénivelé</b> : distance « équivalent plat » de Minetti (2002) calculée sur le FIT ; sans FIT, D+ et D− de la montre
               avec ton coefficient de boucle mesuré sur tes FIT. Surestime un peu les descentes techniques en trail.</li>
             <li><b>Température</b> : au-dessus de 12 °C, ta perte d'efficacité (EF) par degré, mesurée sur tes sorties faciles ;
               sinon la règle de Hadley (température + point de rosée). Effet plein sur 2 h 30, moitié sur 30 min ; léger coût sous 5 °C.</li>

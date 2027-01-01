@@ -18,7 +18,8 @@ export interface Rhythm {
 
 const SLOTS: [string, number, number][] = [
   ['tôt le matin', 4, 8],
-  ['en fin de matinée', 8, 12],
+  ['le matin', 8, 11],
+  ['en fin de matinée', 11, 12],
   ['le midi', 12, 14],
   ['l\'après-midi', 14, 18],
   ['en soirée', 18, 24],

@@ -240,7 +240,7 @@ export function planReview(i: ReviewInput): PlanReview {
   }
   const fade = worst as { m: SessionMatch; drop: number } | null;
   if (fade) {
-    fix.push({ rank: 7, id: 'reps-fade', text: 'Des fractions qui s\'effondrent en fin de séance', proof: `${fade.m.name} du ${when(fade.m.date)} : la dernière ${fr(100 * fade.drop)} % plus lente que les premières` });
+    fix.push({ rank: 7, id: 'reps-fade', text: 'Les dernières fractions un peu plus lentes', proof: `${fade.m.name} du ${when(fade.m.date)} : la dernière ${fr(100 * fade.drop)} % plus lente que les premières` });
   } else if (measured >= 2) {
     keep.push({ rank: 4, id: 'reps-held', text: 'Fractions tenues jusqu\'au bout', proof: `${measured} séance${measured > 1 ? 's' : ''} sans baisse en fin de séance` });
   }

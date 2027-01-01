@@ -109,7 +109,7 @@ export function dayLight(i: DayLightInput): DayLight | null {
       }
     : light;
 
-  const rested = fresh.label === 'Désentraînement';
+  const rested = fresh.label === 'Désentraînement' || (!!back && fresh.label === 'Frais');
   const good: string[] = [];
   if (health && dataAge(health.date, i.today)!.days <= 1 && (health.day.sleepMin ?? 0) >= GOOD_NIGHT) good.push('bonne nuit');
   if (notes?.lightLegs) good.push('jambes légères');

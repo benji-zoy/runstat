@@ -29,7 +29,7 @@ import { ClubUnavailableComponent } from './club';
               <h2>Mon code d’ami</h2>
               <p class="code">{{ code() }}</p>
               <p class="muted small">Ton ami scanne ce QR code avec l’appareil photo de son téléphone, ou saisit ce code dans
-                Club › Amis. Tu n’as rien à accepter : c’est lui qui t’envoie la demande, tu la vois ici.</p>
+                Club › Amis. Il t’envoie alors une demande : tu l’acceptes ici.</p>
               <div class="actions">
                 <button type="button" class="btn small" (click)="copy()"><app-icon [name]="copied() ? 'check' : 'copy'" />{{ copied() ? 'Lien copié' : 'Copier le lien' }}</button>
                 @if (canShare) {

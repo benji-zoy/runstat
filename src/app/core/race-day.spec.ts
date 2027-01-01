@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { evaluateGoal, goalContext } from './goals';
 import { Activity, Athlete, Goal } from './models';
-import { RaceDayPlan, RaceRun, correctStart, delayText, loadRace, paceBand, raceDayPlan, raceRunning, raceState, saveRace } from './race-day';
+import { RaceDayPlan, RaceRun, correctStart, delayText, doubtfulPass, loadRace, paceBand, raceDayPlan, raceRunning, raceSplits, raceState, saveRace, takeaway } from './race-day';
 import { classifyAll } from './science';
 
 const athlete: Athlete = { hrMax: 190, hrRest: 50, sex: 'F', weightKg: 60, heightCm: 168, birthday: '1990-01-01' };
@@ -38,7 +38,7 @@ describe('pendant la course', () => {
 
   it('un passage reporte son écart sur les suivants', () => {
     const s = at(run({ 0: 1560 }), 1700);
-    expect(s).toMatchObject({ delay: 60, next: { km: 8, sec: 2400, probable: 2460 }, gel: { km: 7, sec: 2160 }, cutoff: { margin: 540 } });
+    expect(s).toMatchObject({ delay: 60, next: { km: 8, sec: 2400, probable: 2460 }, gel: { km: 5, sec: 1560 }, cutoff: { margin: 540 } });
     expect(at(run({ 0: 1440 }), 1700).next?.probable).toBe(2340);
   });
 
@@ -52,18 +52,43 @@ describe('pendant la course', () => {
     expect(at(run({ 2: 2990 }), 9000)).toMatchObject({ finished: true, elapsed: 2990, delay: -10, next: null, gel: null });
   });
 
-  it('gel affiché deux minutes après son heure, puis le suivant', () => {
-    expect(at(run(), 1600).gel?.km).toBe(5);
-    expect(at(run(), 1630).gel?.km).toBe(7);
-    expect(at(run(), 2300).gel).toBeNull();
+  it('un gel reste dû jusqu’à « pris », ou jusqu’au suivant', () => {
+    expect(at(run(), 1900).gel?.km).toBe(5);
+    expect(at({ ...run(), gelDone: 5 }, 1900).gel?.km).toBe(7);
+    expect(at(run(), 2300).gel?.km).toBe(7);
+    expect(at({ ...run(), gelDone: 7 }, 2300).gel).toBeNull();
   });
 
   it('course longue : un gel toutes les 30 min, plus dans le dernier quart d’heure', () => {
     const long = { ...plan, gels: [], gelEverySec: 1800, points: [{ km: 42.2, label: 'Arrivée', sec: 11_000 }] };
     expect(at(run({}, long), 0).gel?.sec).toBe(1800);
-    expect(at(run({}, long), 1900).gel?.sec).toBe(1800);
-    expect(at(run({}, long), 1930).gel?.sec).toBe(3600);
-    expect(at(run({}, long), 9200).gel).toBeNull();
+    expect(at(run({}, long), 3000).gel?.sec).toBe(1800);
+    expect(at({ ...run({}, long), gelDone: 1800 }, 1900).gel?.sec).toBe(3600);
+    expect(at(run({}, long), 3700).gel?.sec).toBe(3600);
+    expect(at(run({}, long), 10_900).gel).toBeNull();
+  });
+
+  it('un point attendu et pas validé compte en retard, la marge baisse', () => {
+    expect(at(run(), 3898)).toMatchObject({ delay: 2398, overdue: 2398, next: { km: 5, probable: 3898 }, cutoff: { margin: -1798 } });
+  });
+
+  it('barrière intermédiaire : la prochaine, puis celle de l’arrivée', () => {
+    const p = { ...plan, points: [{ ...plan.points[0], cutoffSec: 1800 }, ...plan.points.slice(1)] };
+    expect(at(run({}, p), 600).cutoff).toMatchObject({ km: 5, final: false, left: 1200, margin: 300 });
+    expect(at(run({ 0: 1500 }, p), 1600).cutoff).toMatchObject({ km: 10, final: true, margin: 600 });
+  });
+
+  it('passage improbable et arrivée à confirmer', () => {
+    expect(doubtfulPass(run(), 0, T0 + 10_000)).toBe('early');
+    expect(doubtfulPass(run(), 0, T0 + 1_400_000)).toBeNull();
+    expect(doubtfulPass(run({ 0: 1500 }), 1, T0 + 1_505_000)).toBe('early');
+    expect(doubtfulPass(run({ 0: 1500 }), 2, T0 + 2_990_000)).toBe('finish');
+  });
+
+  it('arrêtée : le chrono se fige et les passages restent', () => {
+    const r = { ...run({ 0: 1560 }), stopped: T0 + 1_700_000 };
+    expect(at(r, 9000)).toMatchObject({ finished: true, abandoned: true, elapsed: 1700, next: null, gel: null });
+    expect(raceSplits(r)).toEqual([{ from: 0, km: 5, label: 'Croisière', total: 1560, split: 1560, planned: 1500, gap: 60 }]);
   });
 
   it('sans point de passage ni barrière : le temps seul', () => {
@@ -120,6 +145,21 @@ describe('plan et bracelet', () => {
     expect(b.facts).toContain('barrière 10:00:00');
     expect(b.facts).toContain('gel toutes les 30 min');
     expect(b.rows.at(-1)!.time).toMatch(/^\d:\d\d:\d\d$/);
+  });
+
+  it('chrono visé et barrières : point du GPX gardé sur route, points proches fusionnés, résumé', () => {
+    const waypoints = [{ name: 'Entrée', km: 12 }, { name: 'Sortie', km: 12.1, cutoffSec: 4200 }];
+    const e = evaluate({ targetSec: 6300, cutoffSec: 9000, course: { stepKm: 0.703, ele: Array.from({ length: 31 }, () => 100), waypoints } });
+    const p = raceDayPlan(e);
+    expect(p.points.filter((x) => x.cutoffSec).map((x) => [x.label, x.cutoffSec])).toEqual([['Entrée · Sortie', 4200], ['Arrivée', 9000]]);
+    expect(e.plan.segments.length).toBeGreaterThan(0);
+    expect(takeaway(e).find((t) => t.title === 'Barrières')?.text).toBe('km 12 : 1:10:00 · arrivée : 2:30:00');
+  });
+
+  it('10 km : un point par kilomètre, « Km 3 » faute de nom', () => {
+    const p = raceDayPlan(evaluate({ distanceKm: 10, targetSec: 2700 }));
+    expect(p.points.map((x) => x.km)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(p.points[2].label).toBe('Km 3');
   });
 
   it('trail avec heure de départ : heures de passage', () => {

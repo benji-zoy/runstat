@@ -375,7 +375,7 @@ test('API : sur le réseau local, un nom de domaine public est refusé (DNS rebi
 
 test('API : /api/me et administration réservée au propriétaire par le tailnet', async () => {
   assert.deepEqual((await json(await api('tailnet', '/api/me', { login: 'bob@exemple.fr' }))).body,
-    { id: 'bob', name: 'Bob', role: 'member', mode: 'hosted', multi: true, admin: false, zone: 'tailnet' });
+    { id: 'bob', name: 'Bob', role: 'member', mode: 'hosted', multi: true, admin: false, zone: 'tailnet', consent: null });
   assert.equal((await json(await api('lan', '/api/me'))).body.admin, false);
   assert.equal((await json(await api('lan', '/api/me'))).body.zone, 'lan');
   assert.equal((await api('lan', '/api/admin/users')).status, 403);
@@ -411,6 +411,16 @@ test('API : /api/me et administration réservée au propriétaire par le tailnet
   // Retiré : plus d'accès (ses données restent sur le disque)
   assert.equal((await put(USERS)).status, 200);
   assert.equal((await api('tailnet', '/api/me', { login: 'dave@exemple.fr' })).status, 403);
+});
+
+test('API : accord d’un proche hébergé, daté et gardé dans son dossier ; rien pour le propriétaire', async () => {
+  const bob = { login: 'bob@exemple.fr' };
+  assert.equal((await api('tailnet', '/api/me/consent', { ...bob, method: 'POST' })).status, 204);
+  const { body } = await json(await api('tailnet', '/api/me', bob));
+  assert.match(body.consent, /^\d{4}-\d{2}-\d{2}T/);
+  assert.ok(existsSync(join(usersDir, 'bob', 'consent.json')));
+  assert.equal((await api('tailnet', '/api/me/consent', { login: 'alice@exemple.fr', method: 'POST' })).status, 404);
+  assert.equal((await json(await api('tailnet', '/api/me', { login: 'alice@exemple.fr' }))).body.consent, undefined);
 });
 
 test('API : chacun renomme son propre compte (PUT /api/me), rien d’autre', async () => {

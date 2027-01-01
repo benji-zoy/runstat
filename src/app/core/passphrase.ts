@@ -21,9 +21,10 @@ const WORDS = (
 export const PASSPHRASE_WORDS = WORDS.length;
 
 export function suggestPassphrase(count = 6): string {
-  const pick = new Uint8Array(count);
-  crypto.getRandomValues(pick);
-  return [...pick].map((b) => WORDS[b]).join(' ');
+  // Mots distincts : un mot déjà tiré est retiré au hasard à nouveau (aucun biais)
+  const words = new Set<string>();
+  while (words.size < count) words.add(WORDS[crypto.getRandomValues(new Uint8Array(1))[0]]);
+  return [...words].join(' ');
 }
 
 /** Robustesse grossière : 6 mots proposés, ou 16 caractères au moins avec des mots ou des signes variés */

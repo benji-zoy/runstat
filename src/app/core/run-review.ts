@@ -151,7 +151,7 @@ export function runReview(i: RunReviewInput): RunReview {
   // Blocs tenus jusqu'au bout, ou qui s'effondrent
   const drop = m ? fadeOf(m) : HARD.includes(i.type) && i.type !== 'long' ? blockFade(a) : null;
   if (drop != null && drop > FADE) {
-    fix.push({ rank: 4, id: 'reps-fade', text: 'Le dernier bloc s\'effondre', proof: `${fr(drop * 100)} % plus lent que les premiers : départ trop vite ou séance trop ambitieuse` });
+    fix.push({ rank: 4, id: 'reps-fade', text: 'Le dernier bloc un peu plus lent', proof: `${fr(drop * 100)} % plus lent que les premiers : départ trop vite ou séance trop ambitieuse` });
   } else if (drop != null) {
     keep.push({ rank: 4, id: 'reps-held', text: 'Blocs tenus jusqu\'au bout', proof: drop < -0.01 ? `le dernier ${fr(-drop * 100)} % plus rapide que les premiers` : 'sans baisse sur le dernier' });
   }
@@ -279,6 +279,22 @@ export interface RaceReview {
   recovery: string;
 }
 
+/** Fin de course anormale : puissance effondrée (dernier tiers 15 % sous le premier) ou capteur cardio muet sur plus de 20 % des km */
+export function brokenRace(a: { km?: number[][] | null }): { power: boolean; hr: boolean } {
+  const km = (a.km ?? []).filter((k) => k[0] >= 900);
+  if (km.length < 6) return { power: false, hr: false };
+  const third = Math.floor(km.length / 3);
+  const avg = (xs: number[][]) => {
+    const w = xs.map((k) => k[6]).filter((x) => x > 0);
+    return w.length ? w.reduce((s, x) => s + x, 0) / w.length : null;
+  };
+  const first = avg(km.slice(0, third)), last = avg(km.slice(-third));
+  const hrs = km.map((k) => k[2]).filter((h) => h > 0).sort((x, y) => x - y);
+  const floor = (hrs[hrs.length >> 1] ?? 0) - 25;
+  const lost = km.filter((k) => !(k[2] > 0) || k[2] < floor).length;
+  return { power: !!first && !!last && last / first < 0.85, hr: hrs.length > 0 && lost / km.length > 0.2 };
+}
+
 export function raceReview(i: RaceReviewInput): RaceReview {
   const a = i.activity;
   const km = i.distM / 1000;
@@ -335,7 +351,10 @@ export function raceReview(i: RaceReviewInput): RaceReview {
     const advice = i.trail ? 'garder de la marge dans les premières montées fait souvent gagner du temps sur la fin' : 'partir 1 à 2 % moins vite fait souvent gagner du temps à l\'arrivée';
     if (split <= 0) keep.push({ rank: 3, id: 'split', text: 'Course bien gérée : deuxième moitié plus rapide', proof: `${fr(-split * 100, 1)} % plus vite${what}` });
     else if (split <= limit / 2) keep.push({ rank: 4, id: 'split', text: 'Allure bien tenue', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente seulement${what}${i.trail && limit > 0.08 ? ` (jusqu'à ${fr(limit * 100)} % est courant sur cette durée)` : ''}` });
-    else if (split <= limit && i.trail) keep.push({ rank: 5, id: 'split', text: 'Ralentissement normal sur cette durée', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente${what}, jusqu'à ${fr(limit * 100)} % est courant` });
+    else if (split <= limit && i.trail) {
+      const broken = brokenRace(a);
+      if (!broken.power && !broken.hr) keep.push({ rank: 5, id: 'split', text: 'Ralentissement normal sur cette durée', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente${what}, jusqu'à ${fr(limit * 100)} % est courant` });
+    }
     else if (split > limit) fix.push({ rank: 3, id: 'split', text: 'Départ trop rapide', proof: `deuxième moitié ${fr(split * 100, 1)} % plus lente${what}, au-delà des ${fr(limit * 100)} % courants${i.trail ? ' sur cette durée' : ''} : ${advice}` });
   }
 

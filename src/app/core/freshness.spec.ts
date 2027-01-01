@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acwr } from './science';
-import { LOW_READINESS, STALE_DAYS, acwrReading, dataAge, dayVerdict, daysBetween, indexTrend, isFrozen, knownUntil, staleCause } from './freshness';
+import { LOW_READINESS, STALE_DAYS, acwrReading, dataAge, dayVerdict, daysBetween, indexTrend, isFrozen, knownUntil, staleCause, garminKeyWarning } from './freshness';
 
 const today = new Date(2026, 10, 11);
 
@@ -132,5 +132,15 @@ describe('indexTrend', () => {
   });
   it("exige assez d'historique", () => {
     expect(indexTrend([1, 2, 3, 4], 4)).toBeNull();
+  });
+});
+
+describe('clé Garmin', () => {
+  const today = new Date(2027, 0, 1);
+  it('prévient sous 14 jours et après expiration', () => {
+    expect(garminKeyWarning('2027-03-01', today)).toBeNull();
+    expect(garminKeyWarning('2027-01-10', today)).toContain('expire le 10 janv.');
+    expect(garminKeyWarning('2026-12-31', today)).toContain('a expiré');
+    expect(garminKeyWarning(null, today)).toBeNull();
   });
 });

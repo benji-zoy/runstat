@@ -202,7 +202,7 @@ export class AdjustPage {
   /** Prochaine course après la séance : celle dont la confiance peut changer */
   protected readonly race = computed(() => {
     const s = this.session();
-    return s ? this.sci.firstUpcoming((g) => g.date > s.date) : null;
+    return s && !this.sci.pause() ? this.sci.firstUpcoming((g) => g.date > s.date) : null;
   });
 
   private links(): PlanLinksFile {

@@ -14,6 +14,8 @@ import { WelcomeComponent } from './pages/welcome';
 import { SpaceService } from './core/space.service';
 import { SpaceSwitchComponent } from './ui/space-switch';
 import { FriendsService } from './core/friends.service';
+import { MeService } from './core/me.service';
+import { ConsentComponent } from './pages/consent';
 import { IconComponent } from './ui/icon';
 import { AccountService } from './core/account.service';
 import { ProfileService } from './core/profile.service';
@@ -31,7 +33,7 @@ const FORM_LOADERS: Record<ShellForm, () => Promise<Type<{ open(): unknown }>>> 
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, SpaceSwitchComponent, WelcomeComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent, SpaceSwitchComponent, WelcomeComponent, ConsentComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -54,6 +56,7 @@ export class App {
       localStorage.setItem('runstat-ios-hint', '1');
     } catch {}
   }
+  protected readonly me = inject(MeService);
   protected readonly demo = this.store.demo;
   protected leaveDemo(): void {
     this.store.leaveDemo();
@@ -81,6 +84,13 @@ export class App {
     installSlidingIndicators(inject(DestroyRef));
     // Amis : état chargé et carte publiée dès l'ouverture (seulement avec un compte et quelque chose de partagé)
     inject(FriendsService);
+    // Inscription interrompue après la passkey : on reprend à la phrase de passe, une fois à l'ouverture
+    if (LOCAL_MODE) {
+      const router = inject(Router);
+      void this.account.needsSetup().then((needed) => {
+        if (needed && !/\/(rejoindre|connexion|confidentialite)\b/.test(location.pathname)) void router.navigateByUrl('/connexion');
+      });
+    }
     let wasRunning = false;
     let syncedTimer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {

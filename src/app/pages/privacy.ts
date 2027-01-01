@@ -17,6 +17,14 @@ import { LOCAL_MODE } from '../core/runtime';
         poids…) relèvent de l'article 9 du RGPD : elles ne sont traitées qu'avec ton consentement explicite, donné à l'ouverture de ton
         compte, et que tu retires à tout moment en effaçant tes données.</p>
 
+      <h2>Qui peut lire quoi</h2>
+      <ul>
+        <li><b>Compte hébergé</b> : toi, et la personne qui héberge le serveur (elle peut tout lire). Tes amis : seulement ce que tu
+          coches.</li>
+        <li><b>Appli publique</b> : toi. La personne qui héberge ne peut pas lire ta sauvegarde, chiffrée ; elle peut lire ta carte d’ami
+          et tes tracés de course partagés, et voit passer en clair tes données Garmin et tes jetons Google.</li>
+      </ul>
+
       <h2>Qui est responsable</h2>
       <p>La personne qui t'a invité et héberge ton compte sur son NAS (le « propriétaire ») est responsable de ce qui s'y trouve.
         L'appli publique (GitHub Pages) ne fait que fournir le code : GitHub voit ton adresse IP quand tu la charges, comme pour tout site.</p>
@@ -59,15 +67,14 @@ import { LOCAL_MODE } from '../core/runtime';
         <li><b>Open-Meteo</b> (météo de tes sorties, de tes courses et de ta semaine d'entraînement, au lieu où tu cours le plus souvent) : coordonnées arrondies à 0,1° (environ 10 km) et dates.</li>
         <li><b>OpenStreetMap</b> (fonds de carte) : ton adresse IP, la zone affichée et l’adresse du site (sans la page consultée).</li>
       </ul>
-      <p>Chacun applique sa propre politique de confidentialité. RunStat n'écrit jamais chez eux.</p>
+      <p>Chacun applique sa propre politique de confidentialité. RunStat n'écrit chez eux que si tu le demandes (« Envoyer dans COROS »).</p>
 
       <h2>Discuter avec une IA</h2>
       <p>
         Les boutons « … avec une IA » (fiche d'une sortie, d'un objectif, Moi) préparent un texte avec tes chiffres, à copier,
         télécharger ou partager toi-même vers l'assistant de ton choix. <b>RunStat n'envoie rien à aucune IA.</b> Le texte ne
         contient ni coordonnées GPS, ni lieu, ni nom de sortie (seul le nom d'une épreuve officielle ou d'un objectif y figure),
-        ni nom d'autres coureurs. Avec un plan suivi, il dit ton assiduité des quatre dernières semaines, les séances prévues sans sortie et le bilan du plan (prévu et fait par qualité, constats avec le nom et la date des séances prévues). Il donne aussi les qualités travaillées par la sortie, ce qui est à garder ou à corriger (ou le bilan d'une course : temps, record, prédiction de la veille, niveau) et tes niveaux par qualité face à ta prochaine course, calculés sur ton appareil ou ton NAS comme le reste. Ta santé (sommeil, VFC, FC de repos, poids, ressenti de tes sorties, gênes comprises, avec ta note libre telle que tu l'as écrite, et motif des séances que tu as sautées) n'y est que si la case est cochée ; relis l'aperçu
-        avant de l'envoyer. Une fois transmis, le texte relève de la politique de confidentialité de l'assistant choisi.
+        ni nom d'autres coureurs. Avec un plan suivi, il dit ton assiduité des quatre dernières semaines, les séances prévues sans sortie et le bilan du plan (prévu et fait par qualité, constats avec le nom et la date des séances prévues). Il donne aussi les qualités travaillées par la sortie, ce qui est à garder ou à corriger (ou le bilan d'une course : temps, record, prédiction de la veille, niveau) et tes niveaux par qualité face à ta prochaine course, calculés sur ton appareil ou ton NAS comme le reste. Ta santé (sommeil, VFC, FC de repos, poids, ressenti de tes sorties, gênes comprises, avec ta note libre telle que tu l'as écrite, motif des séances que tu as sautées et blessure déclarée) n'y est que si la case est cochée ; sans elle, une pause est dite sans sa raison. Avant de l'envoyer, relis l'aperçu. Une fois transmis, le texte relève de la politique de confidentialité de l'assistant choisi.
       </p>
 
       <h2>Amis (Club)</h2>
@@ -109,10 +116,12 @@ import { LOCAL_MODE } from '../core/runtime';
 
       <h2>Combien de temps</h2>
       <ul>
+        <li>Compte hébergé retiré par la personne qui héberge (et non supprimé par toi) : tu n’as plus accès, ta carte et tes amis sont
+          effacés, mais ton dossier (données et jetons) reste sur son serveur jusqu’à ce qu’elle l’efface. Demande-le-lui.</li>
         <li>Sur ton appareil, et dans ton dossier sur le NAS : jusqu'à ce que tu les effaces. Safari peut effacer les données d'un site non
           visité depuis 7 jours, sauf si l'appli est ajoutée à l'écran d'accueil.</li>
         <li>Sauvegarde chiffrée : chaque version est gardée 30 jours, la dernière toujours. Après suppression, elle reste récupérable
-          30 jours, puis elle est purgée.</li>
+          30 jours, puis elle est purgée. Après « Tout effacer », ton nom reste dans la liste de la personne qui t’héberge (sans accès).</li>
         <li>Sessions : 30 jours sans visite (180 au plus) ; invitations : 7 jours ; liens de connexion : 15 minutes.</li>
         <li>Journaux du NAS : méthode, adresse type, résultat et compte, jamais le contenu, les jetons ni les clés ; conservés selon la rotation des
           journaux du NAS. Les copies de sauvegarde du NAS lui-même (par exemple Hyper Backup) suivent la rotation choisie par le propriétaire.</li>

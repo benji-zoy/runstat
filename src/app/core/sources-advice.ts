@@ -68,6 +68,7 @@ export function adviseSources(a: SourceAnswers): SourceAdvice {
       ],
       notes: [
         'La clé expire (30 jours à un an) : choisis un an pour ne la refaire que rarement.',
+        'VO₂max, Body Battery, temps de récupération, statut et préparation à l’entraînement restent dans Garmin Connect ; les séances prévues ne s’envoient pas sur la montre.',
         ...(withStrava
           ? ['Garmin reste préférable à ton Strava payant. Choisis plutôt Strava (activités) avec Garmin (santé) seulement si tes sorties viennent de plusieurs appareils ou applis.']
           : stravaNote),

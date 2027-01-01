@@ -38,10 +38,12 @@ export function rangeAround(value: number, low: number, high: number, step: numb
       <a class="back" [routerLink]="['/courses', b.goal.id]"><app-icon name="back" />{{ b.goal.name }}</a>
       <header class="page-head">
         <h1>Et si… ?</h1>
-        <p class="lede">Bouge un réglage, la confiance suit.</p>
+        @if (!sci.pause()) { <p class="lede">Bouge un réglage, la confiance suit.</p> }
       </header>
 
-      @if (result(); as r) {
+      @if (sci.pauseText(); as t) {
+        <p class="card">{{ t }}. Tu pourras essayer d’autres réglages à ton retour.</p>
+      } @else if (result(); as r) {
         <div class="columns">
           <section class="card outcome" [style.--tone]="tone(r.verdict.tone)" aria-live="polite">
             @if (r.probability !== null) {
@@ -124,7 +126,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
   `,
 })
 export class WhatIfPage {
-  private readonly sci = inject(ScienceService);
+  protected readonly sci = inject(ScienceService);
   private readonly store = inject(DataService);
   private readonly today = inject(ScienceService).asOf();
   protected readonly entries = inject(EntriesService);

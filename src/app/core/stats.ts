@@ -108,6 +108,11 @@ export function periodStart(g: Granularity, d: Date): Date {
 }
 
 /** Décale une date d'ancrage de `n` périodes. */
+/** Jour sur lequel s'ouvre une période sans choix : aujourd'hui, ou la dernière sortie si l'année en cours n'en a aucune */
+export function openingDay(lastDate: string | undefined, today: Date): Date {
+  return lastDate && Number(lastDate.slice(0, 4)) < today.getFullYear() ? parseDay(lastDate) : today;
+}
+
 export function shiftPeriod(g: Granularity, d: Date, n: number): Date {
   if (g === 'week') return addDays(startOfWeek(d), 7 * n);
   if (g === 'month') return new Date(d.getFullYear(), d.getMonth() + n, 1);

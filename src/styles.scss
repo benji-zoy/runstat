@@ -104,7 +104,9 @@
   --dur-long: 360ms;
 }
 
-:root[data-theme='light'] {
+// `.always-light` : Jour de course en plein soleil, quel que soit le thème
+:root[data-theme='light'],
+.always-light {
   color-scheme: light;
   --bg: #f4f5f3;
   --surface-1: #ffffff;

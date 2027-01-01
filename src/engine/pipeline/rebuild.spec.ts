@@ -80,7 +80,8 @@ describe('reconstruction sur l’appareil', () => {
     const calls: string[] = [];
     await rebuild(storage, { now, fetch: openMeteo(calls) });
     expect(calls.some((c) => c.includes('archive-api.open-meteo.com'))).toBe(true);
-    expect(await storage.raw.readText('weather/elevation.json')).toContain('212');
+    // Sorties à l'altitude mesurée : aucun point de départ envoyé pour l'altitude
+    expect(calls.some((c) => c.includes('/elevation'))).toBe(false);
 
     const offline = await load(memoryStorage(), stravaRaw());
     const { state } = await rebuild(offline, { now, fetch: (async () => Promise.reject(new TypeError('hors ligne'))) as typeof fetch });

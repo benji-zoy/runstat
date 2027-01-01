@@ -1,7 +1,7 @@
 import { CARD_VERSION, CardBranch, CardCareerYear, CardDay, CardRecords, CardVolume, CardWeek, FriendCard, Share } from '../../engine/social/card';
 import { confirmedLevel, racePerformances } from './ffa';
 import { PredictionPoint } from './history';
-import { RunnerMatrix, ageFactor, worldSpeed } from './matrix';
+import { RunnerMatrix, ageFactor, withoutHealth, worldSpeed } from './matrix';
 import { Activity } from './models';
 import { SessionType, bestEfforts } from './science';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
@@ -116,7 +116,7 @@ function volume(acts: Activity[], today: Date): CardVolume {
 
 function branches(m: RunnerMatrix): CardBranch[] {
   const r = (x: number | null) => (x === null ? null : Math.round(x));
-  return m.branches.map((b) => ({ id: b.id, score: r(b.score), scoreThen: r(b.scoreThen), abs: r(b.abs) }));
+  return withoutHealth(m).branches.map((b) => ({ id: b.id, score: r(b.score), scoreThen: r(b.scoreThen), abs: r(b.abs) }));
 }
 
 /** Années de pratique complètes ou en cours, d'après la première sortie connue (aucune date n'est partagée, seulement le rang) */

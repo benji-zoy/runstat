@@ -165,9 +165,11 @@ export function progresAnswer(i: { acts: Activity[]; types: Map<string, SessionT
     : state === 'stable'
       ? 'À cardio égal, ton allure bouge à peine d\'un trimestre à l\'autre.'
       : `À cardio égal, ≈ ${perKm} s/km ${state === 'up' ? 'plus vite' : 'plus lent'} à chaque trimestre.`;
+  // La vitesse à cardio égal et l'indice de forme, affichés côte à côte, disent l'inverse : le titre ne tranche pas
+  const mixed = ef !== null && form !== null && ((state === 'up' && form < -0.2) || (state === 'down' && form > 0.2));
   return {
-    title: state === 'up' ? ((ef ?? 0) >= 2 ? 'Oui, nettement' : 'Oui, doucement') : state === 'down' ? 'Pas en ce moment' : 'Tu te maintiens',
-    reason, known: true, ...(state === 'down' ? { warning: true as const } : {}), facts: list, spark: ef !== null ? efSpark : formSpark,
+    title: mixed ? 'C’est partagé' : state === 'up' ? ((ef ?? 0) >= 2 ? 'Oui, nettement' : 'Oui, doucement') : state === 'down' ? 'Pas en ce moment' : 'Tu te maintiens',
+    reason: mixed ? `${reason} Mais ton indice de forme ${form! < 0 ? 'recule' : 'monte'} depuis six mois.` : reason, known: true, ...(state === 'down' ? { warning: true as const } : {}), facts: list, spark: ef !== null ? efSpark : formSpark,
   };
 }
 

@@ -44,6 +44,14 @@ describe('bilan de course', () => {
     expect(d.previous?.name).toBe('Semi des Collines 2025');
   });
 
+  it('tait la « bonne endurance » quand la puissance s’effondre, et ne compare pas des distances différentes', () => {
+    const weak = { ...race, km: km.map((r, i) => (i > 13 ? [r[0], r[1], r[2], r[3], r[4], r[5], 180, r[7]] : r)), fit: { decoupling: 2 } as Activity['fit'] };
+    const cardio = raceDebrief(e, weak, ath, acts, null).blocks.find((b) => b.title === 'Cardio')!.items.join(' ');
+    expect(cardio).not.toContain('bonne endurance');
+    const short = { ...e, raceRefs: e.raceRefs.map((r) => ({ ...r, activity: dix })) };
+    expect(raceDebrief(short, race, ath, acts, null).previous).toBeNull();
+  });
+
   it('conseille la même récupération que le plan d’entraînement', () => {
     expect(d.lessons.join(' ')).toContain(`pendant environ ${recoveryDays(goal.distanceKm)} jours`);
   });

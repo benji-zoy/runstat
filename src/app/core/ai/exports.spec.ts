@@ -103,6 +103,7 @@ describe('export pour une IA', () => {
     expect(md).not.toContain('## Santé et récupération');
     expect(md).not.toContain('VFC');
     expect(md).not.toContain('Poids');
+    expect(md).not.toContain('FC de repos');
     expect(md).toContain('données de santé non partagées');
   });
 
@@ -244,6 +245,34 @@ describe('export pour une IA', () => {
     // Sans plan suivi, rien de tout cela
     expect(planAdjustExport('X', plan, input, summary).markdown).not.toContain('Suivi du plan');
     expect(profileExport(input, summary, null, []).markdown).not.toContain('Suivi du plan');
+  });
+
+  it('dit la pause et la reprise dans tous les exports, sans motif si la santé n’est pas partagée', () => {
+    const plan: TrainingPlan = { goalId: 'g', importedAt: '2026-03-01T10:00:00.000Z', sessions: [{ date: '2026-03-12', kind: 'easy', name: 'Footing', durationMin: 45, distanceKm: 8 }] };
+    const r: PlanRequest = { volume: null, sessions: null, days: [], longDays: [], mode: 'normal', strength: null, secondaries: [], checks: [] };
+    const goal = evaluate(data.goals!.find((g) => g.id === 'trail-test')!);
+    const all = (i: AiInput, health: boolean) => {
+      const o = { ...summary, health };
+      return [
+        runExport(acts.at(-1)!, i, o, null), goalExport(goal, i, o), planExport(goal, i, o, r), planAdjustExport('X', plan, i, o), profileExport(i, o, null, []),
+        cycleExport(i, o, { ...r, cycle: { name: 'Reprendre', focusLabel: 'Reprendre', focusPrompt: 'Je veux reprendre.', start: '2026-03-16', weeks: 4, trail: false }, test: null, previous: null } as unknown as Parameters<typeof cycleExport>[2]),
+      ].map((d) => d.markdown);
+    };
+    const paused: AiInput = { ...input, pause: { kind: 'injury', since: '2026-03-02', zone: 'calf' } };
+    for (const md of all(paused, true)) {
+      expect(md).toMatch(/Entraînement en pause depuis le .* : blessure, gêne au mollet\./);
+      expect(md).toContain('une reprise progressive');
+    }
+    for (const md of all(paused, false)) {
+      expect(md).toMatch(/Entraînement en pause depuis le [^:]*\. Les chronos/);
+      expect(md).toContain('une reprise progressive');
+      expect(md).not.toContain('gêne au mollet');
+    }
+    for (const md of all({ ...input, comeback: { days: 20 } }, false)) {
+      expect(md).toContain('après 20 jours d\'arrêt');
+      expect(md).toContain('une reprise progressive');
+    }
+    for (const md of all(input, true)) expect(md).not.toContain('## Ma situation');
   });
 
   it('prépare « Ajuster mon plan » : plan à venir, prévu face au fait, motif, format relu par l\'import', () => {

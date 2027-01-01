@@ -143,22 +143,22 @@ describe('SyncService (NAS)', () => {
       const s = create();
       await flush();
       expect(s.problems()).toEqual([
-        'Strava : ré-autorisation nécessaire (Réglages › Connecter Strava)',
-        'Google Health : quota dépassé',
-        'Reconstruction : disque plein',
+        'Strava demande une nouvelle connexion (Réglages › Sources).',
+        'Google Health : la synchro échoue (quota dépassé). Réessaie plus tard.',
+        'Le calcul a échoué : disque plein',
         'Archive Strava : zip illisible',
       ]);
     });
 
-    it('COROS sur le NAS : ré-autorisation par la commande, Garmin : clé refusée', async () => {
+    it('COROS sur le NAS : reconnexion dans Réglages, Garmin : clé refusée', async () => {
       status = idle({ state: { coros: { reauthSince: 'x' } } });
       const s = create();
       await flush();
-      expect(s.problems()).toEqual(['COROS : ré-autorisation nécessaire (npm run auth -- coros)']);
+      expect(s.problems()).toEqual(['COROS demande une nouvelle connexion (Réglages › Sources).']);
       data.set({ sources: { activities: 'garmin', health: 'none' } });
       status = idle({ state: { garmin: { reauthSince: 'x' } } });
       await s.refresh();
-      expect(s.problems()[0]).toMatch(/Garmin : clé refusée/);
+      expect(s.problems()[0]).toMatch(/clé Garmin a expiré ou Garmin la refuse/);
     });
 
     it('ignore les erreurs des sources non actives, aucun problème sans état', async () => {

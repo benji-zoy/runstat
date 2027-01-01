@@ -127,7 +127,7 @@ const plusDays = (iso: string, n: number) => {
         <button type="button" class="btn add" (click)="editor.open(t, null, newDate())"><app-icon name="plus" />Ajouter une séance</button>
       }
       @if (hasShoes()) {
-        <p class="muted small foot shoes"><app-icon name="shoe" />Paire conseillée selon la séance. Tu choisis la vraie sur ta montre.</p>
+        <p class="muted small foot shoes"><app-icon name="shoe" />Paire conseillée selon la séance. {{ coros() ? 'Tu choisis la vraie sur ta montre.' : 'Tu choisis la vraie sur la fiche de la sortie.' }}</p>
       }
 
       <div class="desk">
@@ -151,8 +151,12 @@ const plusDays = (iso: string, n: number) => {
               <span class="display">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
               <div><b>{{ e.goal.name }}</b><span class="muted small">{{ raceDate(e.goal.date) }}{{ e.goal.targetSec ? ' · objectif ' + clock(e.goal.targetSec) : '' }}</span></div>
             </div>
-            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-            <div class="card-head small"><span><b>{{ confidenceText(e) }}</b> de confiance</span><b [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</b></div>
+            @if (sci.pauseText(); as t) {
+              <p class="muted small">{{ t }}</p>
+            } @else {
+              <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+              <div class="card-head small"><span><b>{{ confidenceText(e) }}</b> de confiance</span><b [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</b></div>
+            }
           </section>
         }
       </div>
@@ -270,7 +274,7 @@ const plusDays = (iso: string, n: number) => {
     .error { color: var(--bad); margin: 0; }
 
     @media (min-width: 1024px) {
-      .head { grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 2.5rem; padding-right: 13rem; }
+      .head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 2.5rem; padding-right: 13rem; }
       .title { min-width: 17rem; }
       .wide { display: inline; }
       .totals { gap: 2rem; }
@@ -295,6 +299,7 @@ export class PlanPage {
   protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
   private readonly data = inject(DataService);
+  protected readonly coros = computed(() => this.sci.sources().activities === 'coros');
   private readonly period = inject(PeriodService);
   protected readonly links = viewChild.required<LinkDialogComponent>('links');
 
