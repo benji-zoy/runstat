@@ -1,5 +1,5 @@
 import { Activity, FitAnalysis } from './models';
-import { QualityContext, Quality, fastFinish, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
+import { QualityContext, Quality, fastFinish, intenseEfforts, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
 import type { SessionType } from './science';
 
 const THR = speedOfPace('4:20')!; // 3,85 m/s
@@ -26,6 +26,27 @@ describe('qualités travaillées par une sortie', () => {
     const a = run('Footing', 7.5, 2700, { zones3: [2450, 250, 0], zones5: [100, 500, 2100, 0, 0], terrain: terrain([0, 0, 0, 2700, 0, 0, 0]) });
     expect(dose(a, 'base')).toBeCloseTo((2450 + 250) / 60, 1);
     for (const q of ['threshold', 'vo2', 'durability', 'climb', 'descent', 'economy'] as Quality[]) expect(dose(a, q)).toBe(0);
+  });
+
+  it('footing tout entier sous LT1 : pas de seuil, même à l\'allure d\'une vitesse critique trop basse', () => {
+    const km = Array.from({ length: 6 }, () => [1000, 446, 135, 0, 0, 446]);
+    const slow = { ...ctx, thresholdSpeed: 1000 / 450, thresholdSource: 'cs' as const };
+    const a = run('Sortie', 6, 2676, { zones3: [2676, 0, 0], blocks: [[1000, 2000, 892, 2.24, 138, 446]] }, { km, avgHr: 135 });
+    expect(dose(a, 'threshold', slow)).toBe(0);
+    expect(dose({ ...a, fit: fit({ zones3: [2676, 0, 0] }) }, 'threshold', slow)).toBe(0);
+    // La même sortie au-dessus de LT1 compte
+    expect(dose({ ...a, fit: fit({ zones3: [0, 2676, 0] }), km: km.map((k) => [k[0], k[1], 165, 0, 0, k[5]]) }, 'threshold', slow)).toBeGreaterThan(30);
+  });
+
+  it('vitesse critique : seulement avec des efforts intenses', () => {
+    const easy = run('Footing', 8, 3500, { zones3: [3500, 0, 0] }, { avgHr: 135 });
+    const hard = run('Test', 5, 1300, { zones3: [100, 300, 900] }, { avgHr: 172 });
+    const efforts = (a: Activity, b: Activity) => new Map([[1000, { time: 300, activity: a }], [3000, { time: 950, activity: b }]]);
+    expect(intenseEfforts(efforts(easy, easy), new Map(), 175)).toBe(false);
+    expect(intenseEfforts(efforts(hard, easy), new Map(), 175)).toBe(true);
+    const noHr = { ...easy, avgHr: null };
+    expect(intenseEfforts(efforts(noHr, noHr), new Map(), 175)).toBe(false);
+    expect(intenseEfforts(efforts(noHr, noHr), new Map<string, SessionType>([['Footing', 'race']]), 175)).toBe(true);
   });
 
   it('seuil 3 × 8\' : 24 min au seuil, l\'échauffement plus lent ne compte pas', () => {

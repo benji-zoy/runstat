@@ -88,6 +88,12 @@ describe('classification', () => {
     expect(classify(run('2026-01-01', 8, 2700, { name: 'Footing + 6 x 100 m', avgHr: 145 }), 10, ath)).toBe('easy');
     expect(classify(run('2026-01-01', 8, 2700, { name: 'Footing + 6 x 300 m', avgHr: 145 }), 10, ath)).toBe('interval');
     expect(classify(run('2026-01-01', 22, 7200, { avgHr: 145 }), 10, ath)).toBe('long');
+    // Des variations d'allure ne font un fractionné ni d'une sortie de 4 h, ni d'un footing nommé comme tel
+    const varied = { fit: { lapCv: 0.2 } as Activity['fit'], avgHr: 145 };
+    expect(classify(run('2026-01-01', 36, 14400, varied), 10, ath)).toBe('long');
+    expect(classify(run('2026-01-01', 8, 2900, { ...varied, name: '50 min EF' }), 10, ath)).toBe('easy');
+    expect(classify(run('2026-01-01', 8, 2900, { ...varied, name: 'Décrassage' }), 10, ath)).toBe('recovery');
+    expect(classify(run('2026-01-01', 8, 2900, varied), 10, ath)).toBe('interval');
     expect(classify(run('2026-01-01', 10, 3300, { avgHr: 145, focus: 'Base' }), 10, ath)).toBe('easy');
     expect(classify(run('2026-01-01', 21.1, 5900, { name: 'Semi de Valbourg', avgHr: 180 }), 10, ath)).toBe('race');
     expect(classify(run('2025-10-12', 21.3, 6180, { name: 'Semi des Collines 2025', avgHr: 176 }), 10, ath)).toBe('race');

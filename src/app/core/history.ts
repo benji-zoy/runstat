@@ -105,7 +105,7 @@ export function confidencePoint(
   const daysLeft = Math.round((parseDay(goal.date).getTime() - ref.getTime()) / DAY_MS);
   // La prévision météo n'existait pas encore à plus de 15 jours
   const g: Goal = daysLeft > 15 ? { ...goal, forecast: null } : goal;
-  const e = evaluateGoal(g, goalContext(g, acts, types, athlete, ref, {}, health, planned, null, thresholdPace, strength, planned ? strengthPlanned : []), ref, acts);
+  const e = evaluateGoal(g, goalContext(g, acts, types, athlete, ref, {}, health, planned, null, thresholdPace, strength, planned ? strengthPlanned : []), ref, acts, undefined, false);
   return e ? { date: isoDay(ref), daysLeft, index: e.index, predicted: e.predicted, scenario: e.projection.scenario } : null;
 }
 

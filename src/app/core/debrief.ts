@@ -9,9 +9,9 @@
 import { GoalEvaluation, chance, targetVerdict } from './goals';
 import { PlanBlock, passage, pacingProfile, segmentPaces } from './race-plan';
 import { Activity, Athlete, Goal } from './models';
-import { recoveryDays } from './plan-checks';
+import { raceRecovery } from './plan-checks';
 import { brokenRace } from './run-review';
-import { goalKmEffort, heatPenalty, kmEffort, timeForVdot, vdot } from './science';
+import { heatPenalty, kmEffort, timeForVdot, vdot } from './science';
 import { clock, pace } from './format';
 import { addDays, parseDay } from './stats';
 
@@ -396,7 +396,7 @@ function lessons(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete, next: Goal
   // Foulée → entraînement
   const legs = d.blocks.find((b) => b.title === 'Foulée')?.items.some((i) => i.startsWith('Signature'));
   if (legs) {
-    out.push(`Pour repousser la fatigue des jambes : côtes et sprints en côte, renforcement (squats, fentes, mollets), pliométrie légère, et des fins de sortie longue à allure semi.`);
+    out.push(`Pour repousser la fatigue des jambes : côtes et sprints en côte, renforcement (squats, fentes, mollets), et des fins de sortie longue à allure semi.`);
   }
 
   // Niveau
@@ -406,8 +406,8 @@ function lessons(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete, next: Goal
 
   // Récupération et suite
   const raceDay = parseDay(goal.date);
-  const recovery = recoveryDays(goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm);
-  const until = addDays(raceDay, recovery).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const { days: recovery, until: end } = raceRecovery(e.result!, goal);
+  const until = parseDay(end).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   let rec = `Récupération : pas de séance intense pendant environ ${recovery} jours, soit jusqu'à ${until} ; footings faciles dès que les jambes le permettent.`;
   if (next) {
     const days = Math.round((parseDay(next.date).getTime() - raceDay.getTime()) / 86_400_000);

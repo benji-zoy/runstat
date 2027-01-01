@@ -171,6 +171,12 @@ describe('export pour une IA', () => {
       checks: [{ level: 'warning', text: 'Trop proche' }],
     };
     const md = planExport(e, input, summary, request).markdown;
+    // Gênes : rien n'est affirmé sans la santé ; l'envoi dans la montre n'existe que pour COROS
+    const none = { ...request, injuries: '' };
+    expect(planExport(e, input, summary, none).markdown).toContain('récentes : aucune signalée');
+    expect(planExport(e, input, { ...summary, health: false }, none).markdown).not.toContain('blessures actuelles');
+    expect(md).toContain('envoi dans la montre');
+    expect(planExport(e, { ...input, caps: CAPABILITIES.strava }, summary, request).markdown).not.toContain('envoi dans la montre');
     // Depuis un volume nul, pas de « +10 % » qui ne mène nulle part
     expect(volumeRule(0)).toContain('reprends par la durée');
     expect(volumeRule(0)).not.toContain('pas plus de 10 %');

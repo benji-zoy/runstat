@@ -20,11 +20,12 @@ import { IconComponent } from '../ui/icon';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { MotionService } from '../ui/motion';
 import { TrainingPlanComponent } from '../sections/training-plan';
-import { goalTarget } from '../core/plan';
+import { goalTarget, toPlanned } from '../core/plan';
 import { loadRace, raceRunning } from '../core/race-day';
 import { RaceSplitsComponent } from '../ui/race-splits';
 import { PaceBandComponent } from '../ui/pace-band';
 import { PlanReviewComponent } from '../ui/plan-review';
+import { PlanAlertsComponent } from '../ui/plan-alerts';
 
 type Part = GoalPart | 'confiance' | 'bilan';
 
@@ -46,7 +47,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
  */
 @Component({
   selector: 'app-goal',
-  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent, RaceSplitsComponent],
+  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent, RaceSplitsComponent, PlanAlertsComponent],
   template: `
     @if (archived()) {
       <a class="back" routerLink="/journal" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses passées</a>
@@ -107,6 +108,12 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
       </div>
 
       @if (!archived()) {
+        @if (risky().length) {
+          <div class="risky">
+            <p>Ce plan risque de te blesser ou de t'épuiser : la confiance ci-dessous suppose que tu le tiennes en entier.</p>
+            <app-plan-alerts [checks]="risky()" />
+          </div>
+        }
         <app-goal-card [ev]="e" part="chrono" [framed]="true" />
       }
 
@@ -162,6 +169,8 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   `,
   styles: `
     :host { display: grid; gap: 1.1rem; }
+    .risky { display: grid; gap: 0.5rem; }
+    .risky p { margin: 0; font-weight: 600; }
     .compare { justify-self: start; margin-bottom: 0.9rem; }
     a.btn { text-decoration: none; }
     .back {
@@ -245,6 +254,12 @@ export class GoalPage {
     return e && d && this.archived()
       ? { goal: e.goal, debrief: d, review: this.sci.raceReview(d.activity)?.review ?? null, prep: this.prepReview(), conditions: this.sci.conditions(d.activity) }
       : null;
+  });
+
+  /** Alertes graves du plan importé pour cette course : à lire avant la confiance */
+  protected readonly risky = computed(() => {
+    const g = this.ev()?.goal;
+    return g?.plan ? this.sci.planAlerts(g.plan.sessions.map((s) => toPlanned(s, this.sci.loadRates())), g).filter((c) => c.level === 'serious') : [];
   });
 
   protected readonly tiles = computed<PartTile[]>(() => {

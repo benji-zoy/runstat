@@ -2,13 +2,14 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { corosSessions } from '../../engine/plan/coros-plan';
 import { EntriesService } from '../core/entries.service';
-import { GoalEvaluation } from '../core/goals';
-import { PlanTarget, planOf } from '../core/plan';
+import { planGap } from '../core/goals';
+import { PlanTarget, planOf, toPlanned } from '../core/plan';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { SyncService } from '../core/sync.service';
 import { isoDay, parseDay } from '../core/stats';
 import { IconComponent } from '../ui/icon';
+import { PlanAlertsComponent } from '../ui/plan-alerts';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { PlanImportComponent } from '../ui/forms/plan-import';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
@@ -25,7 +26,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
  */
 @Component({
   selector: 'app-training-plan',
-  imports: [RouterLink, IconComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent, SessionFormComponent],
+  imports: [RouterLink, IconComponent, PlanAlertsComponent, PlanImportComponent, PlanWizardComponent, AiExportDialogComponent, SessionFormComponent],
   template: `
     <app-plan-wizard #wizard />
     <app-plan-import #importer />
@@ -54,6 +55,10 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
       <p class="muted small">
         {{ own().length }} séances, du {{ day(own()[0].date) }} au {{ day(own().at(-1)!.date) }} · importé le {{ stamp(t.plan!.importedAt) }}.
       </p>
+      <app-plan-alerts [checks]="alerts()" />
+      @if (gap(); as g) {
+        <p class="small">{{ g }}</p>
+      }
       <a class="btn go" routerLink="/plan"><app-icon name="calendar" />Voir le plan semaine par semaine<app-icon name="arrow" /></a>
 
       @if (entries.available() && corosReady()) {
@@ -132,6 +137,13 @@ export class TrainingPlanComponent {
     return this.goals().find((x) => x.id === g?.parent)?.name ?? this.sci.cycles().find((c) => c.id === g?.cycle)?.name ?? '';
   });
   protected readonly coros = computed(() => this.target().plan?.coros ?? null);
+  /** Alertes de surcharge, sur les séances à venir de ce plan */
+  protected readonly alerts = computed(() => this.sci.planAlerts(this.own().map((s) => toPlanned(s, this.sci.loadRates())), this.target().goal ?? null));
+  /** Plan sans effet sur la confiance ; jamais à côté d'une alerte grave, qui demande d'en faire moins */
+  protected readonly gap = computed(() => {
+    const e = this.target().ev;
+    return e && !this.alerts().some((c) => c.level === 'serious') ? planGap(e) : null;
+  });
   protected readonly corosReady = computed(() => !!this.sync.status()?.corosConnected);
   protected readonly corosSummary = computed(() => {
     const plan = this.target().plan;

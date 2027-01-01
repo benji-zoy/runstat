@@ -1,12 +1,13 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { PlanSession, mergePlan, mergePlanDays, parsePlanMarkdown } from '../../../engine/plan/plan';
 import { EntriesService } from '../../core/entries.service';
 import { confidenceText } from '../../core/goals';
 import { PeriodService } from '../../core/period.service';
-import { PLAN_KIND_LABELS, PlanTarget } from '../../core/plan';
+import { PLAN_KIND_LABELS, PlanTarget, toPlanned } from '../../core/plan';
 import { ScienceService } from '../../core/science.service';
 import { isoDay, parseDay } from '../../core/stats';
 import { IconComponent } from '../icon';
+import { PlanAlertsComponent } from '../plan-alerts';
 import { errorList } from './form-dialog';
 
 const dayName = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -17,12 +18,13 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
 
 /**
  * Import du plan rendu par l'IA (fichier .md / .txt ou texte collé) : lu sur l'appareil (src/engine/plan/plan.ts), aperçu
- * (séances lues, lignes ignorées, effet sur l'indice), puis enregistré. Les jours couverts par le nouveau plan remplacent
+ * (séances lues, lignes ignorées, effet sur l'indice, alertes de surcharge : une grave cache l'effet et demande une confirmation),
+ * puis enregistré. Les jours couverts par le nouveau plan remplacent
  * ceux de l'ancien, les autres sont gardés.
  */
 @Component({
   selector: 'app-plan-import',
-  imports: [IconComponent],
+  imports: [IconComponent, PlanAlertsComponent],
   template: `
     <dialog #dlg class="sheet" aria-label="Importer le plan" (close)="target.set(null)">
       @if (target(); as t) {
@@ -64,9 +66,6 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
                       </li>
                     }
                   </ul>
-                  @if (effect(); as fx) {
-                    <p class="effect">Confiance {{ fx.before }} → <b>{{ fx.after }}</b> avec ces changements</p>
-                  }
                 } @else {
                   <p class="warn" role="alert">Aucun jour à modifier à partir d'aujourd'hui : il faut des lignes « date | type | nom | … » ou « date | repos ».</p>
                 }
@@ -92,11 +91,21 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
                       <code class="ignored">{{ p.ignored.slice(0, 3).join(' · ') }}{{ p.ignored.length > 3 ? ' …' : '' }}</code></li>
                   }
                 </ul>
-                @if (effect(); as fx) {
-                  <p class="effect">Confiance {{ fx.before }} → <b>{{ fx.after }}</b> avec ce plan</p>
-                }
               } @else {
                 <p class="warn" role="alert">Aucune séance lue : il faut des lignes « date | type | nom | durée | distance | étapes | phase ».</p>
+              }
+            }
+            @if (canSave()) {
+              @if (effect(); as fx) {
+                <p class="effect">Confiance {{ fx.before }} → <b>{{ fx.after }}</b> avec {{ parsed().update ? 'ces changements' : 'ce plan' }}</p>
+              }
+              <app-plan-alerts [checks]="checks()" [open]="true" />
+              @if (serious()) {
+                <p class="small">Ce plan risque de te blesser ou de t'épuiser avant d'aider : RunStat n'annonce aucun gain de confiance. Le mieux est de le faire corriger par l'IA.</p>
+                <label class="accept">
+                  <input type="checkbox" [checked]="accepted()" (change)="accepted.set($any($event.target).checked)" />
+                  <span>J'ai lu ces alertes, je veux quand même enregistrer ce plan</span>
+                </label>
               }
             }
             @if (errors().length) {
@@ -110,7 +119,7 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
           <footer>
             <span class="spacer"></span>
             <button type="button" class="btn" (click)="close()">Annuler</button>
-            <button type="submit" class="btn primary" [disabled]="!canSave() || entries.saving()">{{ entries.saving() ? 'Enregistrement…' : parsed().update ? 'Appliquer les changements' : 'Enregistrer le plan' }}</button>
+            <button type="submit" class="btn primary" [disabled]="!canSave() || (serious() && !accepted()) || entries.saving()">{{ entries.saving() ? 'Enregistrement…' : parsed().update ? 'Appliquer les changements' : 'Enregistrer le plan' }}</button>
           </footer>
         </form>
       }
@@ -129,6 +138,8 @@ const short = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 
     .after.cleared { color: var(--warning); }
     .arrow { color: var(--text-muted); }
     @media (max-width: 600px) { .diff li { grid-template-columns: 1fr; gap: 0.1rem; } .arrow { display: none; } }
+    .accept { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; font-size: var(--fs-m); cursor: pointer; }
+    .accept input { flex: none; width: 1.15rem; height: 1.15rem; accent-color: var(--accent-fill); }
     .effect { margin: 0; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--accent-soft); font-size: var(--fs-base); }
   `,
 })
@@ -182,11 +193,19 @@ export class PlanImportComponent {
     const p = this.parsed();
     return new Set([...p.sessions.map((s) => s.date), ...p.restDays].filter((d) => d < this.today)).size;
   });
+  /** Le plan tel qu'il serait enregistré pousse-t-il à la surcharge ? */
+  protected readonly checks = computed(() => {
+    const m = this.merged();
+    return m ? this.sci.planAlerts(m.sessions.map((s) => toPlanned(s, this.sci.loadRates())), this.target()?.goal ?? null) : [];
+  });
+  protected readonly serious = computed(() => this.checks().some((c) => c.level === 'serious'));
+  /** Confirmation à redonner si le texte change */
+  protected readonly accepted = linkedSignal({ source: this.text, computation: () => false });
   protected readonly effect = computed(() => {
     // Effet sur la confiance : seulement pour une course (un cycle n'en a pas)
     const e = this.target()?.ev;
     const m = this.merged();
-    if (!e || !m) return null;
+    if (!e || !m || this.serious()) return null;
     const next = this.sci.evaluate(e.goal, m);
     if (!next) return null;
     return { before: confidenceText(e), after: confidenceText(next) };
@@ -216,7 +235,7 @@ export class PlanImportComponent {
 
   protected async save(): Promise<void> {
     const m = this.merged();
-    if (!m) return;
+    if (!m || (this.serious() && !this.accepted())) return;
     try {
       await this.entries.savePlan(m);
       this.close();
