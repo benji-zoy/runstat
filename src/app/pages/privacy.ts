@@ -21,8 +21,8 @@ import { LOCAL_MODE } from '../core/runtime';
       <ul>
         <li><b>Compte hébergé</b> : toi, et la personne qui héberge le serveur (elle peut tout lire). Tes amis : seulement ce que tu
           coches, et ce que tu ouvres à un coach.</li>
-        <li><b>Appli publique</b> : toi. La personne qui héberge ne peut pas lire ta sauvegarde, chiffrée ; elle peut lire ta carte d’ami
-          , tes tracés de course partagés et ton suivi ouvert à un coach, et voit passer en clair tes données Garmin et tes jetons Google.</li>
+        <li><b>Appli publique</b> : toi. La personne qui héberge ne peut pas lire ta sauvegarde, chiffrée ; elle peut lire ta carte d’ami,
+          tes tracés de course partagés et ton suivi ouvert à un coach, et voit passer en clair tes données Garmin et tes jetons Google.</li>
       </ul>
 
       <h2>Qui est responsable</h2>
