@@ -389,6 +389,13 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   en refait une copie champ par champ (256 Kio au plus) et le serveur ne garde que les parties cochées (une partie décochée est
   retirée aussitôt). Publiée par `FriendsService` quand son empreinte change (`runstat-carte-<compte>`, calcul 1,5 s après le chargement).
   **En clair sur le NAS** (dit dans Confidentialité) ; pas dans l'export (à faire).
+- **Accès coach** (`src/engine/social/coach.ts`, `core/coach.ts`, `ui/coach-access.ts`, `ui/coach-follow.ts`) : éteint par défaut, accordé
+  ami par ami (`/moi/partage`, fiche de l'ami), case séparée pour ressenti et gênes. `PUT|DELETE /coach/<id> { health }`, `PUT /coach-data`
+  (409 sans accord), `GET /athletes`, `GET /friends/<id>/coach` (404 sans accord). Magasin `users/social/coach.json` + `coach/<compte>.json`,
+  distinct de la carte ; fichier effacé sans accord, ressenti retiré sans accord santé ; `unlink`, `forget`, `prune` ferment l'accès ; export
+  `coach` de `club.json`. `validateCoachCard` : copie stricte (8 semaines, 14 jours passés et à venir, prochaine course ; jamais lieu, nom ni
+  identifiant de sortie, FC, VFC, sommeil, poids, texte libre, heure). Publié par `FriendsService` quand il change (au plus tard le lendemain).
+  Lecture seule ; Club › Amis › « Mes athlètes » trié par `athleteStatus` (gêne récente, puis séances non faites). Tests : `core/coach.spec.ts`.
 - Pages : Club › Amis (`pages/friends.ts` : code, QR code `ui/qr.ts` maison, versions 1 à 10, correction M, sombre sur clair `--qr-dark`
   / `--qr-light` ; lien `<appli ou adresse ts.net>club/ajouter#ami=<code>`, `pages/club-add.ts`, fragment effacé, demande au bouton),
   fiche d'un ami `/club/amis/:id` (`pages/friend.ts` : sa carte face à toutes mes données, calculées sur l'appareil, `fullCard` ; « À ancienneté égale » : l'année de pratique n de chacun côte à côte, `core/career.ts`), `Moi › Partage avec mes amis` `/moi/partage` (`pages/sharing.ts` : parties cochées et « Mes courses partagées », qui ne sont plus dans Amis ; Amis = code, ajout, demandes, une carte par ami avec ses actions : fiche, défier, retirer),

@@ -440,3 +440,76 @@ test('ancienneté : partie de la carte gardée seulement si cochée, bornée et 
   await as('alice', 'PUT', '/share', { records: true, volume: false, matrix: false, career: false });
   assert.equal('career' in JSON.parse(readFileSync(join(usersDir, 'social', 'cards', 'alice.json'), 'utf8')), false);
 });
+
+const COACH = {
+  v: 1,
+  updatedAt: '2026-12-01T10:00:00.000Z',
+  weeks: [{ w: '2026-11-30', km: 30, min: 180, runs: 3, planned: 3, done: 2, missed: 1 }],
+  recent: [{ date: '2026-11-30', type: 'easy', min: 60, km: 10, state: 'done', effort: 6, pain: 'calf' }],
+  upcoming: [{ date: '2026-12-03', type: 'long', min: 90 }],
+  race: { name: '10 km du Lac', date: '2027-03-01', confidence: 55 },
+};
+
+test('accès coach : ami accordé seulement, ressenti retiré, retrait, amitié finie, compte retiré', async () => {
+  const store = new SocialStore(usersDir);
+  const file = join(usersDir, 'social', 'coach', 'carol.json');
+  const friends = async (a, b) => {
+    const code = (await as(b, 'GET', '')).body.me.code;
+    await as(a, 'POST', '/requests', { code });
+    await as(b, 'POST', `/requests/${a}/accept`);
+  };
+  await friends('alice', 'carol');
+  await friends('bob', 'carol');
+
+  // Éteint par défaut : rien à envoyer, rien à lire, pas de 403 révélateur
+  assert.equal((await as('carol', 'PUT', '/coach-data', COACH)).status, 409);
+  assert.equal((await as('alice', 'GET', '/friends/carol/coach')).status, 404);
+  assert.deepEqual((await as('alice', 'GET', '/athletes')).body, []);
+  assert.equal((await as('carol', 'PUT', '/coach/dan', { health: true })).status, 404);
+
+  assert.equal((await as('carol', 'PUT', '/coach/alice', { health: true })).status, 200);
+  assert.equal((await as('carol', 'PUT', '/coach/bob', {})).status, 200);
+  assert.equal((await as('carol', 'PUT', '/coach-data', { ...COACH, weight: 60, recent: [{ ...COACH.recent[0], hr: 150 }] })).status, 200);
+  assert.deepEqual(store.coachCard('carol'), COACH);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+
+  const seen = await as('alice', 'GET', '/friends/carol/coach');
+  assert.deepEqual(seen.body.card, COACH);
+  assert.equal((await as('alice', 'GET', '/athletes')).body.length, 1);
+  assert.deepEqual((await as('alice', 'GET', '')).body.coach.athletes, ['carol']);
+  // Bob : accès sans santé ; Dan (non ami) et un compte inconnu : 404
+  const bob = (await as('bob', 'GET', '/friends/carol/coach')).body.card.recent[0];
+  assert.equal('pain' in bob || 'effort' in bob, false);
+  assert.equal((await as('dan', 'GET', '/friends/carol/coach')).status, 404);
+  assert.equal((await as('alice', 'GET', '/friends/personne/coach')).status, 404);
+  // La carte d'ami reste à part
+  assert.equal((await as('alice', 'GET', '/friends/carol/card')).body.card, null);
+  assert.deepEqual((await as('carol', 'GET', '/export')).body.coach.data, COACH);
+
+  // Ressenti décoché : retiré aussitôt du fichier
+  await as('carol', 'PUT', '/coach/alice', { health: false });
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /calf|effort/);
+
+  await as('carol', 'DELETE', '/coach/alice');
+  assert.equal((await as('alice', 'GET', '/friends/carol/coach')).status, 404);
+  assert.ok(existsSync(file));
+  // Amitié finie : accord retiré, plus aucun accord, fichier effacé
+  await as('bob', 'DELETE', '/friends/carol');
+  assert.equal((await as('bob', 'GET', '/friends/carol/coach')).status, 404);
+  assert.equal(existsSync(file), false);
+  await friends('bob', 'carol');
+  assert.equal((await as('bob', 'GET', '/friends/carol/coach')).status, 404);
+
+  // Compte oublié : comme athlète et comme coach
+  await as('carol', 'PUT', '/coach/alice', {});
+  await as('carol', 'PUT', '/coach-data', COACH);
+  store.forget('alice');
+  assert.deepEqual(store.coachGrants('carol'), {});
+  assert.equal(existsSync(file), false);
+  await friends('alice', 'carol');
+  await as('carol', 'PUT', '/coach/alice', {});
+  await as('carol', 'PUT', '/coach-data', COACH);
+  store.prune(['alice', 'bob', 'dan']);
+  assert.equal(existsSync(file), false);
+  assert.deepEqual(store.coachAthletes('alice'), []);
+});
