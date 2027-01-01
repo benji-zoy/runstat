@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { clock, day, duration, fixed, km, num, pace } from '../core/format';
 import { dataAge } from '../core/freshness';
 import { DataService } from '../core/data.service';
+import { DisplayService } from '../core/display.service';
 import { healthNow, hrvStatus, readinessFor, rhrStatus } from '../core/health';
 import { freshnessState, pmc, yearProjection } from '../core/insights';
 import { Activity } from '../core/models';
@@ -25,6 +26,7 @@ const DAY_MS = 86_400_000;
   selector: 'app-today-overview',
   imports: [RouterLink, IconComponent, ConditionsCardComponent, CountUpDirective, MorphDirective, SignatureDirective, TermComponent],
   template: `
+    @if (!display.pleasure()) {
     <section class="card vitals" [class.stale]="age()?.stale">
       <div class="label head"><h2><a [routerLink]="health() ? '/comprendre/recuperation' : '/comprendre/charge'">Forme du jour</a></h2>
         @if (health(); as h) { <span class="muted src">{{ sci.healthLabel() }} · {{ age()?.label ?? shortDay(h.date) }}</span> }
@@ -53,6 +55,7 @@ const DAY_MS = 86_400_000;
         }
       </div>
     </section>
+    }
 
     <section class="section">
       <h2>{{ year() }} <small>{{ past() ? 'toute l’année' : 'depuis le 1er janvier' }}</small></h2>
@@ -189,6 +192,7 @@ const DAY_MS = 86_400_000;
 export class TodayOverviewComponent {
   private readonly store = inject(DataService);
   protected readonly sci = inject(ScienceService);
+  protected readonly display = inject(DisplayService);
   private readonly today = inject(PeriodService).today;
   protected readonly motion = inject(MotionService);
 

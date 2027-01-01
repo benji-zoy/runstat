@@ -284,7 +284,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
       </div>
     </div>
 
-    @if (!display.pleasure()) { <app-today-overview /> }
+    <app-today-overview />
   `,
   styles: `
     :host { display: block; }
