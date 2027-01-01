@@ -1,7 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DataService } from '../core/data.service';
-import { MIN_PASSES } from '../core/my-courses';
+import { MIN_PASSES, MyCourse, courseName } from '../core/my-courses';
 import { MyCoursesService } from '../core/my-courses.service';
 import { num } from '../core/format';
 import { parseDay } from '../core/stats';
@@ -27,7 +27,8 @@ import { RouteShapeComponent } from '../ui/route-shape';
               <a class="card" [routerLink]="['/parcours', c.id]">
                 <app-route-shape [route]="c.route" />
                 <span class="txt">
-                  <b class="dist">{{ num(c.distanceKm, 1) }} km</b>
+                  <b class="dist">{{ name(c) ?? num(c.distanceKm, 1) + ' km' }}</b>
+                  @if (name(c)) { <span class="muted">{{ num(c.distanceKm, 1) }} km</span> }
                   <span class="muted">{{ c.elevGain === null ? 'D+ inconnu' : num(c.elevGain) + ' m D+' }}</span>
                   <span class="muted">Dernier : {{ day(c.passes.at(-1)!.date) }}</span>
                 </span>
@@ -51,7 +52,7 @@ import { RouteShapeComponent } from '../ui/route-shape';
     .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 0.9rem; margin: 0; padding: 0; list-style: none; }
     .list a { display: flex; align-items: center; gap: 0.9rem; height: 100%; color: inherit; text-decoration: none; }
     .txt { display: grid; flex: 1; gap: 0.1rem; min-width: 0; font-size: var(--fs-s); }
-    .dist { font-size: var(--fs-l); }
+    .dist { font-size: var(--fs-l); overflow-wrap: anywhere; }
     .count { display: grid; justify-items: end; font-size: var(--fs-s); }
     .count b { font-family: var(--font-mono); font-size: var(--fs-xl); }
     .empty { margin: 0; }
@@ -63,5 +64,6 @@ export class MyCoursesPage {
   protected readonly tracks = computed(() => Object.keys(this.store.routes() ?? {}).length > 0);
   protected readonly min = MIN_PASSES;
   protected readonly num = num;
+  protected name = (c: MyCourse) => courseName(c, this.store.data()?.courseNames);
   protected day = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 }

@@ -4,6 +4,7 @@ import { sessionKey } from '../../engine/plan/links';
 import { SessionMatch, weekOf } from '../../engine/plan/match';
 import { currentCycle } from '../core/cycle';
 import { DataService } from '../core/data.service';
+import { DisplayService } from '../core/display.service';
 import { EntriesService } from '../core/entries.service';
 import { clock, day, duration, km, num, pace } from '../core/format';
 import { daysBetween } from '../core/freshness';
@@ -21,7 +22,7 @@ import { raceRunning } from '../core/race-day';
 import { yearRecords } from '../core/recap-stats';
 import { ScienceService } from '../core/science.service';
 import { addDays, inRange, isoDay, parseDay, startOfWeek, summarize } from '../core/stats';
-import { blocksVerdict, dayRef, friendRun, frozenAt, isoWeek, mainRuns, momentOf, nextDay, nextWeekTitle, untilDay, weekTitle, yearInReview } from '../core/today-view';
+import { blocksVerdict, dayRef, friendRun, frozenAt, isoWeek, mainRuns, momentOf, nextDay, nextWeekTitle, untilDay, weekTitle, yearAgo, yearInReview } from '../core/today-view';
 import { TodayOverviewComponent } from '../sections/today-overview';
 import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 import { errorList } from '../ui/forms/form-dialog';
@@ -110,7 +111,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               </section>
             }
           }
-          @case ('paused') { <app-pause-card [resumed]="prepareRestart" /> }
+          @case ('paused') { <app-pause-card [resumed]="display.pleasure() ? undefined : prepareRestart" /> }
           @case ('stopped') { <app-pause-card /> }
           @default {
             <section class="card">
@@ -145,6 +146,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                   } @else if (!hasPlan()) {
                     <p class="line">{{ idea() }}</p>
                   }
+                  @if (weather(); as m) { <p class="weather" [class.warn]="m.warn"><app-icon [name]="m.icon" />{{ m.text }}@if (m.better) { . {{ m.better }} }</p> }
                 </div>
                 }
               }
@@ -161,7 +163,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         @if (moment() === 'paused' || moment() === 'stopped') {
           @for (a of ranToday(); track a.id) { <a class="go start" [routerLink]="['/sortie', a.id]">Couru aujourd’hui : {{ num(a.distanceKm, 1) }} km <app-icon name="arrow" /></a> }
         } @else {
-          @if (sci.comeback() && !restart() && entries.available() && moment() !== 'stale') {
+          @if (sci.comeback() && !restart() && !display.pleasure() && entries.available() && moment() !== 'stale') {
             <button type="button" class="btn start" (click)="prepareRestart()"><app-icon name="training" />Préparer ma reprise</button>
           }
           <app-pause-card />
@@ -235,7 +237,16 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
             <div class="progress" aria-hidden="true"><span [style.width.%]="x.t.plannedToDate ? (x.t.doneToDate / x.t.plannedToDate) * 100 : 0"></span></div>
             <span class="muted small"><b>{{ x.t.doneToDate }}</b> séance{{ x.t.doneToDate > 1 ? 's' : '' }} sur {{ x.t.plannedToDate }} · {{ num(x.t.doneKmToDate) }} km</span>
           </section>
-        } @else if (entries.available()) {
+        } @else if (propose()) {
+          <section class="card race">
+            <h2 class="label">Tu cours pour le plaisir ?</h2>
+            <p class="line">RunStat peut arrêter de te proposer des courses et des cycles, et ne plus juger ton entraînement. Ça se change dans Moi.</p>
+            <div class="actions">
+              <button type="button" class="btn" (click)="display.setPleasure(true)"><app-icon name="heart" />Oui, pour le plaisir</button>
+              <button type="button" class="btn" (click)="display.setPleasure(false)">Non merci</button>
+            </div>
+          </section>
+        } @else if (entries.available() && !display.pleasure()) {
           <section class="card race">
             <h2 class="label">Envie d’un but ?</h2>
             <p class="line">Un cycle de 4 à 16 semaines sans course (endurance, vitesse, trail…), ou une course.</p>
@@ -256,6 +267,13 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
           </section>
         }
 
+        @if (memory(); as a) {
+          <a class="card memory" [routerLink]="['/sortie', a.id]">
+            <h2 class="label">Il y a un an</h2>
+            <span><b>{{ num(a.distanceKm, 1) }} km</b> en {{ clock(a.durationSec) }}<span class="muted small"> · {{ fmtDay(a.date.slice(0, 10)) }}</span></span>
+          </a>
+        }
+
         @if (friend(); as f) {
           <section class="card friend">
             <span class="avatar" aria-hidden="true">{{ f.name[0].toUpperCase() }}</span>
@@ -266,7 +284,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
       </div>
     </div>
 
-    <app-today-overview />
+    @if (!display.pleasure()) { <app-today-overview /> }
   `,
   styles: `
     :host { display: block; }
@@ -278,6 +296,9 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     .week { order: 1; }
     .race { order: 2; }
     .friend { order: 3; }
+    .memory { order: 2; gap: 0.3rem; color: inherit; text-decoration: none; }
+    .weather { display: flex; align-items: center; gap: 0.35rem; font-size: var(--fs-m); color: var(--text-secondary); }
+    .weather.warn { color: var(--warning); }
     .after .friend { order: 0; }
     @media (min-width: 900px) {
       .now { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
@@ -365,6 +386,7 @@ export class TodayPage {
   private readonly store = inject(DataService);
   protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
+  protected readonly display = inject(DisplayService);
   protected readonly friends = inject(FriendsService);
   protected readonly pwa = inject(PwaService);
   private readonly router = inject(Router);
@@ -610,6 +632,16 @@ export class TodayPage {
       line: [w.phase, ...keys].filter(Boolean).join(' · '),
     };
   });
+
+  // --- Pour le plaisir, souvenir ------------------------------------------
+
+  protected readonly memory = computed(() => yearAgo(this.acts(), this.today));
+  /** Météo du jour en mode « Pour le plaisir », sans séance (la séance porte déjà la sienne) */
+  protected readonly weather = computed(() => this.display.pleasure()
+    ? this.sci.weatherFor({ date: this.iso, name: '', kind: 'easy', distanceKm: null, durationSec: 3600, load: null }) : null);
+  /** Proposé une fois, à qui court sans course, sans plan ni cycle, avec déjà un historique */
+  protected readonly propose = computed(() => this.display.pleasureChoice() === null && this.acts().length >= 20
+    && !this.nextGoal() && !this.cycleNow() && !this.sci.planCalendar().some((p) => p.date >= this.iso));
 
   // --- Course, amis, année ------------------------------------------------
 

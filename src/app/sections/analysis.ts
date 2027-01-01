@@ -4,10 +4,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ChartConfiguration } from 'chart.js';
 import { AnswersService, efTrend, formTrend, intensityOf, loadState, progressOf } from '../core/answers';
 import { DataService } from '../core/data.service';
-import { DisplayService } from '../core/display.service';
 import { HistoryService } from '../core/history.service';
 import { accuracyReport } from '../core/model-accuracy';
 import { PeriodService } from '../core/period.service';
+import { DisplayService } from '../core/display.service';
 import { ScienceService } from '../core/science.service';
 import {
   SESSION_TYPES, SessionType, acwr, dailyLoads, efSeries, foster, heatAdjustedPace, heatPenalty, marathonShape,
@@ -916,6 +916,8 @@ export class AnalysisSection {
   // -------------------------------------------------------------------------
 
   protected readonly brief = computed<LabSummary | null>(() => {
+    // « Pour le plaisir » : pas de constat sur l'entraînement ni sur ce qu'il manque
+    if (this.display.pleasure() && (this.view() === 'seances' || this.view() === 'predictions')) return null;
     switch (this.view()) {
       case 'predictions': return this.sumPredictions();
       case 'matrice': return this.sumMatrix();

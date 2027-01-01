@@ -2,6 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 
 export type Display = 'simple' | 'expert';
 const KEY = 'runstat-affichage';
+const PLEASURE_KEY = 'runstat-plaisir';
 
 /**
  * Affichage choisi dans Moi. Simple : Comprendre s'arrête à la réponse et ses chiffres (l'analyse au bouton) et cache TRIMP, découplage, monotonie, exposant de fatigue et R²
@@ -11,6 +12,19 @@ const KEY = 'runstat-affichage';
 export class DisplayService {
   readonly mode = signal<Display>(read());
   readonly expert = computed(() => this.mode() === 'expert');
+
+  /** Mode « Pour le plaisir » : ni invitation à préparer, ni jugement sur l'entraînement. null : jamais choisi (proposé une fois) */
+  readonly pleasureChoice = signal<boolean | null>(readPleasure());
+  readonly pleasure = computed(() => this.pleasureChoice() === true);
+
+  setPleasure(on: boolean): void {
+    this.pleasureChoice.set(on);
+    try {
+      localStorage.setItem(PLEASURE_KEY, on ? 'oui' : 'non');
+    } catch {
+      // idem : vaut pour la session
+    }
+  }
 
   set(mode: Display): void {
     this.mode.set(mode);
@@ -27,5 +41,14 @@ function read(): Display {
     return localStorage.getItem(KEY) === 'expert' ? 'expert' : 'simple';
   } catch {
     return 'simple';
+  }
+}
+
+function readPleasure(): boolean | null {
+  try {
+    const v = localStorage.getItem(PLEASURE_KEY);
+    return v === 'oui' ? true : v === 'non' ? false : null;
+  } catch {
+    return null;
   }
 }

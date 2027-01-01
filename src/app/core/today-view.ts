@@ -133,3 +133,10 @@ export function isoWeek(d: Date): number {
   const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
   return Math.ceil(((t.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
 }
+
+/** « Il y a un an » : la sortie la plus proche du même jour de l'année d'avant, à 3 jours près (à égalité, la plus longue) */
+export function yearAgo<T extends { date: string; distanceKm: number }>(acts: readonly T[], today: Date): T | null {
+  const day = Date.UTC(today.getFullYear() - 1, today.getMonth(), today.getDate());
+  const off = (a: T) => Math.abs(Date.parse(a.date.slice(0, 10)) - day) / 86_400_000;
+  return acts.filter((a) => off(a) <= 3).sort((a, b) => off(a) - off(b) || b.distanceKm - a.distanceKm)[0] ?? null;
+}

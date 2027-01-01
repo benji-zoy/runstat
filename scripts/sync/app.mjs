@@ -15,6 +15,7 @@
 //     → saisie depuis le site (scripts/sync/entries.mjs), puis reconstruction seule (run.mjs --rebuild) : 200 | 400 | 404
 //   GET|PUT /api/plan-links → liens manuels séances prévues ↔ sorties (data-raw/plan-links.json), sans reconstruction
 //   GET|PUT /api/pause        → arrêts déclarés (data-raw/pause.json), puis reconstruction
+//   GET|PUT /api/course-names → noms des parcours (data-raw/course-names.json), puis reconstruction
 //   GET|PUT /api/shoes        → paires de chaussures (data-raw/shoes.json), puis reconstruction
 //   GET|PUT /api/run-notes/<id> → ressenti, type corrigé et paire d'une sortie (data-raw/run-notes/), puis reconstruction
 //   GET|PUT /api/runner-cards → cartes de coureur générées, une par année (data-raw/runner-cards.json), puis reconstruction
@@ -38,7 +39,7 @@ import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, 
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePauses, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources,
+  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCourseNames, validateCycles, validateGoals, validatePauses, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources,
   writeJsonAtomic,
 } from './entries.mjs';
 import { fileKey, readSources } from './sources.mjs';
@@ -60,7 +61,7 @@ const SIZE_TTL_MS = 60_000;
 const DATA_FILES = new Set(['coros.json', 'routes.json']);
 /** Chronologie d'une sortie (zone snapshot, src/engine/snapshot/build.ts) : clé de fichier de l'identifiant (fileKey) */
 const TIMELINE_FILE = /^timelines\/(\d{1,30}|(?:strava|garmin)-\d{1,30})\.json\.gz$/;
-const ENTRY = /^\/api\/(goals|cycles|plan-links|runner-cards|shoes|pause|athlete|sources|run-notes\/[^/]+|results\/[^/]+|plans\/[^/]+)$/;
+const ENTRY = /^\/api\/(goals|cycles|plan-links|runner-cards|shoes|course-names|pause|athlete|sources|run-notes\/[^/]+|results\/[^/]+|plans\/[^/]+)$/;
 const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
 const LAN_LOCKED = ['/api/export', '/api/strava/client', '/api/garmin/key', '/api/strava/archive', '/api/strava/connect', '/api/coros/connect', '/api/google/connect'];
@@ -223,6 +224,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       if (path === '/api/plan-links') return send(res, 200, readJsonFile(join(raw, 'plan-links.json'), { v: 1, links: [] }));
       if (path === '/api/runner-cards') return send(res, 200, readJsonFile(join(raw, 'runner-cards.json'), { v: 1, cards: [] }));
       if (path === '/api/pause') return send(res, 200, readJsonFile(join(raw, 'pause.json'), { v: 1, pauses: [] }));
+      if (path === '/api/course-names') return send(res, 200, readJsonFile(join(raw, 'course-names.json'), { v: 1, names: {} }));
       if (path === '/api/shoes') return send(res, 200, readJsonFile(join(raw, 'shoes.json'), { v: 1, shoes: [] }));
       if (note) return send(res, 200, readJsonFile(noteFile, {}));
       if (path === '/api/athlete') return send(res, 200, readJsonFile(athleteFile, null));
@@ -245,6 +247,7 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
         else if (path === '/api/plan-links') writeJsonAtomic(join(raw, 'plan-links.json'), (saved = validatePlanLinks(body)));
         else if (path === '/api/runner-cards') writeJsonAtomic(join(raw, 'runner-cards.json'), (saved = validateRunnerCards(body)));
         else if (path === '/api/pause') writeJsonAtomic(join(raw, 'pause.json'), (saved = validatePauses(body)));
+        else if (path === '/api/course-names') writeJsonAtomic(join(raw, 'course-names.json'), (saved = validateCourseNames(body)));
         else if (path === '/api/shoes') writeJsonAtomic(join(raw, 'shoes.json'), (saved = validateShoes(body)));
         else if (note) {
           saved = validateRunNote(note[1], body);

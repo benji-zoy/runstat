@@ -6,7 +6,7 @@ import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts
 import {
   CARD_ATTACKS, CARD_FORMS, CARD_GEAR, CARD_MOMENTS, CARD_SEASONS, CARD_SKIES, CARD_STAMPS, CARD_TRAITS, CARD_TYPES, type RunnerCardsFile,
 } from './runner-card.ts';
-import { LEGS, NO_SHOE, PAINS, PAUSES_MAX, RUN_TYPES, SHOES_MAX, SHOE_USES, type PauseFile, type RunNote, type ShoesFile } from './journal.ts';
+import { LEGS, NO_SHOE, PAINS, PAUSES_MAX, RUN_TYPES, SHOES_MAX, SHOE_USES, type PauseFile, type RunNote, type ShoesFile, type CourseNamesFile } from './journal.ts';
 import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
@@ -505,6 +505,26 @@ export function validateShoes(body: unknown): ShoesFile {
   });
   if (errors.length) throw new InvalidEntry(errors);
   return { v: 1, shoes } as ShoesFile;
+}
+
+/** Noms des parcours (data-raw/course-names.json) : la liste entière, clé = identifiant d'une sortie */
+export function validateCourseNames(body: unknown): CourseNamesFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'names']);
+  if (top.has('v') && top.raw('v') !== 1) errors.push('v : 1 attendu');
+  const raw: unknown = top.raw('names');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new InvalidEntry([...errors, 'noms attendus']);
+  const entries = Object.entries(raw);
+  if (entries.length > 500) throw new InvalidEntry(['500 noms au plus']);
+  const names = entries.map(([id, value]) => {
+    const name = typeof value === 'string' ? value.trim() : '';
+    if (!ACTIVITY_ID.test(id)) errors.push('identifiant de sortie invalide');
+    if (!name || name.length > 60 || /[<>]/.test(name)) errors.push('nom : 1 à 60 caractères, sans < ni >');
+    return [id, name] as const;
+  });
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, names: Object.fromEntries(names) };
 }
 
 /** Arrêts déclarés (data-raw/pause.json) : la liste entière, dans l'ordre, sans chevauchement ; seul le dernier peut être en cours */

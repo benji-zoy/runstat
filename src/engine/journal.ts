@@ -69,3 +69,9 @@ export interface ShoesFile {
   v: 1;
   shoes: Shoe[];
 }
+
+/** Noms donnés aux parcours habituels (course-names.json), par identifiant de sortie */
+export interface CourseNamesFile {
+  v: 1;
+  names: Record<string, string>;
+}

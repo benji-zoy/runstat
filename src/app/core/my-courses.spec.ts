@@ -1,7 +1,7 @@
 import { encodePolyline } from '../../engine/fit/analyse';
 import { conditionsCost } from './conditions';
 import { Activity, Athlete } from './models';
-import { MyCourse, bestPass, courseTrend, groupCourses, passOf } from './my-courses';
+import { MyCourse, bestPass, courseName, courseTrend, groupCourses, passOf } from './my-courses';
 import { SessionType } from './science';
 
 const M_LAT = 1 / 111_195, M_LON = M_LAT / Math.cos(Math.PI / 4);
@@ -35,6 +35,12 @@ describe('mes parcours', () => {
     const b = [1, 2, 3].map((n) => run(`b${n}`, `2026-02-0${n}`, mirrored, 5000));
     const twice = [1, 2].map((n) => run(`c${n}`, `2026-03-0${n}`, reverse, 5000));
     expect(ids(group([...a, ...b, ...twice]))).toEqual([['a1', 'a2', 'a3', 'a4'], ['b1', 'b2', 'b3']]);
+  });
+
+  it('garde le nom quand le parcours change de première sortie', () => {
+    const [c] = group(a);
+    expect(courseName(c, { a3: 'Tour du Lac' })).toBe('Tour du Lac');
+    expect(courseName(c, {})).toBeNull();
   });
 
   it('suit un aller-retour sans le confondre avec l’aller simple', () => {

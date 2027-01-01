@@ -308,6 +308,8 @@ export interface CorosData {
   pauses?: Pause[];
   /** Paires de chaussures (shoes.json) */
   shoes?: Shoe[];
+  /** Noms donnés aux parcours habituels, par identifiant de sortie (course-names.json) */
+  courseNames?: Record<string, string>;
   /** Cycles d'entraînement sans course (cycles.json) */
   cycles?: Cycle[];
 }
