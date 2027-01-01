@@ -1509,7 +1509,8 @@ export const goalAim = (g: Pick<Goal, 'targetSec' | 'cutoffSec'>) =>
 /** Le plan n'apporte rien (un point au plus) : le dire, avec les deux manques qui pèsent le plus ; null sinon */
 export function planGap(e: Pick<GoalEvaluation, 'index' | 'probability' | 'withoutPlan' | 'readiness'>): string | null {
   const w = e.withoutPlan;
-  if (!w || e.index - w.index > 1) return null;
+  // Déjà prêt à finir : rien à reprocher au plan
+  if (!w || e.index - w.index > 1 || (e.probability === null && e.index >= 80)) return null;
   const missing = (i: ReadinessItem) => i.weight * ((i.reachable ?? i.projected) - i.projected);
   const lacks = e.readiness.filter((i) => (i.reachable ?? 0) > i.projected + 0.05).sort((a, b) => missing(b) - missing(a)).slice(0, 2).map((i) => i.label.toLowerCase());
   return `Ce plan ne change presque rien à ta confiance (${confidenceText(e)}, et ${confidenceText(w)} sans lui). ${

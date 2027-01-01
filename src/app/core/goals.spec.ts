@@ -528,6 +528,7 @@ describe('confiance projetée au jour J', () => {
     expect(planGap(e)).toBe('Ce plan ne change presque rien à ta confiance (42 %, et 43 % sans lui). Ce qui lui manque surtout : volume et seuil.');
     expect(planGap({ ...e, index: 50 })).toBeNull();
     expect(planGap({ ...e, withoutPlan: null })).toBeNull();
+    expect(planGap({ ...e, index: 95, probability: null, withoutPlan: { index: 95, probability: null, predicted: 1 } })).toBeNull();
   });
 
   describe('allure à venir par composition des séances', () => {
