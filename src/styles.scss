@@ -4,7 +4,9 @@
 // Mouvement (motion.scss) : ce qui arrive décélère et se pose, ce qui part accélère et sort à vitesse de croisière.
 @use 'motion';
 
-:root {
+// `.always-dark` : écran sombre quel que soit le thème (Jour de course, bracelet d'allures)
+:root,
+.always-dark {
   color-scheme: dark;
   --bg: #0b0c0e;
   --surface-1: #141518;
@@ -810,4 +812,10 @@ dialog.sheet {
   color: var(--text-secondary);
   font-size: var(--fs-m);
   line-height: 1.4;
+}
+
+// Jour de course : plein écran, sans barres ni bandeaux (retirés aussi du clavier) ; `!important` contre les styles de la coquille
+app-root:has(app-race-day) > :is(.topbar, .bottom, footer),
+app-root:has(app-race-day) > main > .banner {
+  display: none !important;
 }

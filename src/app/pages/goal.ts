@@ -21,6 +21,8 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { MotionService } from '../ui/motion';
 import { TrainingPlanComponent } from '../sections/training-plan';
 import { goalTarget } from '../core/plan';
+import { raceRunning } from '../core/race-day';
+import { PaceBandComponent } from '../ui/pace-band';
 import { PlanReviewComponent } from '../ui/plan-review';
 
 type Part = GoalPart | 'confiance' | 'bilan';
@@ -43,7 +45,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
  */
 @Component({
   selector: 'app-goal',
-  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent],
+  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent],
   template: `
     @if (archived()) {
       <a class="back" routerLink="/journal" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses passées</a>
@@ -82,6 +84,9 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
       </ng-template>
 
       <div class="row-actions">
+        @if (!e.result && (!archived() || raceRunning(g.id))) {
+          <a class="btn small" [routerLink]="['/courses', g.id, 'jour-j']"><app-icon name="flag" />Jour de course</a>
+        }
         @if (!archived()) {
           <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a>
           <button type="button" class="btn small" (click)="aiDialog.open({ goal: e }, 'goal')"><app-icon name="chat" />En discuter avec une IA</button>
@@ -139,6 +144,9 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
               <app-training-plan [target]="planTarget()!" />
             }
             <app-goal-card [ev]="e" [part]="cardPart()" />
+            @if (part() === 'strategie' && !archived()) {
+              <app-pace-band [ev]="e" />
+            }
           }
         }
       </section>
@@ -198,6 +206,7 @@ export class GoalPage {
 
   protected readonly clock = clock;
   protected readonly num = num;
+  protected readonly raceRunning = raceRunning;
 
   protected readonly ev = computed(() => this.sci.evaluation(this.params()?.get('id') ?? '')());
   private readonly pageTitle = usePageTitle(() => this.ev()?.goal.name);

@@ -9,6 +9,7 @@
 import { GoalEvaluation, chance, targetVerdict } from './goals';
 import { PlanBlock, passage, pacingProfile, segmentPaces } from './race-plan';
 import { Activity, Athlete, Goal } from './models';
+import { recoveryDays } from './plan-checks';
 import { goalKmEffort, heatPenalty, kmEffort, timeForVdot, vdot } from './science';
 import { clock, pace } from './format';
 import { addDays, parseDay } from './stats';
@@ -398,9 +399,9 @@ function lessons(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete, next: Goal
 
   // Récupération et suite
   const raceDay = parseDay(goal.date);
-  const recovery = Math.round((goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm) / 1.609);
+  const recovery = recoveryDays(goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm);
   const until = addDays(raceDay, recovery).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  let rec = `Récupération : pas de séance intense pendant environ ${recovery} jours (règle « un jour par mile »), soit jusqu'à ${until} ; footings faciles dès que les jambes le permettent.`;
+  let rec = `Récupération : pas de séance intense pendant environ ${recovery} jours, soit jusqu'à ${until} ; footings faciles dès que les jambes le permettent.`;
   if (next) {
     const days = Math.round((parseDay(next.date).getTime() - raceDay.getTime()) / 86_400_000);
     rec += ` Ensuite, cap sur ${next.name} dans ${days} jours.`;

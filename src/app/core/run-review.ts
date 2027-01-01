@@ -163,9 +163,9 @@ export function runReview(i: RunReviewInput): RunReview {
     if (f.bonus > 0) keep.push({ rank: 2, id: 'long-held', text: 'Finie plus vite, sans perte d\'efficacité', proof: f.text });
     const drift = a.kind === 'trail' ? null : a.fit?.decoupling;
     if (drift != null && drift > DRIFT_HIGH) {
-      fix.push({ rank: 5, id: 'drift', text: 'La FC dérive en fin de sortie', proof: `+${fr(drift, 1)} % de FC à allure égale (au-delà de ${DRIFT_HIGH} %) : fatigue, chaleur ou hydratation, ou une durée encore à construire` });
+      fix.push({ rank: 5, id: 'drift', text: 'Ton cœur accélère en fin de sortie, à allure égale', proof: `+${fr(drift, 1)} % de dérive cardiaque (au-delà de ${DRIFT_HIGH} %) : fatigue, chaleur ou hydratation, ou une durée encore à construire` });
     } else if (drift != null && drift <= DRIFT_OK && !f.bonus) {
-      keep.push({ rank: 5, id: 'drift', text: 'Pas de dérive cardiaque', proof: `${fr(drift, 1)} % de FC à allure égale : l'endurance tient sur cette durée` });
+      keep.push({ rank: 5, id: 'drift', text: 'Cœur stable jusqu\'au bout', proof: `${fr(drift, 1)} % de dérive cardiaque seulement : l'endurance tient sur cette durée` });
     }
   }
 

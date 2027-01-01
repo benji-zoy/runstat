@@ -79,7 +79,7 @@ function remember(key: string, value: string): void {
             @if (ai.hasHealth()) {
               <label class="check">
                 <input type="checkbox" [checked]="health()" (change)="setHealth($any($event.target).checked)" />
-                <span>Inclure ma santé <small class="muted">sommeil, VFC, FC de repos, poids, ressenti</small></span>
+                <span>Inclure ma santé <small class="muted">sommeil, VFC, FC de repos, poids, ressenti, motif des séances sautées</small></span>
               </label>
             }
           </div>

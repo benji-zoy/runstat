@@ -61,6 +61,8 @@ export interface MonotoneOptions {
   from?: number;
   /** Étendue de la recherche du premier point (m, défaut 1 000) */
   startSpan?: number;
+  /** Somme des distances (1 km au plus par point) au-delà de laquelle on s'arrête : suite trop éloignée, résultat tronqué */
+  maxSum?: number;
 }
 
 /**
@@ -69,13 +71,14 @@ export interface MonotoneOptions {
  * de sauter sur l'autre sens ou le tour suivant. Hors du tracé (détour), la position reste en place jusqu'à ce que
  * le point rejoigne le tracé plus loin (3 km au plus).
  */
-export function projectMonotone(ref: Path, xs: number[], ys: number[], { from = ref.s[0], startSpan = 1000 }: MonotoneOptions = {}): Projection {
+export function projectMonotone(ref: Path, xs: number[], ys: number[], { from = ref.s[0], startSpan = 1000, maxSum = Infinity }: MonotoneOptions = {}): Projection {
   const nSeg = ref.x.length - 1;
   const s: number[] = [], d: number[] = [];
   if (nSeg < 1) return { s: xs.map(() => ref.s[0]), d: xs.map(() => Infinity) };
   let seg = 0;
   while (seg < nSeg - 1 && ref.s[seg + 1] < from) seg++;
   let prev = from;
+  let sum = 0;
   for (let k = 0; k < xs.length; k++) {
     const px = xs[k], py = ys[k];
     const first = k === 0;
@@ -108,6 +111,8 @@ export function projectMonotone(ref: Path, xs: number[], ys: number[], { from = 
     }
     s.push(prev);
     d.push(best.d);
+    sum += Math.min(best.d, 1000);
+    if (sum > maxSum) break;
   }
   return { s, d };
 }

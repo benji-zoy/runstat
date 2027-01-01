@@ -388,18 +388,18 @@ const PLAN_B: Partial<Record<PlanKind, Record<'orange' | 'red', string>>> = {
 export function sessionLight(i: LightInput): SessionLight {
   const strong: string[] = [...(i.notes?.strong ?? [])];
   const weak: string[] = [...(i.notes?.weak ?? [])];
-  if (i.hrv === 'critical') strong.push('VFC nettement sous ta base');
-  else if (i.hrv === 'warning') weak.push('VFC sous ta base');
-  if (i.rhr === 'critical') strong.push('FC de repos nettement en hausse');
-  else if (i.rhr === 'warning') weak.push('FC de repos en hausse');
+  if (i.hrv === 'critical') strong.push('fatigue ou stress marqués (VFC très basse)');
+  else if (i.hrv === 'warning') weak.push('fatigue ou stress (VFC basse)');
+  if (i.rhr === 'critical') strong.push('cœur au repos nettement en hausse');
+  else if (i.rhr === 'warning') weak.push('cœur au repos en hausse');
   if (typeof i.readiness === 'number') {
-    if (i.readiness < 35) strong.push(`préparation très basse (${i.readiness})`);
-    else if (i.readiness < 50) weak.push(`préparation basse (${i.readiness})`);
+    if (i.readiness < 35) strong.push(`récupération très basse (${i.readiness}/100)`);
+    else if (i.readiness < 50) weak.push(`récupération basse (${i.readiness}/100)`);
   }
   if (typeof i.sleepAvg === 'number' && i.sleepAvg < SHORT_SLEEP) {
     weak.push(`nuits courtes (${duration(i.sleepAvg * 60)} en moyenne)`);
   }
-  if (i.fresh.tone === 'critical') weak.push('fatigue d’entraînement élevée (surcharge)');
+  if (i.fresh.tone === 'critical') weak.push('beaucoup de fatigue d’entraînement');
   const freshOnly = i.hrv == null && i.rhr == null && i.readiness == null && i.sleepAvg == null;
   const color: LightColor =
     i.hrv === 'critical' || strong.length >= 2 || (strong.length && weak.length) ? 'red' : strong.length || weak.length ? 'orange' : 'green';

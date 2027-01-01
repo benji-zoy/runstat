@@ -6,6 +6,8 @@ import { ChartConfiguration } from 'chart.js';
 import { AnswersService, efTrend, formTrend, intensityOf, loadState, progressOf } from '../core/answers';
 import { DataService } from '../core/data.service';
 import { DisplayService } from '../core/display.service';
+import { HistoryService } from '../core/history.service';
+import { accuracyReport } from '../core/model-accuracy';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import {
@@ -20,6 +22,7 @@ import { durabilitySummary } from '../core/durability';
 import { ChartComponent } from '../ui/chart';
 import { BriefComponent } from '../ui/brief';
 import { C, alpha } from '../ui/palette';
+import { PAIN_AXIS, PainStripComponent } from '../sections/pain-strip';
 import { RunnerMatrixSection } from '../sections/runner-matrix';
 import { worldLevel } from '../core/matrix';
 
@@ -60,11 +63,13 @@ const LOAD_STATUS: Record<string, { label: string; tone: 'good' | 'neutral' | 'w
  * Vues d'analyse, un sous-onglet de Comprendre chacune (core/topics.ts). Les `id` du gabarit sont les ancres de « Toutes les analyses ».
  */
 export type AnalysisView = 'predictions' | 'matrice' | 'efficacite' | 'durabilite' | 'charge' | 'seances';
+/** Même largeur d'axe pour la forme, la fraîcheur et la frise des gênes : un jour tombe à la même abscisse sur les trois */
+const axisWidth = (s: { width: number }) => { s.width = Math.max(s.width, PAIN_AXIS.left); };
 const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: '2-digit' });
 
 @Component({
   selector: 'app-analysis',
-  imports: [ChartComponent, DecimalPipe, RunnerMatrixSection, BriefComponent],
+  imports: [ChartComponent, PainStripComponent, DecimalPipe, RunnerMatrixSection, BriefComponent],
   templateUrl: './analysis.html',
   styleUrl: './analysis.scss',
 })
@@ -74,6 +79,7 @@ export class AnalysisSection {
   protected readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
   protected readonly sci = inject(ScienceService);
+  private readonly hist = inject(HistoryService);
   private readonly answers = inject(AnswersService);
   private readonly display = inject(DisplayService);
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment);
@@ -125,6 +131,12 @@ export class AnalysisSection {
       vickers: ref && t && d.m === 42195 ? vickers(ref.time, ref.dist, t.kmPerWeek) : null,
       tanda: t && d.m === 42195 ? t.seconds : null,
     }));
+  });
+
+  /** Chaque modèle face à tes courses passées, route puis trail ; null pendant le calcul */
+  protected readonly accuracy = computed(() => {
+    const checks = this.hist.raceChecks();
+    return checks && [{ name: 'Route', ...accuracyReport(checks, false) }, { name: 'Trail', ...accuracyReport(checks, true) }];
   });
 
   protected readonly shape = computed(() => {
@@ -599,6 +611,7 @@ export class AnalysisSection {
     const from = addDays(this.today, -days);
     return this.pmcAll().filter((d) => d.date > from);
   });
+  protected readonly pmcDates = computed(() => this.pmcShown().map((d) => d.date));
   protected readonly pmcNow = computed(() => this.pmcAll().at(-1) ?? null);
   protected readonly freshness = computed(() => freshnessState(this.pmcNow()?.tsb ?? 0));
 
@@ -622,7 +635,8 @@ export class AnalysisSection {
       },
       options: {
         interaction: { mode: 'index', intersect: false },
-        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 16 } }, y: { beginAtZero: true } },
+        layout: { padding: { right: PAIN_AXIS.right } },
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 16 } }, y: { beginAtZero: true, afterFit: axisWidth } },
         plugins: {
           legend: { position: 'top', align: 'end' },
           tooltip: { callbacks: { footer: (i) => `Charge du jour : ${num(days[i[0].dataIndex].load)}` } },
@@ -648,7 +662,8 @@ export class AnalysisSection {
         ],
       },
       options: {
-        scales: { x: { display: false }, y: { title: { display: true, text: 'Fraîcheur' } } },
+        layout: { padding: { right: PAIN_AXIS.right } },
+        scales: { x: { display: false }, y: { title: { display: true, text: 'Fraîcheur' }, afterFit: axisWidth } },
         plugins: { legend: { display: false } },
       },
     };

@@ -229,7 +229,11 @@ export function normalCdf(z: number): number {
   return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
 }
 
+/** Famille d'un modèle, stable d'une course à l'autre (le libellé cite parfois une sortie) : core/model-accuracy.ts */
+export type ModelKey = 'coros' | 'reference' | 'vdot' | 'riegel' | 'vdotEf' | 'cs' | 'tanda' | 'vickers' | 'trails' | 'roadCoef' | 'ultra' | 'fromRoad';
+
 export interface Model {
+  key: ModelKey;
   label: string;
   seconds: number;
   weight: number;
@@ -405,7 +409,7 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
   const d = officialDistance(goal.distanceKm);
   const out: Model[] = [];
   const coros = toSec(ctx.coros[COROS_KEYS[d]]);
-  if (coros) out.push({ label: 'Coros', seconds: coros, weight: 1, note: 'prédiction de la montre' });
+  if (coros) out.push({ key: 'coros', label: 'Coros', seconds: coros, weight: 1, note: 'prédiction de la montre' });
   // Course de référence : la dernière course sur la même distance, ramenée à des conditions neutres puis projetée
   // au jour de l'évaluation avec l'entraînement fait depuis. Poids 1,5 : c'est le modèle le plus spécifique.
   const same = raceReferences(goal, ctx)[0];
@@ -414,6 +418,7 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
     const p = progressionSince(same, ctx);
     const date = parseDay(a.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
     out.push({
+      key: 'reference',
       label: `Référence : ${a.name}`,
       seconds: p.projected,
       weight: same.ageDays <= 400 ? 1.5 : 1,
@@ -425,10 +430,10 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
   // (sous-maximaux), ils ne l'emportent que s'ils battent les courses
   const recent = ctx.refs.find((r) => daysFromIso(r.date, ctx.ref) <= 365) ?? ctx.refs[0];
   if (recent) {
-    out.push({ label: 'VDOT de Daniels', seconds: timeForVdot(recent.vdot, d), weight: 1, note: `d'après ${recent.label}` });
+    out.push({ key: 'vdot', label: 'VDOT de Daniels', seconds: timeForVdot(recent.vdot, d), weight: 1, note: `d'après ${recent.label}` });
     const k = ctx.exponent?.k;
     if (k && d > recent.dist * 1.2) {
-      out.push({ label: 'Riegel pondéré', seconds: riegel(recent.time, recent.dist, d, k), weight: 1, note: `exposant perso ${k.toFixed(2).replace('.', ',')}` });
+      out.push({ key: 'riegel', label: 'Riegel pondéré', seconds: riegel(recent.time, recent.dist, d, k), weight: 1, note: `exposant perso ${k.toFixed(2).replace('.', ',')}` });
     }
   }
   // Référence actualisée : la moitié du gain d'efficacité aérobie (EF) depuis la référence, plafonnée à ±5 %
@@ -436,6 +441,7 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
   if (recent && progress) {
     const gain = Math.max(-0.05, Math.min(0.05, progress.gain / 2));
     out.push({
+      key: 'vdotEf',
       label: 'VDOT actualisé (EF)',
       seconds: timeForVdot(recent.vdot, d) / (1 + gain),
       weight: 1,
@@ -444,12 +450,12 @@ export function roadModels(goal: Goal, ctx: GoalContext): Model[] {
   }
   // Poids réduit : sans effort maximal récent de 2 à 25 min, la vitesse critique est sous-estimée
   if (ctx.cs && d <= 42195) {
-    out.push({ label: 'Vitesse critique', seconds: csTime(ctx.cs, d), weight: 0.5, note: 'meilleurs efforts de 2 à 25 min (16 sem.), souvent sous-maximaux' });
+    out.push({ key: 'cs', label: 'Vitesse critique', seconds: csTime(ctx.cs, d), weight: 0.5, note: 'meilleurs efforts de 2 à 25 min (16 sem.), souvent sous-maximaux' });
   }
   if (d === 42195) {
     const t = tanda(ctx.acts, ctx.trainingRef ?? ctx.ref);
-    if (t) out.push({ label: 'Tanda', seconds: t.seconds, weight: 1, note: 'volume et allure des 8 dernières semaines' });
-    if (t && recent) out.push({ label: 'Vickers', seconds: vickers(recent.time, recent.dist, t.kmPerWeek), weight: 1, note: 'perf. de référence + volume' });
+    if (t) out.push({ key: 'tanda', label: 'Tanda', seconds: t.seconds, weight: 1, note: 'volume et allure des 8 dernières semaines' });
+    if (t && recent) out.push({ key: 'vickers', label: 'Vickers', seconds: vickers(recent.time, recent.dist, t.kmPerWeek), weight: 1, note: 'perf. de référence + volume' });
   }
   return out;
 }
@@ -555,6 +561,7 @@ export function ultraModel(goal: Goal, ctx: GoalContext, segs: Segment[] = cours
     : 1;
   const eq = segmentsEffortKm(segs, ctx.terrain.cost);
   return {
+    key: 'ultra',
     label: 'Simulation à FC d\'ultra',
     seconds: moving * (1 + ULTRA_STOPS) * calibFactor,
     weight: sampleSec >= 7200 ? 1.5 : 0.8,
@@ -596,7 +603,7 @@ export function trailModels(goal: Goal, ctx: GoalContext): Model[] {
   let candidates = candidatesWithin(365, () => true);
   // Rien de récent : les courses de 1 à 2 ans, au poids très réduit (elles ne servent qu'à borner)
   if (!candidates.length && !ultra) candidates = candidatesWithin(730, (a) => isRaceLike(a, ctx)).map((m) => ({ ...m, weight: m.weight * 0.5 }));
-  const out: Model[] = candidates.slice(0, 4).map(({ label, seconds, weight, note }) => ({ label, seconds, weight, note }));
+  const out: Model[] = candidates.slice(0, 4).map(({ label, seconds, weight, note }) => ({ key: 'trails', label, seconds, weight, note }));
 
   // Niveau route actuel × coefficient trail : rapport entre tes trails et ce que ton VDOT donnerait sur le plat
   const recent = ctx.refs.find((r) => daysFromIso(r.date, ctx.ref) <= 365);
@@ -608,6 +615,7 @@ export function trailModels(goal: Goal, ctx: GoalContext): Model[] {
     const w = used.reduce((s, c) => s + c.weight, 0);
     const ratio = Math.exp(used.reduce((s, c) => s + c.weight * Math.log(c.activity.durationSec / flatTime(c.eq)), 0) / w);
     out.push({
+      key: 'roadCoef',
       label: 'Niveau route × coefficient trail',
       seconds: flatTime(eqGoal) * ratio,
       weight: 1,
@@ -620,7 +628,7 @@ export function trailModels(goal: Goal, ctx: GoalContext): Model[] {
   // Pas de trail récent : extrapolation depuis la route, majorée de 25 % pour le terrain
   const best = ctx.refs[0];
   return best
-    ? [{ label: 'Depuis la route', seconds: trailTime(best.time, best.dist, eqGoal * 1000) * 1.25, weight: 1, note: `${best.label}, ${fr(eqGoal)} km équivalent plat, +25 % pour le terrain (${ageLabel(daysFromIso(best.date, ctx.ref))})` }]
+    ? [{ key: 'fromRoad', label: 'Depuis la route', seconds: trailTime(best.time, best.dist, eqGoal * 1000) * 1.25, weight: 1, note: `${best.label}, ${fr(eqGoal)} km équivalent plat, +25 % pour le terrain (${ageLabel(daysFromIso(best.date, ctx.ref))})` }]
     : [];
 }
 

@@ -574,6 +574,10 @@ Le chrono prédit est le **niveau le jour J** (médian : une chance sur deux de 
 niveau »). Lecture de la confiance (`targetVerdict`, aussi pour le chrono ambitieux d'une fourchette) : ≥ 70 % Avec de la marge, ≥ 30 % À
 ton niveau (± ½ écart-type autour du médian), ≥ 10 % Au-delà de ton niveau, sinon Hors de portée ; `oddsWords` la dit en mots (« 1 chance
 sur 2 ») ; `confidenceText` l'écrit (« 41 % », « 72/100 » pour finir).
+Fiabilité des modèles (`core/model-accuracy.ts`, Comprendre › Que puis-je viser ?, ancre `fiabilite`) : chaque modèle rejoué la veille de chaque course passée
+(`raceCheck`, sans la prédiction COROS) face au temps officiel > puce > montre, route et trail à part ; rien sous 3 courses, pas de premier sous 1 point d'écart.
+Écartées (`countsAsTest`) : `raceWeights` < 1, ressenti ≤ 6, tapis ; sur route, FC moyenne < 80 % de FC max ou hors 5-50 km. Tout nouveau modèle reçoit une
+`Model.key` et son nom dans `MODEL_LABELS`. Pondérer le consensus par ces erreurs : essayé le 1er janv. 2027, sans gain, non livré.
 Stratégie de course (`src/app/core/race-plan.ts`) : allures par tronçon et temps de passage, allure montre corrigée de
 l'écart GPS mesuré sur les courses de référence, cardio, ravitaillement, derniers jours, échauffement, tenue, leçons. En trail (et sur route
 avec un GPX), temps de passage par `fitTimeline` : la simulation (pente, usure, nuit, arrêts aux points de passage, plan d'allure sur route)
@@ -813,6 +817,24 @@ la source le fournit (`ScienceService.caps()`).
   « aujourd'hui » dans un calcul de forme ou de confiance), raison réelle et bouton qui répare ; archive importée = une invitation, pas une panne.
 - **Ressenti et type** (`src/engine/journal.ts`, `/sortie/:id/ressenti`, `/sortie/:id/type`) : `data-raw/run-notes/<clé>.json` (`GET|PUT /api/run-notes/<id>`),
   recopié dans `journal` de la sortie ; le type corrigé prime partout sur `classify`.
+- **Gênes** (`PAINS` de `src/engine/journal.ts` : huit zones, du pied au dos, une par sortie ; libellés `PAIN_LABELS` / `PAIN_AT` de `core/feeling.ts`) :
+  frise « Gênes notées » sous la courbe de charge (`core/pains.ts`, `sections/pain-strip.ts`, ancre `genes`), même axe de temps (`PAIN_AXIS`). Un constat,
+  jamais un diagnostic ni une cause : rien à conclure sous 3 sorties ; « revient » = deux fois en 10 jours (`PAIN_BACK_DAYS`, comme le feu). Export IA : le
+  motif d'une séance sautée est une donnée de santé, seulement si la case est cochée (`followSection(…, health)`, `proofNoReason`).
+- **Mes parcours** (`/parcours`, `/parcours/:id`, lien dans Journal ; `core/my-courses.ts` pur, `core/my-courses.service.ts`) : sorties au même tracé dans
+  le même sens (`sameCourse`), 3 passages au moins, hors tapis, chacune comparée à la première sortie du parcours (jamais de proche en proche). Identifiant =
+  première sortie, mais toute sortie du parcours ouvre la fiche. Calcul par tranches de 25 ms, gardé en mémoire. Jamais un nom de lieu. Tendance
+  (`courseTrend`) : endurance et trail avec cardio et météo, allure standard (`conditions.ts`) ramenée à la même FC ; verdict dès 6 passages sur 42 jours,
+  au-delà de 2 % et du bruit.
+- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss`), sans réseau
+  ni position. « Je pars », puis « Passé » à chaque point : l'écart constaté est reporté tel quel sur les suivants (`raceState`). Départ, passages et **plan figé
+  au départ** dans `localStorage` `runstat-jour-j-<id>`. Tous les temps viennent de `racePlan` (`checkpoints`, `gels`, `gelEverySec`), jamais d'un second calcul.
+  Bracelet d'allures (`paceBand`, `ui/pace-band.ts`, fiche › Stratégie) : image pour l'écran verrouillé, 30 % libres en haut, 16 lignes au plus.
+  Mode d'emploi dans l'écran (« Comment ça marche ») et sous le bracelet (« Comment l'utiliser ») : à tenir à jour avec le comportement.
+- **Mots courants** (`core/plain-words.ts`) : l'accueil dit la conséquence d'abord, le terme technique ensuite. `stepsInWords` / `nameInWords` lisent les
+  étapes en clair (forme inconnue = texte inchangé) ; la notation compacte reste sur la fiche de la séance. Terme expliqué au toucher :
+  `<app-term [term]="TERMS.hrv">` (`ui/term.ts`, popover native), jamais un `title` seul ni dans un lien. Un libellé ajouté à `freshnessState` ou `hrvStatus`
+  reçoit ses mots dans `plain-words.ts`.
 - **Ajuster une séance** (`/seance/:date/:n/ajuster`, `core/adjust.ts`) : décaler, alléger, passer, chacun avec la confiance qui suivrait ; séance venue du seul
   calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre (bouton visible une fois bougé), un volume essayé mène au plan (`?partie=preparation#plan`).
 - **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
@@ -845,7 +867,7 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Aujourd'hui** (`pages/today.ts`, `core/today-view.ts`) : un écran selon le moment (`momentOf` : avant la séance avec le feu du jour, après avec le
   verdict et le ressenti, bilan du dimanche, données en retard), semaine en bande, prochaine course ou cycle, forme du jour, année, dernières sorties.
 - **Plan** (`pages/plan-space.ts` : Semaine `pages/plan.ts`, Calendrier `pages/plan-calendar.ts`, Courses `pages/goals.ts`, Cycles) : ce qui vient.
-- **Journal** (`pages/journal.ts` : Sorties, Volume, Courses passées, Records ; « Mes chaussures ») : ce qui est fait. Fiche d'une sortie : `/sortie/:id` (`pages/run.ts`).
+- **Journal** (`pages/journal.ts` : Sorties, Volume, Courses passées, Records ; « Mes parcours », « Mes chaussures ») : ce qui est fait. Fiche d'une sortie : `/sortie/:id` (`pages/run.ts`).
 - **Comparer** (`/comparer/:id`, `pages/compare.ts`, `core/compare.service.ts`) : depuis la fiche d'une sortie avec FIT ou tracé (hors tapis)
   et le bilan d'une course passée (`?objectif=` : points de passage du GPX pour les tronçons). « Tracés identiques » (`findSameCourse` sur
   `routes.json`, préfiltre distance et départ à 30 km ; filtres « Courses seulement », « Portions communes », proposées d'office quand aucune sortie ne suit tout le parcours ; GPX de

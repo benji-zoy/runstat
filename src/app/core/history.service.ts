@@ -4,6 +4,7 @@ import { PeriodService } from './period.service';
 import { ScienceService, strengthOf } from './science.service';
 import { GoalEvaluation } from './goals';
 import { ConfidencePoint, PredictionPoint, confidenceDates, confidencePoint, currentPoint, predictionPoint } from './history';
+import { RaceCheck, countsAsTest, raceCheck } from './model-accuracy';
 import { goalPlanned, planOf } from './plan';
 import { isoDay } from './stats';
 
@@ -54,6 +55,17 @@ export class HistoryService {
       confidenceDates(g, this.today).map((d) => [key + isoDay(d), () => confidencePoint(g, d, acts, types, athlete, health, plannedAt(d), thr, strength, strengthOf(sessions))]),
     );
     return points && [...points.filter((p): p is ConfidencePoint => p !== null), currentPoint(e, this.today)];
+  }
+
+  /** Ce que chaque modèle annonçait la veille de chaque course courue à fond, face au temps réel (officiel, sinon puce, sinon montre) */
+  raceChecks(): RaceCheck[] | null {
+    const [acts, types, athlete] = this.fresh();
+    const chip = this.sci.chip();
+    const checks = this.read<RaceCheck | null>(acts.filter((a) => countsAsTest(a, types, athlete)).map((a) => {
+      const sec = a.result?.officialSec ?? chip.get(a.id) ?? a.durationSec;
+      return [`m|${a.id}|${sec}`, () => raceCheck(a, sec, acts, types, athlete)];
+    }));
+    return checks && checks.filter((c) => c !== null);
   }
 
   /** Données du calcul ; le cache est vidé quand elles changent (synchro, saisie) */

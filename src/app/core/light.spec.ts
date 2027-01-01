@@ -28,34 +28,34 @@ describe('dayLight', () => {
   it('vert, avec sa raison en une phrase', () => {
     const l = light({ health: health({}), acts: steady([run(1, { rpe: 3, legs: 'light' })]) })!;
     expect(l.label).toBe('Feu vert');
-    expect(l.reason).toBe('Bonne nuit, jambes légères : séance normale.');
+    expect(l.reason).toBe('Séance normale : bonne nuit, jambes légères.');
   });
   it('sans santé, la fraîcheur suffit ; sans séance, pas de « séance normale »', () => {
     const l = light({ kind: null })!;
     expect(l.freshOnly).toBe(true);
     expect(l.color).toBe('green');
-    expect(l.reason).toBe('Rien ne freine : journée normale.');
+    expect(l.reason).toBe('Journée normale : rien ne te freine.');
   });
   it('orange sur un signal, rouge quand ils se cumulent', () => {
-    expect(light({ acts: steady([run(1, { legs: 'heavy' })]) })).toMatchObject({ color: 'orange', reason: 'Jambes lourdes hier : allège la séance.' });
+    expect(light({ acts: steady([run(1, { legs: 'heavy' })]) })).toMatchObject({ color: 'orange', reason: 'Allège la séance : jambes lourdes hier.' });
     expect(light({ acts: steady([run(1, { legs: 'empty', rpe: 8 })]) })!.color).toBe('red');
     expect(light({ health: health({ hrv: 30 }) })!.color).toBe('red');
   });
   it('ignore une santé de plus de trois jours', () => {
     expect(light({ health: health({ hrv: 30 }, 5) })!.freshOnly).toBe(true);
   });
-  it('après une coupure : bonne fraîcheur si une séance est prévue, reprise en douceur sinon', () => {
+  it('après une coupure : peu de fatigue si une séance est prévue, reprise en douceur sinon', () => {
     const acts = steady().filter((a) => a.date < isoDay(addDays(today, -16)));
-    expect(light({ acts })!.reason).toBe('Bonne fraîcheur : séance normale.');
-    expect(light({ acts, kind: null })!.reason).toBe('Tu as levé le pied : reprends en douceur.');
+    expect(light({ acts })!.reason).toBe('Séance normale : peu de fatigue accumulée.');
+    expect(light({ acts, kind: null })!.reason).toBe('Reprends en douceur : tu as levé le pied.');
   });
 });
 
 describe('noteSignals', () => {
   const s = (...acts: Activity[]) => noteSignals(acts, types, today);
   it('une gêne isolée pèse peu, une gêne qui revient beaucoup', () => {
-    expect(s(run(1, { pain: 'knee' }))).toMatchObject({ strong: [], weak: ['gêne au genou ou au tibia notée hier'] });
-    expect(s(run(5, { pain: 'knee' }), run(1, { pain: 'knee' }))!.strong).toEqual(['gêne au genou ou au tibia qui revient']);
+    expect(s(run(1, { pain: 'knee' }))).toMatchObject({ strong: [], weak: ['gêne au genou notée hier'] });
+    expect(s(run(5, { pain: 'knee' }), run(1, { pain: 'knee' }))!.strong).toEqual(['gêne au genou qui revient']);
   });
   it('seule la dernière note compte, trois jours au plus', () => {
     expect(s(run(2, { pain: 'foot' }), run(1, { rpe: 4 }))).toMatchObject({ strong: [], weak: [] });

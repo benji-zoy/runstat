@@ -2,6 +2,7 @@ import { Activity, Athlete, Goal } from './models';
 import { evaluateGoal, goalContext } from './goals';
 import { classifyAll } from './science';
 import { raceDebrief } from './debrief';
+import { recoveryDays } from './plan-checks';
 
 const ath: Athlete = { hrMax: 195, hrRest: 50, sex: 'M', weightKg: 70, heightCm: 175, birthday: '1990-01-01' };
 
@@ -41,6 +42,10 @@ describe('bilan de course', () => {
     expect(d.targetGap).toBe(total - 6 - 5640);
     expect(d.predictedGap).toBeCloseTo(d.official - e.predicted, 6);
     expect(d.previous?.name).toBe('Semi des Collines 2025');
+  });
+
+  it('conseille la même récupération que le plan d’entraînement', () => {
+    expect(d.lessons.join(' ')).toContain(`pendant environ ${recoveryDays(goal.distanceKm)} jours`);
   });
 
   it('sans temps puce, prend le temps officiel du classement saisi plutôt que la montre', () => {

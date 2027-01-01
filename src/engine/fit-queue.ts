@@ -31,7 +31,7 @@ export function fitQueue<T extends QueueActivity>(activities: T[], have: Set<str
   const quality = (a: T) =>
     !race(a) && !long(a) &&
     (a.journal?.type ? a.journal.type === 'interval' || a.journal.type === 'tempo' : (a.anaerobicTE ?? 0) >= 3 || ['Threshold', 'VO2 Max', 'Anaerobic', 'Tempo'].includes(a.focus ?? '') ||
-      /vma|fraction|intervalle|seuil|tempo|\d+ ?x ?\d/i.test(a.name));
+      /vma|fraction|intervalle|seuil|tempo|\d+ ?[x×] ?\d/i.test(a.name));
   const groups = { race: todo.filter(race), long: todo.filter(long), quality: todo.filter(quality) };
   const used = new Set([...groups.race, ...groups.long, ...groups.quality].map((a) => a.id));
   return { ...groups, rest: todo.filter((a) => !used.has(a.id)) };

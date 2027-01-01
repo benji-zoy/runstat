@@ -3,8 +3,11 @@
 
 export const LEGS = ['light', 'normal', 'heavy', 'empty'] as const;
 export type Legs = (typeof LEGS)[number];
-/** Zone d'une gêne ; absente = aucune douleur */
-export const PAINS = ['foot', 'knee', 'hip'] as const;
+/**
+ * Zone d'une gêne, du pied au dos ; absente = aucune douleur. Avant l'ajout des autres zones, `knee` se lisait « Genou, tibia » et
+ * `hip` « Hanche, dos » : ces notes se lisent désormais genou et hanche.
+ */
+export const PAINS = ['foot', 'achilles', 'calf', 'shin', 'knee', 'thigh', 'hip', 'back'] as const;
 export type Pain = (typeof PAINS)[number];
 /** Mêmes types que la classification automatique (core/science.ts) */
 export const RUN_TYPES = ['race', 'interval', 'tempo', 'long', 'trail', 'recovery', 'easy'] as const;

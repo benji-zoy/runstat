@@ -57,9 +57,25 @@ export interface CourseMatch {
 
 /** Moyenne des distances au tracé de `ref` des points de `other`, parcourus dans l'ordre, et part du tracé de `ref` couverte */
 function follow(ref: Path, other: Path, radius: number): { mean: number; reach: number } {
-  const p = projectMonotone(ref, other.x, other.y, { startSpan: radius + 200 });
+  const p = projectMonotone(ref, other.x, other.y, { startSpan: radius + 200, maxSum: MEAN_DISTANCE * other.x.length });
+  if (p.d.length < other.x.length) return { mean: Infinity, reach: 0 };
   const mean = p.d.reduce((a, b) => a + Math.min(b, 1000), 0) / Math.max(1, p.d.length);
   return { mean, reach: (p.s[p.s.length - 1] - ref.s[0]) / Math.max(1, pathLength(ref)) };
+}
+
+/**
+ * Rejet rapide : la distance à la boîte englobante de `ref` ne dépasse jamais la distance à son tracé, donc une moyenne déjà
+ * au-dessus du seuil suffit à écarter deux boucles parties du même endroit vers des directions différentes.
+ */
+function outside(ref: Path, other: Path): boolean {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const x of ref.x) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x));
+  for (const y of ref.y) (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y));
+  let sum = 0;
+  for (let k = 0; k < other.x.length; k++) {
+    sum += Math.min(1000, Math.hypot(Math.max(x0 - other.x[k], 0, other.x[k] - x1), Math.max(y0 - other.y[k], 0, other.y[k] - y1)));
+  }
+  return sum >= MEAN_DISTANCE * other.x.length;
 }
 
 const longest = (a: CourseTrack, b: CourseTrack) => Math.max(a.distanceKm, b.distanceKm);
@@ -78,6 +94,7 @@ export function sameCourse(a: CourseTrack, b: CourseTrack): number | null {
   if (!startsNear(a, b) || !distanceClose(a, b)) return null;
   const frame = frameAt(a.route[0][0], a.route[0][1]);
   const pa = toPath(frame, a.route), pb = toPath(frame, b.route);
+  if (outside(pa, pb) || outside(pb, pa)) return null;
   const radius = startRadius(longest(a, b));
   const ab = follow(pa, pb, radius);
   if (ab.mean >= MEAN_DISTANCE || ab.reach < 0.9) return null;

@@ -51,7 +51,7 @@ export function yearInReview(today: Date): number | null {
 }
 
 export interface BlocksVerdict {
-  /** « 3 blocs sur 3 à l'allure » */
+  /** « Bonne allure 3 fois sur 3 » */
   title: string;
   /** Allure moyenne des blocs faits (s/km) */
   pace: number;
@@ -75,10 +75,10 @@ export function blocksVerdict(match: Pick<SessionMatch, 'completion'> | null): B
   const first = done[0], end = done.at(-1)!;
   const gap = end.pace - first.pace;
   return {
-    title: `${ok} bloc${ok > 1 ? 's' : ''} sur ${judged.length} ${byPace ? 'à l’allure' : 'dans la cible'}`,
+    title: `${byPace ? 'Bonne allure' : 'Bonne intensité'} ${ok} fois sur ${judged.length}`,
     pace: m ? done.reduce((t, b) => t + b.sec, 0) / (m / 1000) : first.pace,
     last: same && done.length >= 2
-      ? `Dernier bloc à ${clock(Math.round(end.pace))} : ${gap <= -SAME_PACE ? 'tu as fini plus vite que tu n’as commencé' : gap >= SAME_PACE ? 'tu as ralenti sur la fin' : 'allure tenue jusqu’au bout'}.`
+      ? `Dernier effort à ${clock(Math.round(end.pace))} : ${gap <= -SAME_PACE ? 'tu as fini plus vite que tu n’as commencé' : gap >= SAME_PACE ? 'tu as ralenti sur la fin' : 'allure tenue jusqu’au bout'}.`
       : null,
   };
 }
