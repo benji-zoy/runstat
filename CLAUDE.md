@@ -553,6 +553,8 @@ travaillées : seuil, VO₂max, durabilité, spécifique, montée, descente en t
 longue, le D+, les km et le bloc à l'allure), expérience et sorties de nuit (trail), tenue en fin de sortie longue, régularité,
 récupération. Repères proportionnés à l'objectif face au niveau (`goalDemand` : ambition = chrono probable / chrono visé, « finir » =
 0,97 ; facteur ambition⁵ borné à [0,75 ; 1,5], d'après Tanda), dits en tête de la partie Préparation.
+« Finir » un 5 ou un 10 km sur route (`justFinish`) : ni volume ni qualités, mais « Courir assez longtemps » (plus longue sortie hors marche,
+80 % du temps de course, ou ce que le plan amène), régularité à 2 sorties par semaine et récupération.
 Projection sur le calendrier : seul ce qu'il dit est projeté (volumes, durées, nuit d'après le nom ; travail lu dans les étapes d'un
 plan importé, `plannedQualities`) ; une séance sans étapes (calendrier COROS) vaut la dose type de tes séances de même nature
 (`typicalRates`), le dénivelé aussi. Chaque critère porte `explain` (ce qu'il mesure, d'où vient sa cible), affiché dans « Comment la préparation pèse sur la

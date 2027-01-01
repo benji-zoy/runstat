@@ -21,6 +21,7 @@
  * des séances prévues (jours sans séance = repos), et le niveau et la préparation sur ce qu'elles apportent.
  */
 import { Activity, Athlete, Goal, Health, PlannedCalendar, PlannedSession } from './models';
+import { isEasy, parseSteps } from '../../engine/plan/plan';
 import {
   CriticalSpeed, ExponentEstimate, Reference, SessionType, bestEfforts, criticalSpeed, heatPenalty, kmEffort, goalKmEffort,
   officialDistance, raceDistance, personalExponentFromRaces, references, riegel, tanda, tandaPace, timeForVdot, vickers, efficiency, isComparableEasy,
@@ -983,6 +984,14 @@ function qualityItems(
   return items;
 }
 
+/** Finir un 5 ou un 10 km sur route : il faut pouvoir courir assez longtemps, ni seuil ni VO₂max */
+const justFinish = (g: Goal) => g.kind === 'road' && !g.targetSec && g.distanceKm <= 10.5;
+/** Part du temps de course à savoir courir d'affilée avant le jour J */
+const FINISH_SHARE = 0.8;
+/** Plus lent que 9 min/km sur route : surtout de la marche */
+const WALK_PACE = 540;
+const walkRun = (x: PlannedSession) => !!x.steps && !!parseSteps(x.steps)?.some((p) => 'repeat' in p && p.steps.every(isEasy));
+
 function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: number): ReadinessItem[] {
   // Cibles proportionnées à l'exigence de l'objectif (chrono visé face au niveau)
   const { factor } = goalDemand(goal, baseSec);
@@ -1008,13 +1017,31 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const weekly = window(42).reduce((s, a) => s + a.distanceKm, 0) / 6;
   const volTarget = Math.round(factor * (goal.kind === 'trail' ? Math.min(100, 0.75 * goal.distanceKm) : Math.min(80, Math.max(25, 1.7 * goal.distanceKm))));
   const reachable = reachableVolume(weekly, weeksLeft);
+  const finish = justFinish(goal);
+  if (finish) {
+    const need = FINISH_SHARE * baseSec;
+    const longest = window(42).filter((a) => a.durationSec / a.distanceKm <= WALK_PACE).reduce((m, a) => Math.max(m, a.durationSec), 0);
+    const ahead = usePlan ? beforeTaper.filter((x) => !walkRun(x)).reduce((m, x) => Math.max(m, x.durationSec ?? 0), 0) : null;
+    const minutes = (sec: number) => `${Math.round(sec / 60)} min`;
+    items.push({
+      label: 'Courir assez longtemps',
+      value: minutes(longest),
+      target: minutes(need),
+      score: clamp(longest / need),
+      projected: clamp((ahead === null ? longest * 1.1 ** weeksLeft : longest + f * Math.max(0, ahead - longest)) / need),
+      ...(ahead ? { planned: `${minutes(ahead)} pour la plus longue, d'ici le ${shortDate(deadline)}` } : {}),
+      weight: 70,
+      leverLabel: 'Allonger une sortie par semaine',
+      advice: Math.max(longest, ahead ?? 0) >= need || !weeksLeft ? null : `Allonge une sortie de 5 min à la fois, en aisance, jusqu'à ${minutes(need)}.`,
+    });
+  }
   // Volume des 6 semaines qui précèdent l'affûtage : sorties faites dans cette fenêtre + séances prévues
   const prepFrom = addDays(deadline, -42).getTime();
   const plannedWeekly = usePlan
     ? (ctx.acts.filter((a) => dayMs(a.date) > prepFrom).reduce((s, a) => s + a.distanceKm, 0)
       + f * beforeTaper.filter((x) => dayMs(x.date) > prepFrom).reduce((s, x) => s + (x.distanceKm ?? 0), 0)) / 6
     : null;
-  items.push({
+  if (!finish) items.push({
     label: 'Volume',
     value: `${fr(weekly)} km/sem`,
     target: `${fr(volTarget)} km/sem`,
@@ -1034,7 +1061,7 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   });
 
   // Qualités travaillées (sortie longue, dénivelé, allure, seuil…) : une grille par course, avec le plan s'il couvre la préparation
-  items.push(...qualityItems(goal, ctx, baseSec, factor, deadline, usePlan ? beforeTaper : null, f, weeksLeft, weekly));
+  if (!finish) items.push(...qualityItems(goal, ctx, baseSec, factor, deadline, usePlan ? beforeTaper : null, f, weeksLeft, weekly));
 
   if (goal.kind === 'trail') {
     const ke = goalKmEffort(goal);
@@ -1108,16 +1135,17 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
     }
   }
 
-  // Régularité : semaines (glissantes) avec au moins 3 sorties sur les 8 dernières
+  // Régularité : semaines (glissantes) avec au moins 3 sorties (2 pour finir un 5 ou un 10 km) sur les 8 dernières
+  const often = finish ? 2 : 3;
   let regular = 0;
   for (let w = 0; w < 8; w++) {
     const n = ctx.acts.filter((a) => age(a) >= w * 7 && age(a) < (w + 1) * 7).length;
-    if (n >= 3) regular++;
+    if (n >= often) regular++;
   }
   items.push({
     label: 'Régularité',
     value: `${regular} sem. sur 8`,
-    target: '7 sem. à 3 sorties',
+    target: `7 sem. à ${often} sorties`,
     score: clamp(regular / 7),
     projected: clamp(regular / 7),
     weight: goal.kind === 'trail' ? 10 : 15,
@@ -1151,10 +1179,11 @@ function readiness(goal: Goal, ctx: GoalContext, baseSec: number, daysLeft: numb
   const amb = factor === 1 ? '' : `, puis × ${fr(factor, 2)} (exigence de l'objectif)`;
   const explain = (label: string): string => {
     if (label === 'Volume') return `Kilomètres par semaine sur les 6 dernières semaines. Cible : ${goal.kind === 'trail' ? '0,75 × la distance de la course, 100 km au plus' : '1,7 × la distance de la course, entre 25 et 80 km'}${amb}.`;
+    if (label === 'Courir assez longtemps') return `Ta plus longue sortie des 6 dernières semaines, hors marche. Cible : ${Math.round(FINISH_SHARE * 100)} % du temps que la course devrait te prendre. Pour finir, c'est ce qui compte le plus : ni seuil ni VO₂max.`;
     if (label === 'Expérience') return 'Ton plus gros effort en km-effort (distance + D+/100 + D−/300) face à la course. Cible : 75 % de son km-effort. Ne dépend pas du chrono visé.';
     if (label === 'Sorties de nuit') return 'Sorties commencées entre 20 h et 5 h sur 16 semaines, quand la course passe la nuit. Cible : 2.';
     if (label.startsWith('Tenue')) return 'Perte d\'efficacité (vitesse / FC) entre le début et la fin de tes 5 dernières sorties longues régulières et comparables. Tolérance : 2,5 % par heure de sortie, seul l\'excédent est pénalisé.';
-    if (label === 'Régularité') return 'Semaines avec au moins 3 sorties parmi les 8 dernières. Cible : 7.';
+    if (label === 'Régularité') return `Semaines avec au moins ${often} sorties parmi les 8 dernières. Cible : 7.`;
     if (label === 'Récupération') return 'VFC et FC de repos face à ta base, et sommeil moyen des derniers jours. Cible : base, 7 h.';
     return '';
   };

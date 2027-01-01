@@ -503,6 +503,25 @@ describe('confiance projetée au jour J', () => {
     expect(Math.abs(sec(time) / 10 - sec(pace))).toBeLessThan(1);
   });
 
+  it('finir un 5 km : jugé sur la durée courue d’affilée, ni seuil ni VO₂max ; la marche ne compte pas', () => {
+    const today = new Date(2026, 2, 2);
+    const day = (n: number) => new Date(Date.UTC(2026, 2, 2 + n)).toISOString().slice(0, 10);
+    const past = (min: number) => Array.from({ length: 24 }, (_, i) => run(day(-1 - Math.floor(i * 3.5)), min / 7.5, min * 60, { trainingLoad: 25 }));
+    const finish: Goal = { id: '5-km-du-lac', name: '5 km du Lac', date: day(42), distanceKm: 5, kind: 'road' };
+    const plan = (min: number, steps: string): PlannedCalendar => ({ source: 'coros', fetchedAt: day(0) + 'T08:00:00Z', from: day(0), to: finish.date,
+      sessions: [3, 10, 17, 24, 31, 36].map((n) => ({ date: day(n), name: 'Footing', kind: 'easy', distanceKm: min / 7.5, durationSec: min * 60, load: null, steps })) });
+    const at = (min: number, calendar: PlannedCalendar | null = null) => {
+      const acts = [run(day(-95), 5, 2250, { name: '5 km de la Forêt 2025', avgHr: 175 }), ...past(min).reverse()];
+      return evaluateGoal(finish, goalContext(finish, acts, classifyAll(acts, ath), ath, today, {}, null, calendar), today, acts)!;
+    };
+    const fit = at(30);
+    expect(fit.readiness.map((i) => i.label)).toEqual(['Courir assez longtemps', 'Régularité']);
+    expect(fit.verdict.label).toBe('Prêt');
+    expect(at(12).index).toBeLessThan(60);
+    expect(at(12, plan(30, "30' Z2")).index).toBeGreaterThan(at(12).index + 15);
+    expect(at(12, plan(30, "10×(2' Z2 / 1' Z1)")).index).toBe(at(12).index);
+  });
+
   it('dit quand le plan n’apporte rien, et ce qui lui manque', () => {
     const item = (label: string, weight: number, projected: number, reachable: number) => ({ label, weight, projected, reachable }) as never;
     const e = { index: 42, probability: 0.42, withoutPlan: { index: 43, probability: 0.43, predicted: 1 }, readiness: [item('Volume', 25, 0.5, 0.9), item('Seuil', 20, 0.4, 0.8), item('Régularité', 15, 1, 1)] };
