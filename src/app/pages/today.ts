@@ -2,7 +2,6 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Router, RouterLink } from '@angular/router';
 import { sessionKey } from '../../engine/plan/links';
 import { SessionMatch, weekOf } from '../../engine/plan/match';
-import { plannedWork } from '../../engine/plan/structure';
 import { currentCycle } from '../core/cycle';
 import { DataService } from '../core/data.service';
 import { EntriesService } from '../core/entries.service';
@@ -15,6 +14,7 @@ import { PlannedSession } from '../core/models';
 import { PeriodService } from '../core/period.service';
 import { alignSteps } from '../core/plan-slots';
 import { doneSteps, isRunning, planWeek, planWeekNumber, planWeekStarts, plannedBlocks, sessionLink } from '../core/plan-view';
+import { TERMS, nameInWords, withWork } from '../core/plain-words';
 import { PwaService } from '../core/pwa.service';
 import { yearRecords } from '../core/recap-stats';
 import { ScienceService } from '../core/science.service';
@@ -28,6 +28,7 @@ import { MorphDirective } from '../ui/motion';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
 import { StaleBannerComponent } from '../ui/stale-banner';
+import { TermComponent } from '../ui/term';
 import { WeekStripComponent, weekDays } from '../ui/week-strip';
 
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -42,7 +43,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   selector: 'app-today',
   imports: [
     RouterLink, IconComponent, MorphDirective, PlanWizardComponent, PlanBlocksComponent, SessionHintsComponent, StaleBannerComponent,
-    TodayOverviewComponent, WeekStripComponent,
+    TermComponent, TodayOverviewComponent, WeekStripComponent,
   ],
   template: `
     <header class="page-head lanes">
@@ -65,7 +66,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
           @case ('after') {
             @if (done(); as d) {
               <section class="card">
-                <div class="head"><h2 class="kicker">{{ d.kicker }}</h2>
+                <div class="head"><h2 class="kicker">@if (d.help; as h) { <app-term [term]="h">{{ d.kicker }}</app-term> } @else { {{ d.kicker }} }</h2>
                   @if (d.pill; as p) { <span class="pill" [attr.data-tone]="p.tone">@if (p.tone === 'good') { <app-icon name="check" /> }{{ p.text }}</span> }
                 </div>
                 <p class="display title">{{ d.title }}</p>
@@ -104,12 +105,12 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               @if (moment() === 'stale') {
                 <!-- La forme d'aujourd'hui n'est pas connue : pas de feu -->
               } @else if (sci.light(); as l) {
-                <div class="light" [attr.data-color]="l.color"><i aria-hidden="true"></i><div><b>{{ l.label }}</b><span>{{ l.reason }}</span></div></div>
+                <div class="light" [attr.data-color]="l.color"><i aria-hidden="true"></i><div><b>{{ l.label }}</b><span>{{ l.reason }}@if (l.reason.includes('VFC')) { <app-term [term]="TERMS.hrv"><span class="sr-only">VFC : explication</span></app-term> }</span></div></div>
               }
               @for (s of todo(); track s.key; let first = $first) {
                 <div class="session" [class.more]="!first">
                   <h2 class="kicker">{{ first ? 'Séance du jour' : 'Aussi aujourd’hui' }}</h2>
-                  <p class="display title">{{ s.p.name }}</p>
+                  <p class="display title">{{ nameInWords(s.p.name) }}</p>
                   @if (s.line) { <p class="line">{{ s.line }}</p> }
                   @if (s.slots; as slots) { <app-plan-blocks [slots]="slots" [bare]="true" /> }
                   <app-session-hints [session]="s.p" />
@@ -188,10 +189,10 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
             <a class="race-id" [routerLink]="['/courses', e.goal.id]" [appMorph]="'goal:' + e.goal.id">
               <span class="display days">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
               <span class="who"><b>{{ e.goal.name }}</b>
-                <span class="muted small">{{ fmtRace(e.goal.date) }} · {{ e.goal.targetSec ? 'objectif ' + clock(e.goal.targetSec) : 'niveau probable ' + clock(e.predicted) }}</span></span>
+                <span class="muted small">{{ fmtRace(e.goal.date) }} · {{ e.goal.targetSec ? 'objectif ' + clock(e.goal.targetSec) : 'temps probable ' + clock(e.predicted) }}</span></span>
             </a>
             @if (e.probability !== null) { <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div> }
-            <div class="head small"><span class="muted">@if (e.probability !== null) { <b>{{ confidence(e) }}</b> de confiance } @else { {{ note(e) }} }</span>
+            <div class="head small"><span class="muted">@if (e.probability !== null) { <b>{{ confidence(e) }}</b> de chances de réussir } @else { {{ note(e) }} }</span>
               @if (sci.frozen()) { <span class="muted strong-s">{{ frozenAt(sci.asOf()) }}</span> } @else { <span class="strong-s" [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</span> }
             </div>
           </section>
@@ -277,6 +278,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     .light[data-color='red'] { --lamp: var(--critical); }
     .light i { flex: none; width: 24px; height: 24px; border: 4px solid color-mix(in srgb, var(--surface-1) 75%, transparent); border-radius: 50%; background: var(--lamp); }
     .light div { display: grid; gap: 0.1rem; }
+    .light app-term { margin-block: -6px; vertical-align: middle; }
     .light span { font-size: var(--fs-s); color: var(--text-secondary); }
 
     .session { display: grid; gap: 0.6rem; }
@@ -343,6 +345,8 @@ export class TodayPage {
 
   protected readonly SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   protected readonly num = num;
+  protected readonly TERMS = TERMS;
+  protected readonly nameInWords = nameInWords;
   protected readonly clock = clock;
   protected readonly frozenAt = frozenAt;
   protected readonly confidence = confidenceText;
@@ -422,12 +426,11 @@ export class TodayPage {
       .sort((a, b) => Number(a.p.kind === 'strength') - Number(b.p.kind === 'strength'))
       .map(({ p, key }) => {
         const blocks = plannedBlocks(p, easyPace, this.sci.athlete().hrMax);
-        const target = plannedWork(p.steps)?.find((w) => w.pace)?.pace;
         return {
           p, key,
           link: m ? sessionLink(m, key) : null,
           slots: blocks && blocks.length > 1 ? alignSteps(blocks, null, []) : null,
-          line: [what(p), target ? `blocs à ${target[0] === target[1] ? pace(target[0]) : `${pace(target[0])}-${pace(target[1])}`} /km` : null].filter(Boolean).join(' · '),
+          line: withWork(what(p), p),
         };
       });
   });
@@ -463,22 +466,24 @@ export class TodayPage {
     const race = this.sci.raceReview(a)?.review;
     if (race) {
       const pill = race.record?.best ? { text: 'Record', tone: 'good' } : null;
-      return { ...base, slots: null, kicker: 'Course', pill, title: race.headline, text: race.record?.text ?? race.predicted?.text ?? race.recovery };
+      return { ...base, slots: null, kicker: 'Course', help: null, pill, title: race.headline, text: race.record?.text ?? race.predicted?.text ?? race.recovery };
     }
     const blocks = blocksVerdict(match);
+    const purpose = this.sci.purpose(a);
     const review = this.sci.runReview(a);
     const off = review?.fix.some((f) => f.id === 'easy-fast' || f.id === 'reps-fast' || f.id === 'plan');
     const best = off ? review!.fix[0] : (review?.keep[0] ?? review?.fix[0]);
     const global = match?.completion?.global;
     const pill = !match ? (this.hasPlan() ? { text: 'Non prévue', tone: 'neutral' } : null)
-      : off || (global != null && global < 80) ? { text: 'Adaptée', tone: 'warning' }
+      : off || (global != null && global < 80) ? { text: 'Différente du prévu', tone: 'warning' }
       : global != null ? { text: 'Dans la cible', tone: 'good' } : null;
     return {
       ...base, pill,
-      ...(blocks ? { pace: pace(blocks.pace), paceLabel: 'allure des blocs' } : {}),
-      kicker: this.sci.purpose(a).label,
+      ...(blocks ? { pace: pace(blocks.pace), paceLabel: 'allure des efforts' } : {}),
+      kicker: purpose.label,
+      help: blocks?.last || best ? { title: purpose.label, text: purpose.text } : null,
       title: blocks?.title ?? best?.text ?? 'Sortie faite',
-      text: blocks?.last ?? (best ? `${capital(best.proof)}.` : this.sci.purpose(a).text),
+      text: blocks?.last ?? (best ? `${capital(best.proof)}.` : purpose.text),
     };
   });
 
@@ -501,7 +506,7 @@ export class TodayPage {
     const date = isoDay(addDays(this.today, 1));
     const list = this.sci.upcomingPlanned().filter((s) => s.date === date);
     const run = list.find((s) => s.kind !== 'strength') ?? list[0];
-    return run ? { title: run.name, line: what(run), rest: false } : { title: 'Repos', line: this.next()?.text ?? '', rest: true };
+    return run ? { title: nameInWords(run.name), line: withWork(what(run), run), rest: false } : { title: 'Repos', line: this.next()?.text ?? '', rest: true };
   });
 
   // --- Semaine ------------------------------------------------------------
@@ -547,7 +552,7 @@ export class TodayPage {
   protected readonly nextWeek = computed(() => {
     const w = this.weekAt(isoDay(addDays(parseDay(this.monday), 7)));
     if (!w?.rings.sessions.max) return null;
-    const keys = w.sessions.filter((s) => s.isKey).slice(0, 3).map((s) => s.name);
+    const keys = w.sessions.filter((s) => s.isKey).slice(0, 3).map((s) => nameInWords(s.name));
     return {
       title: nextWeekTitle({ km: w.rings.km.max, sessions: w.rings.sessions.max }, this.week()?.rings.km.max ?? 0),
       line: [w.phase, ...keys].filter(Boolean).join(' · '),
@@ -585,4 +590,4 @@ export class TodayPage {
 /** « 58 min · 10,7 km » */
 const what = (p: PlannedSession) => [p.durationSec ? duration(p.durationSec) : null, p.distanceKm ? `${num(p.distanceKm, 1)} km` : null].filter(Boolean).join(' · ');
 /** « Footing · 45 min », sans répéter une durée déjà dans le nom */
-const short = (p: PlannedSession) => (/\d/.test(p.name) || !p.durationSec ? p.name : `${p.name}, ${duration(p.durationSec)}`);
+const short = (p: PlannedSession) => (/\d/.test(p.name) || !p.durationSec ? nameInWords(p.name) : `${p.name}, ${duration(p.durationSec)}`);
