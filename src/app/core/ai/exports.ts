@@ -637,7 +637,7 @@ export function planExport(e: GoalEvaluation, input: AiInput, opts: AiOptions, r
   levelSection(doc, input, opts, input.today, true);
   trainingSection(doc, input, { ...opts, detail: 'full' }, input.today);
   doc.p(habitsLine(input, input.today));
-  followSection(doc, input.follow);
+  followSection(doc, input.follow, opts.health);
   keySessions(doc, input, input.today, opts.detail === 'full' ? 12 : 6);
   const year = weeks(input.acts, input.types, input.today, 52);
   const peak = year.reduce((m, w) => (w.km > m.km ? w : m), year[0]);
@@ -737,7 +737,7 @@ export function planAdjustExport(name: string, plan: TrainingPlan, input: AiInpu
   doc.p(input.follow
     ? 'Ce tableau compare les jours ; le suivi ci-dessous associe chaque séance à la sortie qui la réalise, même faite un autre jour de la semaine.'
     : 'Le rapprochement est fait par jour seulement : une séance faite un autre jour apparaît comme manquée puis comme sortie en plus.');
-  followSection(doc, input.follow);
+  followSection(doc, input.follow, opts.health);
 
   athleteSection(doc, input, opts);
   healthSection(doc, input, opts, input.today);
@@ -943,7 +943,7 @@ export function profileExport(input: AiInput, opts: AiOptions, matrix: RunnerMat
     ]);
   }
 
-  followSection(doc, input.follow);
+  followSection(doc, input.follow, opts.health);
 
   // Habitudes et volume par année
   doc.h(2, 'Habitudes');

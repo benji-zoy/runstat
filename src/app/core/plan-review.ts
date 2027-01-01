@@ -16,6 +16,8 @@ export interface ReviewFinding {
   text: string;
   /** Le chiffre qui le prouve */
   proof: string;
+  /** La même preuve sans le motif saisi par la personne (donnée de santé), pour un export sans la santé */
+  proofNoReason?: string;
 }
 
 export type FindingId =
@@ -195,9 +197,10 @@ export function planReview(i: ReviewInput): PlanReview {
     const planKm = plannedKm(i.match.sessions.filter((s) => prev(s.date)));
     const tired = m.reason && FATIGUE.test(m.reason);
     if (tired || (planKm >= 10 && doneKm >= 1.2 * planKm)) {
+      const proof = (why: string) => `${m.name} du ${when(m.date)}${why}, après ${fr(doneKm)} km sur ${fr(planKm)} prévus les 7 jours d'avant`;
       fix.push({
         rank: 4, id: 'missed-after-load', text: 'Séance manquée après une semaine chargée : allège la semaine d\'avant',
-        proof: `${m.name} du ${when(m.date)}${tired ? ` (« ${m.reason} »)` : ''}, après ${fr(doneKm)} km sur ${fr(planKm)} prévus les 7 jours d'avant`,
+        ...(tired ? { proof: proof(` (« ${m.reason} »)`), proofNoReason: proof('') } : { proof: proof('') }),
       });
       break;
     }
@@ -341,4 +344,4 @@ function median(xs: number[]): number | null {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 const trim = (xs: (ReviewFinding & { rank: number })[]): ReviewFinding[] =>
-  xs.sort((a, b) => a.rank - b.rank).slice(0, MAX_FINDINGS).map(({ id, text, proof }) => ({ id, text, proof }));
+  xs.sort((a, b) => a.rank - b.rank).slice(0, MAX_FINDINGS).map(({ rank, ...f }) => f);

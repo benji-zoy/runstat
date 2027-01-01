@@ -34,7 +34,7 @@ export class AiExportService {
   private readonly today = inject(PeriodService).today;
 
   /** La santé n'est proposée que si l'instance en a : mesurée (source choisie et données présentes) ou ressenti saisi */
-  readonly hasHealth = computed(() => this.measured() || this.store.activities().some((a) => hasFeeling(a.journal)));
+  readonly hasHealth = computed(() => this.measured() || this.store.activities().some((a) => hasFeeling(a.journal)) || !!this.store.data()?.planLinks?.links.some((l) => l.reason));
   private readonly measured = computed(() => this.sci.sources().health !== 'none' && !!this.store.data()?.health && Object.keys(this.store.data()!.health!.days).length > 0);
 
   private readonly input = computed<AiInput>(() => ({

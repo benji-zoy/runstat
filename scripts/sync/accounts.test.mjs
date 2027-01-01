@@ -232,11 +232,11 @@ test('API : cartes de coureur de B (validées, cloisonnées)', async () => {
 
 test('API : note de sortie et chaussures de B (validées, cloisonnées, note vide effacée)', async () => {
   const put = (path, body) => api('tailnet', path, { login: 'bob@exemple.fr', method: 'PUT', body });
-  const note = { rpe: 7, legs: 'normal', note: 'Vent de face', type: 'tempo' };
+  const note = { rpe: 7, legs: 'normal', pain: 'calf', note: 'Vent de face', type: 'tempo' };
   assert.deepEqual((await json(await put('/api/run-notes/482913', note))).body.saved, note);
   assert.deepEqual(JSON.parse(readFileSync(raw('bob', 'run-notes/482913.json'), 'utf8')), note);
   assert.deepEqual((await json(await api('tailnet', '/api/run-notes/482913', { login: 'alice@exemple.fr' }))).body, {});
-  for (const bad of [{ rpe: 11 }, { rpe: 6.5 }, { legs: 'molles' }, { type: 'sieste' }, { note: 'x'.repeat(501) }, { autre: 1 }]) assert.equal((await put('/api/run-notes/482913', bad)).status, 400);
+  for (const bad of [{ rpe: 11 }, { rpe: 6.5 }, { legs: 'molles' }, { pain: 'coude' }, { type: 'sieste' }, { note: 'x'.repeat(501) }, { autre: 1 }]) assert.equal((await put('/api/run-notes/482913', bad)).status, 400);
   assert.equal((await put('/api/run-notes/..%2Fathlete', note)).status, 400);
   // « Aucune paire » choisi à la main
   assert.deepEqual((await json(await put('/api/run-notes/482913', { shoe: '-' }))).body.saved, { shoe: '-' });

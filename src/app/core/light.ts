@@ -1,5 +1,5 @@
-import type { Pain } from '../../engine/journal';
 import type { PlanKind } from '../../engine/plan/plan';
+import { PAIN_AT } from './feeling';
 import { STALE_DAYS, dataAge, daysBetween } from './freshness';
 import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from './health';
 import { freshnessState, pmc } from './insights';
@@ -29,12 +29,11 @@ export interface DayLightInput {
 }
 
 /** Une gêne notée deux fois dans ce délai (jours) revient : signal net */
-const PAIN_BACK_DAYS = 10;
+export const PAIN_BACK_DAYS = 10;
 /** Footing noté à partir de cette note : anormalement dur */
 export const HARD_EASY_RPE = 7;
 /** Nuit (min) à partir de laquelle elle compte comme bonne */
 const GOOD_NIGHT = 420;
-const PAIN_LABELS: Record<Pain, string> = { foot: 'au pied ou à la cheville', knee: 'au genou ou au tibia', hip: 'à la hanche ou au dos' };
 const LABELS: Record<LightColor, string> = { green: 'Feu vert', orange: 'Feu orange', red: 'Feu rouge' };
 
 const ago = (n: number) => (n === 0 ? 'aujourd’hui' : n === 1 ? 'hier' : `il y a ${n} jours`);
@@ -50,7 +49,7 @@ export function noteSignals(acts: Activity[], types: Map<string, SessionType>, t
   const strong: string[] = [], weak: string[] = [];
   if (pain) {
     const again = noted.slice(0, -1).some((a) => a.journal!.pain === pain && daysBetween(parseDay(a.date), today) <= PAIN_BACK_DAYS);
-    (again ? strong : weak).push(`gêne ${PAIN_LABELS[pain]} ${again ? 'qui revient' : `notée ${ago(days)}`}`);
+    (again ? strong : weak).push(`gêne ${PAIN_AT[pain]} ${again ? 'qui revient' : `notée ${ago(days)}`}`);
   }
   if (legs === 'empty') strong.push(`jambes vides ${ago(days)}`);
   else if (legs === 'heavy') weak.push(`jambes lourdes ${ago(days)}`);

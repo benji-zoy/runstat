@@ -108,6 +108,7 @@ export const ANALYSES: Analysis[] = [
   { id: 'influences', label: 'Ce qui influence ta forme', topic: 'recuperation' },
   { id: 'poids', label: 'Poids', topic: 'recuperation' },
   { id: 'fraicheur', label: 'Forme, fatigue et fraîcheur', topic: 'charge' },
+  { id: 'genes', label: 'Gênes notées', topic: 'charge' },
   { id: 'charge-semaine', label: 'Charge par semaine', topic: 'charge' },
   { id: 'monotonie', label: 'TRIMP, monotonie et contrainte', topic: 'charge', expert: true },
   { id: 'ratio', label: 'Ratio de charge', topic: 'charge' },
@@ -140,6 +141,7 @@ export const ANALYSES: Analysis[] = [
 
   { id: 'niveau-montre', label: 'Niveau et allure seuil de la montre', topic: 'potentiel', needs: 'corosFitness' },
   { id: 'predictions', label: 'Prédictions comparées', topic: 'potentiel' },
+  { id: 'fiabilite', label: 'Quel modèle a raison pour toi', topic: 'potentiel' },
   { id: 'exposant', label: 'Exposant de fatigue', topic: 'potentiel', expert: true },
   { id: 'preparation-marathon', label: 'Préparation marathon', topic: 'potentiel' },
   { id: 'dernier-marathon', label: 'Dernier marathon', topic: 'potentiel' },
