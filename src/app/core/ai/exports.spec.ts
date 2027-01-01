@@ -237,6 +237,10 @@ describe('export pour une IA', () => {
       expectPrivate(md);
     }
     expect(docs.adjust).toContain('Plan suivi : Marathon de Testville');
+    // Sans la santé, la séance sautée est dite, pas son motif (fatigue, gêne, maladie)
+    const noHealth = profileExport(withFollow, { ...summary, health: false }, null, []).markdown;
+    expect(noHealth).toContain('sautée volontairement');
+    expect(noHealth).not.toContain('nuit courte');
     // Sans plan suivi, rien de tout cela
     expect(planAdjustExport('X', plan, input, summary).markdown).not.toContain('Suivi du plan');
     expect(profileExport(input, summary, null, []).markdown).not.toContain('Suivi du plan');

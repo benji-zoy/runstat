@@ -54,8 +54,8 @@ describe('dayLight', () => {
 describe('noteSignals', () => {
   const s = (...acts: Activity[]) => noteSignals(acts, types, today);
   it('une gêne isolée pèse peu, une gêne qui revient beaucoup', () => {
-    expect(s(run(1, { pain: 'knee' }))).toMatchObject({ strong: [], weak: ['gêne au genou ou au tibia notée hier'] });
-    expect(s(run(5, { pain: 'knee' }), run(1, { pain: 'knee' }))!.strong).toEqual(['gêne au genou ou au tibia qui revient']);
+    expect(s(run(1, { pain: 'knee' }))).toMatchObject({ strong: [], weak: ['gêne au genou notée hier'] });
+    expect(s(run(5, { pain: 'knee' }), run(1, { pain: 'knee' }))!.strong).toEqual(['gêne au genou qui revient']);
   });
   it('seule la dernière note compte, trois jours au plus', () => {
     expect(s(run(2, { pain: 'foot' }), run(1, { rpe: 4 }))).toMatchObject({ strong: [], weak: [] });

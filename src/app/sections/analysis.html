@@ -500,6 +500,8 @@
     </div>
     <app-chart label="Forme, fatigue et fraîcheur" [config]="pmcChart()" style="--chart-h: 280px" />
     <app-chart [config]="tsbChart()" style="--chart-h: 150px" />
+    <h3 id="genes">Gênes notées</h3>
+    <app-pain-strip [days]="pmcDates()" />
     <details class="method">
       <summary>Méthode</summary>
       <p>Modèle de Banister (comme Strava « Fitness &amp; Freshness » ou TrainingPeaks) : la forme est la moyenne

@@ -108,6 +108,7 @@ export const ANALYSES: Analysis[] = [
   { id: 'influences', label: 'Ce qui influence ta forme', topic: 'recuperation' },
   { id: 'poids', label: 'Poids', topic: 'recuperation' },
   { id: 'fraicheur', label: 'Forme, fatigue et fraîcheur', topic: 'charge' },
+  { id: 'genes', label: 'Gênes notées', topic: 'charge' },
   { id: 'charge-semaine', label: 'Charge par semaine', topic: 'charge' },
   { id: 'monotonie', label: 'TRIMP, monotonie et contrainte', topic: 'charge', expert: true },
   { id: 'ratio', label: 'Ratio de charge', topic: 'charge' },
