@@ -15,7 +15,7 @@ import { parseDay } from './stats';
 export interface DayLight extends SessionLight {
   /** « Feu vert » */
   label: string;
-  /** « Bonne nuit, jambes légères : séance normale. » */
+  /** « Séance normale : bonne nuit, jambes légères. » */
   reason: string;
 }
 
@@ -83,12 +83,12 @@ export function dayLight(i: DayLightInput): DayLight | null {
   const good: string[] = [];
   if (health && dataAge(health.date, i.today)!.days <= 1 && (health.day.sleepMin ?? 0) >= GOOD_NIGHT) good.push('bonne nuit');
   if (notes?.lightLegs) good.push('jambes légères');
-  if (trained && (rested || fresh.label === 'Frais')) good.push(rested && !i.kind ? 'tu as levé le pied' : 'bonne fraîcheur');
-  if (hrv?.tone === 'good') good.push('VFC dans ta plage');
-  const parts = base.color === 'green' ? (good.length ? good.slice(0, 2) : ['rien ne freine']) : base.reasons.slice(0, 2);
+  if (trained && (rested || fresh.label === 'Frais')) good.push(rested && !i.kind ? 'tu as levé le pied' : 'peu de fatigue accumulée');
+  if (hrv?.tone === 'good') good.push('récupération dans tes habitudes');
+  const parts = base.color === 'green' ? (good.length ? good.slice(0, 2) : ['rien ne te freine']) : base.reasons.slice(0, 2);
   const advice = base.color === 'red' ? 'récupère d’abord'
     : base.color === 'orange' ? (i.kind ? 'allège la séance' : 'reste facile')
     : i.kind ? 'séance normale' : rested ? 'reprends en douceur' : 'journée normale';
-  const text = `${parts.join(', ')} : ${advice}.`;
+  const text = `${advice} : ${parts.join(', ')}.`;
   return { ...base, label: LABELS[base.color], reason: text.charAt(0).toUpperCase() + text.slice(1) };
 }

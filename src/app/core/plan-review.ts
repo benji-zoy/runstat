@@ -173,7 +173,7 @@ export function planReview(i: ReviewInput): PlanReview {
   });
   const top = peak as { d: string; r: number } | null;
   if (top && top.r > ACWR_HIGH && daily.slice(0, 28).some((d) => (loads.get(d) ?? 0) > 0)) {
-    fix.push({ rank: 2, id: 'load-jump', text: 'Charge en hausse brutale : risque de blessure accru', proof: `ratio aigu / chronique à ${fr(top.r, 2)} le ${when(top.d)} (au-delà de ${fr(ACWR_HIGH, 1)})` });
+    fix.push({ rank: 2, id: 'load-jump', text: 'Charge en hausse brutale : risque de blessure accru', proof: `${fr(top.r, 2)} fois ta charge habituelle le ${when(top.d)} (prudence au-delà de ${fr(ACWR_HIGH, 1)})` });
   }
 
   // Deux séances dures d'affilée, quand le plan ne les avait pas mises ainsi

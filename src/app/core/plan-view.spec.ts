@@ -116,7 +116,7 @@ describe('feu', () => {
     expect(sessionLight({ kind: 'quality', fresh, hrv: 'good', rhr: 'good', readiness: 70, sleepAvg: 450 }).color).toBe('green');
     const o = sessionLight({ kind: 'quality', fresh, hrv: 'warning', rhr: 'good', readiness: 70, sleepAvg: 450 });
     expect(o.color).toBe('orange');
-    expect(o.reasons).toEqual(['VFC sous ta base']);
+    expect(o.reasons).toEqual(['fatigue ou stress (VFC basse)']);
     expect(o.planB).toContain('moitié des répétitions');
     expect(sessionLight({ kind: 'long', fresh, hrv: 'critical' }).color).toBe('red');
     expect(sessionLight({ kind: 'easy', fresh, rhr: 'critical', sleepAvg: 330 }).color).toBe('red');

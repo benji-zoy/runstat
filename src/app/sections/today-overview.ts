@@ -9,11 +9,13 @@ import { Activity } from '../core/models';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { addDays, fastestOver, inRange, maxBy, parseDay, summarize, weekly } from '../core/stats';
+import { TERMS, freshWords, hrvWords, readinessWords, rhrWords } from '../core/plain-words';
 import { isoWeek } from '../core/today-view';
 import { ConditionsCardComponent } from '../ui/conditions-card';
 import { CountUpDirective } from '../ui/count-up';
 import { IconComponent } from '../ui/icon';
 import { MorphDirective, MotionService, SignatureDirective } from '../ui/motion';
+import { TermComponent } from '../ui/term';
 
 const runDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 const DAY_MS = 86_400_000;
@@ -21,37 +23,36 @@ const DAY_MS = 86_400_000;
 /** Bas d'Aujourd'hui : forme du jour en chiffres, année en cours, dernières sorties, moments forts */
 @Component({
   selector: 'app-today-overview',
-  imports: [RouterLink, IconComponent, ConditionsCardComponent, CountUpDirective, MorphDirective, SignatureDirective],
+  imports: [RouterLink, IconComponent, ConditionsCardComponent, CountUpDirective, MorphDirective, SignatureDirective, TermComponent],
   template: `
-      <a class="card vitals" [class.stale]="age()?.stale" [routerLink]="health() ? '/comprendre/recuperation' : '/comprendre/charge'">
-        <div class="label head"><h2>Forme du jour</h2>
-          @if (health(); as h) { <span class="muted src">{{ sci.healthLabel() }} · {{ age()?.label ?? shortDay(h.date) }}</span> }
-        </div>
-        @if (age()?.stale) { <span class="muted small stale-note">Données de {{ age()!.days }} jours : synchronise pour les valeurs du jour.</span> }
-        <div class="grid4">
-          @if (readiness(); as r) {
-            <div class="vital"><span class="display v"><span>{{ r.score }}</span><small>/100</small></span><span class="muted small">préparation{{ r.estimated ? ' estimée' : '' }}</span></div>
-          }
-          @if (health()?.hrv?.avg7; as hrv) {
-            <div class="vital">
-              <span class="display v"><span>{{ num(hrv) }}</span><small> ms</small></span>
-              @if (hrvState(); as s) { <span class="pill" [attr.data-tone]="s.tone">VFC {{ s.label.toLowerCase() }}</span> }
-            </div>
-          }
-          @if (health()?.rhr?.avg7; as rhr) {
-            <div class="vital">
-              <span class="display v"><span>{{ fixed(rhr, 1) }}</span><small> bpm</small></span>
-              @if (rhrState(); as s) { <span class="pill" [attr.data-tone]="s.tone">{{ s.label }} vs base</span> }
-            </div>
-          }
-          @if (pmcNow(); as n) {
-            <div class="vital">
-              <span class="display v">{{ (n.tsb > 0 ? '+' : '') + num(n.tsb) }}</span>
-              <span class="pill" [attr.data-tone]="fresh().tone">fraîcheur {{ fresh().label.toLowerCase() }}</span>
-            </div>
-          }
-        </div>
-      </a>
+    <section class="card vitals" [class.stale]="age()?.stale">
+      <div class="label head"><h2><a [routerLink]="health() ? '/comprendre/recuperation' : '/comprendre/charge'">Forme du jour</a></h2>
+        @if (health(); as h) { <span class="muted src">{{ sci.healthLabel() }} · {{ age()?.label ?? shortDay(h.date) }}</span> }
+      </div>
+      @if (age()?.stale) { <span class="muted small stale-note">Données de {{ age()!.days }} jours : synchronise pour les valeurs du jour.</span> }
+      <div class="grid4">
+        @if (pmcNow(); as n) {
+          <div class="vital"><b [attr.data-tone]="fresh().tone">{{ freshWords(fresh()) }}</b>
+            <app-term [term]="TERMS.fresh">Fraîcheur {{ (n.tsb > 0 ? '+' : '') + num(n.tsb) }}</app-term></div>
+        }
+        @if (readiness(); as r) {
+          <div class="vital"><b>{{ readinessWords(r.score) }}</b>
+            <app-term [term]="TERMS.readiness">Préparation {{ r.estimated ? '≈ ' : '' }}{{ r.score }}/100</app-term></div>
+        }
+        @if (health()?.hrv?.avg7; as hrv) {
+          <div class="vital">
+            @if (hrvState(); as s) { <b [attr.data-tone]="s.tone">{{ hrvWords(s) }}</b> }
+            <app-term [term]="TERMS.hrv">VFC {{ num(hrv) }} ms</app-term>
+          </div>
+        }
+        @if (health()?.rhr?.avg7; as rhr) {
+          <div class="vital">
+            @if (rhrState(); as s) { <b [attr.data-tone]="s.tone">{{ rhrWords(s) }}</b> }
+            <app-term [term]="TERMS.rhr">Cœur au repos {{ fixed(rhr, 1) }}@if (rhrState(); as s) { ({{ s.label.replace(' bpm', '') }}) }</app-term>
+          </div>
+        }
+      </div>
+    </section>
 
     <section class="section">
       <h2>{{ year }} <small>depuis le 1er janvier</small></h2>
@@ -118,8 +119,11 @@ const DAY_MS = 86_400_000;
     .row { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); margin-top: 1rem; }
     .row2 { margin-top: 2.5rem; grid-template-columns: minmax(0, 3fr) minmax(min(100%, 280px), 2fr); }
     @media (max-width: 860px) { .row2 { grid-template-columns: minmax(0, 1fr); margin-top: 2rem; } }
-    a.card { color: inherit; text-decoration: none; }
-    .vitals { margin-top: 1rem; }
+    /* Toute la carte mène au détail ; les explications passent devant */
+    .vitals { position: relative; margin-top: 1rem; }
+    .vitals h2 a { color: inherit; text-decoration: none; }
+    .vitals h2 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+    .vitals app-term { position: relative; }
     .card { display: grid; gap: 0.9rem; align-content: start; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
     .head h2, h2.head { font: 600 var(--fs-xs) var(--font-body); letter-spacing: 0.08em; color: inherit; }
@@ -130,16 +134,13 @@ const DAY_MS = 86_400_000;
     .small { font-size: var(--fs-s); }
 
 
-
-    .vital { display: grid; gap: 0.25rem; align-content: start; }
-    .vitals.stale .grid4 { opacity: 0.55; }
-    .vitals.stale .grid4 .v, .vitals.stale .pill { color: var(--text-muted); }
-    .vitals.stale .pill { background: var(--surface-2); }
-    .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem 1.25rem; }
-    .pill { justify-self: start; font-size: var(--fs-xs); font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
-    .pill[data-tone='good'] { color: var(--good-text); background: color-mix(in srgb, var(--good) 14%, transparent); }
-    .pill[data-tone='warning'] { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
-    .pill[data-tone='critical'] { color: var(--critical-text); background: color-mix(in srgb, var(--critical) 14%, transparent); }
+    .vital { display: grid; gap: 0.1rem; align-content: start; font-size: var(--fs-s); color: var(--text-secondary); }
+    .vital b { font-size: var(--fs-m); line-height: 1.3; color: var(--text-primary); }
+    .vital b[data-tone='good'] { color: var(--good-text); }
+    .vital b[data-tone='warning'] { color: var(--warning); }
+    .vital b[data-tone='critical'] { color: var(--critical-text); }
+    .vitals.stale .vital, .vitals.stale .vital b { color: var(--text-muted); }
+    .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem 1.25rem; }
 
     .kpis {
       display: grid; grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)); color: inherit; text-decoration: none;
@@ -192,6 +193,11 @@ export class TodayOverviewComponent {
   protected readonly motion = inject(MotionService);
 
   protected readonly Math = Math;
+  protected readonly TERMS = TERMS;
+  protected readonly freshWords = freshWords;
+  protected readonly hrvWords = hrvWords;
+  protected readonly rhrWords = rhrWords;
+  protected readonly readinessWords = readinessWords;
   protected readonly km = km;
   protected readonly num = num;
   protected readonly fixed = fixed;
@@ -257,7 +263,7 @@ export class TodayOverviewComponent {
     for (const [label, min] of [['semi', 21.0975], ['10 km', 10], ['5 km', 5]] as const) {
       const a = fastestOver(acts, min);
       if (a) {
-        out.push({ label: `Meilleure allure ≥ ${label}`, value: `${pace(a.durationSec / a.distanceKm)} /km`, detail: describe(a), recent: recent(parseDay(a.date)) });
+        out.push({ label: `Meilleure allure sur ${label} ou plus`, value: `${pace(a.durationSec / a.distanceKm)} /km`, detail: describe(a), recent: recent(parseDay(a.date)) });
         break;
       }
     }

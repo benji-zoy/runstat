@@ -42,8 +42,8 @@ describe('blocksVerdict', () => {
     ({ planned: { sec: null, m, pace: [275, 285], label: '' }, status, done: status === 'missing' ? null : { m, sec: (pace * m) / 1000, pace } }) as unknown as BlockCheck;
   const verdict = (...checks: BlockCheck[]) => blocksVerdict({ completion: { checks } as never });
   it('compte les blocs dans la cible et compare le dernier au premier', () => {
-    expect(verdict(block(284, 'ok'), block(281, 'ok'), block(278, 'ok'))).toEqual({ title: '3 blocs sur 3 à l’allure', pace: 281, last: 'Dernier bloc à 4:38 : tu as fini plus vite que tu n’as commencé.' });
-    expect(verdict(block(280, 'ok'), block(281, 'ok'), block(300, 'slow'), block(0, 'missing'))!.title).toBe('2 blocs sur 4 à l’allure');
+    expect(verdict(block(284, 'ok'), block(281, 'ok'), block(278, 'ok'))).toEqual({ title: 'Bonne allure 3 fois sur 3', pace: 281, last: 'Dernier effort à 4:38 : tu as fini plus vite que tu n’as commencé.' });
+    expect(verdict(block(280, 'ok'), block(281, 'ok'), block(300, 'slow'), block(0, 'missing'))!.title).toBe('Bonne allure 2 fois sur 4');
     expect(verdict(block(280, 'ok'), block(300, 'slow'))!.last).toContain('ralenti');
   });
   it('blocs de longueurs différentes : pas de comparaison', () => {
