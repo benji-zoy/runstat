@@ -116,8 +116,8 @@ export function planReview(i: ReviewInput): PlanReview {
   const runs = i.acts.filter((a) => inWindow(day(a)));
   const runsOf = (m: SessionMatch) => m.runs.map((id) => byId.get(id)).filter((a): a is Activity => !!a);
 
-  // Prévu jusqu'au dernier jour jugé, face au fait
-  const plannedSoFar = sessions.filter((m) => m.date <= to);
+  // Prévu jusqu'au dernier jour jugé, face au fait ; la séance du jour pas encore faite ne compte pas
+  const plannedSoFar = sessions.filter((m) => m.date <= to && !(m.date === i.today && m.state === 'upcoming'));
   const plannedKm = (list: SessionMatch[]) =>
     list.filter(isRunning).reduce((t, m) => {
       const p = i.calendar.get(m.key);

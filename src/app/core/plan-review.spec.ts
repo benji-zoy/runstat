@@ -104,6 +104,19 @@ describe('bilan du plan', () => {
     expect(r).toMatchObject({ partial: true, to: '2026-12-10', due: 1, done: 1 });
     expect(r.qualities.find((q) => q.quality === 'threshold')).toMatchObject({ planned: 20, done: 20 });
   });
+
+  it('séance et renfo du jour : ignorés tant qu\'ils ne sont pas faits, comptés ensuite', () => {
+    const past = [session('2026-12-08', 'Seuil', 'quality', 'done', ['a']), session('2026-12-09', 'Renfo bas du corps', 'strength', 'done')];
+    const a = run('a', '2026-12-08', { name: 'Seuil' });
+    const today = { today: '2026-12-10' };
+    const before = planReview(input([...past, session('2026-12-10', 'Seuil', 'quality', 'upcoming'), session('2026-12-10', 'Renfo bas du corps', 'strength', 'upcoming')], [a], today));
+    expect(before.qualities.find((q) => q.quality === 'threshold')).toMatchObject({ planned: 20, done: 20 });
+    expect(before.km).toEqual({ planned: 10, done: 10 });
+    expect(before.fix).toEqual([]);
+    const after = planReview(input([...past, session('2026-12-10', 'Seuil', 'quality', 'done', ['b'])], [a, run('b', '2026-12-10', { name: 'Seuil' })], today));
+    expect(after.qualities.find((q) => q.quality === 'threshold')).toMatchObject({ planned: 40, done: 40 });
+    expect(after.km).toEqual({ planned: 20, done: 20 });
+  });
 });
 
 describe('bilan du plan dans l\'export IA', () => {
