@@ -473,7 +473,11 @@ export const SESSION_TYPES: Record<SessionType, { label: string; icon: string; c
 // « Semi des Collines 2025 » : les événements portent souvent leur millésime en fin de nom
 const RACE_NAME = /(marathon|semi|10 ?km|5 ?km|trail des|foulées|corrida|ekiden|cross|race|run in|\b20\d\d$)/i;
 // Noms de séances d'entraînement, y compris ceux des plans Coros (« 10KM-S3-4-Sortie Longue »)
-const WORKOUT_NAME = /(allure|intervalle|fraction|vma|séance|répétition|seuil|tempo|endurance|sortie longue|fondament|foulées|-s\d+-|\d+ ?x ?\d)/i;
+const WORKOUT_NAME = /(allure|intervalle|fraction|vma|séance|répétition|seuil|tempo|endurance|sortie longue|fondament|foulées|-s\d+-|\d+ ?[x×] ?\d)/i;
+// Fractionné d'après le nom ; des lignes droites en fin de footing (« 45 min EF + 4×20s », 100 m ou 30 s au plus) n'en sont pas
+const INTERVAL_NAME = /vma|fraction|intervalle|répétition/i;
+const REPS_NAME = /\d+ ?[x×] ?\d/i;
+const STRIDES_NAME = /\+ ?\d+ ?[x×] ?(([12]?\d|30) ?s(ec)?|(\d\d|100) ?m)\b/i;
 
 export function classify(a: Activity, medianKm: number, ath: Athlete): SessionType {
   const hrPct = a.avgHr ? a.avgHr / ath.hrMax : 0;
@@ -481,7 +485,7 @@ export function classify(a: Activity, medianKm: number, ath: Athlete): SessionTy
   const hard = hrPct >= 0.8 || a.focus === 'Threshold' || a.focus === 'VO2 Max' || (a.anaerobicTE ?? 0) >= 3;
   if (RACE_NAME.test(a.name) && !WORKOUT_NAME.test(a.name) && hard) return 'race';
   if (a.kind === 'trail' || dPlusPerKm > 25) return 'trail';
-  if ((a.fit?.lapCv ?? 0) > 0.12 || (a.anaerobicTE ?? 0) >= 3.5 || a.focus === 'Anaerobic' || a.focus === 'VO2 Max' || /vma|fraction|intervalle|répétition|\d+ ?x ?\d/i.test(a.name)) {
+  if ((a.fit?.lapCv ?? 0) > 0.12 || (a.anaerobicTE ?? 0) >= 3.5 || a.focus === 'Anaerobic' || a.focus === 'VO2 Max' || INTERVAL_NAME.test(a.name) || (REPS_NAME.test(a.name) && !STRIDES_NAME.test(a.name))) {
     return 'interval';
   }
   if (a.durationSec >= 90 * 60 || a.distanceKm >= 1.6 * medianKm) return 'long';
