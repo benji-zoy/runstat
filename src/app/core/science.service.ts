@@ -17,7 +17,7 @@ import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, PlannedSession, TrainingPlan } from './models';
-import { goalPlanned, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
+import { PlanTarget, cycleTarget, goalPlanned, goalTarget, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
 import { MatchRun, PlanMatch, SessionState, kindOf, matchPlan } from '../../engine/plan/match';
 import { addDays, isoDay, parseDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
@@ -296,6 +296,14 @@ export class ScienceService {
 
   /** Objectifs à venir et terminés (sous-onglet Archives : dès que le résultat est synchronisé) */
   readonly upcomingGoals = computed(() => this.goals().filter((e) => !isArchived(e)));
+  /** Courses à venir sans chrono probable (trop peu de sorties connues) : absentes de `goals()` */
+  readonly unratedGoals = computed(() => (this.store.data()?.goals ?? [])
+    .filter((g) => g.date >= isoDay(this.today) && !this.evaluation(g.id)()).sort((a, b) => a.date.localeCompare(b.date)));
+  /** Tout ce qui peut porter un plan : objectifs, évalués ou non, puis cycles */
+  readonly planTargets = computed<PlanTarget[]>(() => [
+    ...(this.store.data()?.goals ?? []).map((g) => goalTarget(g, this.evaluation(g.id)())),
+    ...this.cycles().map(cycleTarget),
+  ]);
   readonly archivedGoals = computed(() => this.goals().filter(isArchived));
 
   /** Bilan d'un objectif terminé (sans évaluer les autres) ; null si l'objectif n'est pas terminé */

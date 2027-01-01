@@ -12,6 +12,8 @@ describe('blocs de travail prévus', () => {
     expect(w[0]).toEqual({ sec: null, m: 1000, pace: [250, 255], label: '1 km @ 4:10-4:15' });
     expect(plannedWork("15' Z1 + 20' @ 4:30-4:35 + 10' Z1")!.map((x) => x.sec)).toEqual([1200]);
     expect(plannedWork("40' Z2")).toEqual([]);
+    // Course et marche : pas du fractionné, structure inconnue
+    expect(plannedWork("8×(2' Z2 / 1' Z1)")).toBeNull();
     expect(plannedWork('1h40 @ FC 135-145')).toEqual([]);
     expect(plannedWork('illisible')).toBeNull();
     expect(plannedWork(undefined)).toBeNull();

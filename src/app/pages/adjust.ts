@@ -8,7 +8,7 @@ import { EntriesService } from '../core/entries.service';
 import { CorosData } from '../core/models';
 import { usePageTitle } from '../core/page-title';
 import { PeriodService } from '../core/period.service';
-import { cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
+import { planSessionByKey } from '../core/plan';
 import { plannedBlocks, sessionAt, sessionLink, withLink } from '../core/plan-view';
 import { alignSteps } from '../core/plan-slots';
 import { ScienceService } from '../core/science.service';
@@ -145,7 +145,7 @@ export class AdjustPage {
   /** Plan importé qui contient la séance ; null : calendrier COROS */
   private readonly target = computed(() => {
     const key = this.session()?.key;
-    return (key && [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)].find((t) => planSessionByKey(t, key))) || null;
+    return (key && this.sci.planTargets().find((t) => planSessionByKey(t, key))) || null;
   });
 
   private readonly shift = computed(() => {

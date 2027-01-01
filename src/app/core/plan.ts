@@ -346,7 +346,8 @@ export interface PlanTarget {
   goal?: Goal;
 }
 
-export const goalTarget = (e: GoalEvaluation): PlanTarget => ({ id: e.goal.id, name: e.goal.name, end: e.goal.date, endLabel: 'la course', plan: e.goal.plan, ev: e, goal: e.goal });
+/** `ev` null : pas encore de chrono probable (trop peu de sorties), le plan marche quand même */
+export const goalTarget = (goal: Goal, ev: GoalEvaluation | null): PlanTarget => ({ id: goal.id, name: goal.name, end: goal.date, endLabel: 'la course', plan: goal.plan, ...(ev ? { ev } : {}), goal });
 export const cycleTarget = (c: Cycle): PlanTarget => ({ id: c.id, name: c.name, end: cycleLastDay(c), endLabel: 'la fin du cycle', plan: c.plan, cycle: c });
 
 // ---------------------------------------------------------------------------

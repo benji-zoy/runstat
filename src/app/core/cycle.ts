@@ -27,7 +27,7 @@ export const FOCUS: Record<CycleFocus, FocusInfo> = {
     label: 'Reprendre',
     hint: 'Après une coupure ou une blessure : repartir doucement',
     weeks: 6,
-    testKm: 5,
+    testKm: null,
     prompt: 'But : reprendre après une coupure ou une blessure. Commence nettement sous mon volume habituel, augmente lentement, pas de séance de qualité les deux premières semaines, puis seulement des accélérations courtes ; surveille les gênes signalées.',
   },
   endurance: {

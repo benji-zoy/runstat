@@ -7,7 +7,7 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { STATE_LABELS, plannedBlocks, scoreColor, planWeek, planWeekNumber, planWeekStarts, sessionLink, sessionTarget, withLink, withoutLinks } from '../core/plan-view';
-import { PlanTarget, cycleLastDay, cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
+import { PlanTarget, cycleLastDay, planSessionByKey } from '../core/plan';
 import { alignSteps } from '../core/plan-slots';
 import { confidenceText } from '../core/goals';
 import { clock, duration, num, pace } from '../core/format';
@@ -368,7 +368,7 @@ export class PlanPage {
     return r && (r.due || r.qualities.length) ? r : null;
   });
 
-  private readonly targets = computed<PlanTarget[]>(() => [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)]);
+  private readonly targets = this.sci.planTargets;
   /** Plan importé (objectif ou cycle) de la semaine affichée : celui qui contient ses séances */
   private readonly weekTarget = computed(() => this.targets().find((t) => this.week()?.sessions.some((s) => planSessionByKey(t, s.key))) ?? null);
   /** Plan qui reçoit une séance ajoutée : celui de la semaine, sinon un plan importé encore en cours */

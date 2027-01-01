@@ -21,7 +21,7 @@ const day = (iso: string) => dayFmt.format(parseDay(iso));
 const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
- * Plan d'entraînement d'un objectif (partie Préparation de la fiche) : préparer le texte pour une IA (assistant), importer
+ * Plan d'entraînement d'un objectif (partie Préparation de la fiche) : plan simple ou texte pour une IA (assistant), importer
  * sa réponse, l'envoyer dans COROS. Le plan se lit et se suit semaine par semaine dans Plan › Semaine.
  */
 @Component({
@@ -36,7 +36,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
     <div class="head">
       <h3>{{ t.cycle ? 'Plan du cycle' : 'Mon plan d’entraînement' }}</h3>
       <div class="actions">
-        <button type="button" class="btn small" (click)="prepare(wizard)"><app-icon name="chat" />{{ t.cycle ? 'Préparer le cycle avec une IA' : 'Préparer mon plan avec une IA' }}</button>
+        @if (t.ev || t.cycle || entries.available()) { <button type="button" class="btn small" (click)="prepare(wizard)"><app-icon name="training" />{{ own().length ? 'Refaire le plan' : 'Préparer mon plan' }}</button> }
         @if (own().length) {
           <button type="button" class="btn small" (click)="adjuster.open({ adjust: t }, 'adjust')"><app-icon name="chat" />Ajuster avec une IA</button>
         }
@@ -53,7 +53,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
 
     @if (own().length) {
       <p class="muted small">
-        {{ own().length }} séances, du {{ day(own()[0].date) }} au {{ day(own().at(-1)!.date) }} · importé le {{ stamp(t.plan!.importedAt) }}.
+        {{ own().length }} séances, du {{ day(own()[0].date) }} au {{ day(own().at(-1)!.date) }} · enregistré le {{ stamp(t.plan!.importedAt) }}.
       </p>
       <app-plan-alerts [checks]="alerts()" />
       @if (gap(); as g) {
@@ -95,7 +95,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'num
         <button type="button" class="btn small danger del" (click)="remove()"><app-icon name="close" />Supprimer le plan</button>
       }
     } @else if (!inherited()) {
-      <p class="muted small">Pas encore de plan : « {{ t.cycle ? 'Préparer le cycle' : 'Préparer mon plan' }} avec une IA » prépare le texte à lui donner (volume, séances, intensité, renfo{{ t.cycle ? '' : ', courses de préparation' }}), puis importe sa réponse ici. {{ t.cycle ? 'Le suivi du cycle comparera ensuite le prévu et le fait.' : 'L’indice de préparation en tiendra compte.' }}</p>
+      <p class="muted small">Pas encore de plan. « Préparer mon plan » propose, selon ton cas, un plan simple fait ici ou le texte à donner à une IA, dont tu importes la réponse. {{ t.cycle ? 'Le suivi du cycle comparera ensuite le prévu et le fait.' : 'L’indice de préparation en tiendra compte.' }}</p>
     }
   `,
   styles: `
@@ -155,7 +155,7 @@ export class TrainingPlanComponent {
 
   protected prepare(wizard: PlanWizardComponent): void {
     const t = this.target();
-    if (t.ev) wizard.open(t.ev);
+    if (t.goal) wizard.open(t.goal);
     else if (t.cycle) wizard.openCycle(t.cycle);
   }
 

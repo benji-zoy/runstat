@@ -165,6 +165,20 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
           }
         }
       </section>
+    } @else if (unrated(); as t) {
+      <header class="page-head vt-hero">
+        <div>
+          <h1>{{ t.name }}</h1>
+          <p class="lede">{{ raceDay(t.end) }} · {{ num(t.goal!.distanceKm, t.goal!.distanceKm % 1 ? 1 : 0) }} km</p>
+        </div>
+      </header>
+      @if (entries.available()) {
+        <div class="card missing">
+          <p>Pas encore de chrono probable : il faut quelques sorties de plus. Le plan, lui, peut déjà se faire.</p>
+          <button type="button" class="btn small" (click)="goalForm.open(t.goal)"><app-icon name="edit" />Modifier l'objectif</button>
+        </div>
+      }
+      <section class="card"><app-training-plan [target]="t" /></section>
     } @else {
       <div class="card missing">
         <p>Cette course n'existe pas (ou plus) dans tes objectifs.</p>
@@ -224,13 +238,19 @@ export class GoalPage {
 
   protected readonly clock = clock;
   protected readonly num = num;
+  protected raceDay = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   protected readonly raceRunning = raceRunning;
 
   protected readonly ev = computed(() => this.sci.evaluation(this.params()?.get('id') ?? '')());
-  private readonly pageTitle = usePageTitle(() => this.ev()?.goal.name);
+  private readonly pageTitle = usePageTitle(() => this.ev()?.goal.name ?? this.unrated()?.name);
   protected readonly planTarget = computed(() => {
     const e = this.ev();
-    return e ? goalTarget(e) : null;
+    return e ? goalTarget(e.goal, e) : null;
+  });
+  /** Course à venir sans chrono probable (trop peu de sorties connues) : son plan, rien d'inventé */
+  protected readonly unrated = computed(() => {
+    const g = this.ev() ? null : this.sci.unratedGoals().find((x) => x.id === this.params()?.get('id'));
+    return g ? goalTarget(g, null) : null;
   });
 
   constructor() {
