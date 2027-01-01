@@ -103,6 +103,7 @@ describe('export pour une IA', () => {
     expect(md).not.toContain('## Santé et récupération');
     expect(md).not.toContain('VFC');
     expect(md).not.toContain('Poids');
+    expect(md).not.toContain('FC de repos');
     expect(md).toContain('données de santé non partagées');
   });
 

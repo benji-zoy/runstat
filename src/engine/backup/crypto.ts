@@ -62,13 +62,17 @@ export async function wrapKey(dataKey: Uint8Array, secret: string, kind: KeyWrap
 
 /** Clé de données d'après la phrase de passe (ou le code de secours) ; WrongPassphrase si aucune enveloppe ne s'ouvre */
 export async function unwrapKey(wraps: KeyWrap[], secret: string, kind: KeyWrap['kind'] = 'passphrase'): Promise<Uint8Array> {
-  for (const w of wraps.filter((x) => x.kind === kind)) {
-    try {
-      const key = await kek(secret, fromB64url(w.salt), w.iterations);
-      const plain = await subtle().decrypt({ name: 'AES-GCM', iv: buf(fromB64url(w.iv)), additionalData: enc.encode(`rs-wrap-v1|${kind}`) }, key, buf(fromB64url(w.ct)));
-      return new Uint8Array(plain);
-    } catch (e) {
-      if (e instanceof TamperedData) throw e;
+  // Telle que saisie d'abord (phrases existantes), puis sans majuscules, accents ni espaces en trop (phrase proposée retapée)
+  const plainer = kind === 'passphrase' ? secret.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ') : secret;
+  for (const attempt of new Set([secret, plainer])) {
+    for (const w of wraps.filter((x) => x.kind === kind)) {
+      try {
+        const key = await kek(attempt, fromB64url(w.salt), w.iterations);
+        const plain = await subtle().decrypt({ name: 'AES-GCM', iv: buf(fromB64url(w.iv)), additionalData: enc.encode(`rs-wrap-v1|${kind}`) }, key, buf(fromB64url(w.ct)));
+        return new Uint8Array(plain);
+      } catch (e) {
+        if (e instanceof TamperedData) throw e;
+      }
     }
   }
   throw new WrongPassphrase(kind === 'recovery' ? 'Code de secours incorrect' : 'Phrase de passe incorrecte');

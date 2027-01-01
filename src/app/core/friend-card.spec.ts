@@ -52,6 +52,14 @@ describe('carte d’ami', () => {
   });
 });
 
+describe('santé', () => {
+  it('la branche Physiologie partagée ne dépend ni de la FC de repos ni de la VFC', () => {
+    const sans = runnerMatrix({ acts, athlete, types, health: null, today, corosVo2max: data.fitness?.vo2max ?? null });
+    const share = { records: false, volume: false, matrix: true, career: false };
+    expect(buildFriendCard({ ...input, share }, 'x').matrix).toEqual(buildFriendCard({ ...input, matrix: sans, share }, 'x').matrix);
+  });
+});
+
 describe('ancienneté', () => {
   it('une entrée par année de pratique, sans date, la dernière en cours', () => {
     const card = buildFriendCard({ ...input, share: { records: false, volume: false, matrix: false, career: true } }, '2026-03-11T08:00:00.000Z');

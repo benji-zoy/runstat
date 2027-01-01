@@ -50,8 +50,20 @@ describe('météo Open-Meteo', () => {
     // Veille gardée : une sortie du matin à l'est (ou à Paris peu après minuit) tombe la veille en UTC
     expect(ny.hourly['2026-03-08T20:00']).toBeDefined();
     expect(calls.find((c) => c.includes('latitude=40.7&'))).toContain('start_date=2026-03-08');
-    // L'altitude a été demandée malgré la case en échec
-    expect(JSON.parse((await raw.readText('weather/elevation.json'))!)['45.01_5.02']).toBe(200);
+    // L'altitude a été demandée malgré la case en échec, à 0,1° près
+    expect(JSON.parse((await raw.readText('weather/elevation.json'))!)['45.0_5.0']).toBe(200);
+    expect(calls.find((c) => c.includes('/elevation'))).toContain('latitude=45.0,40.7,10.0&longitude=5.0,-74.0,10.0');
+  });
+
+  it('altitude : rien n’est envoyé pour une sortie à l’altitude mesurée ou déjà en cache', async () => {
+    const raw = new MemoryStore({ 'weather/elevation.json': JSON.stringify({ '45.01_3.02': 300 }) });
+    const snapshot = new MemoryStore({
+      'coros.json': JSON.stringify({ activities: [{ date: '2026-03-09', lat: 45.012, lon: 3.019 }, { date: '2026-03-09', lat: 44.2, lon: 3.3, fit: { altMean: 900 } }] }),
+    });
+    const calls: string[] = [];
+    const fetch = (async (input: string) => (calls.push(String(input)), new Response('panne', { status: 500 }))) as typeof globalThis.fetch;
+    await fetchWeather(raw, snapshot, { fetch, now: new Date('2026-03-20T12:00:00Z') }).catch(() => undefined);
+    expect(calls.filter((c) => c.includes('/elevation'))).toEqual([]);
   });
 
   it('prévision de la semaine au lieu le plus fréquent : arrondie, en heure locale, pas redemandée avant 3 h, jamais bloquante', async () => {

@@ -428,6 +428,9 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   (jamais envoyée). Tests : `social.test.mjs`, `engine/social/challenge.spec.ts`, `core/challenges.spec.ts`, `core/friend-card.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
+- Altitude (Open-Meteo) : rien n'est demandé pour une sortie à `fit.altMean` ; sinon case de 0,1° (anciennes clés à 0,01° d'`elevation.json` encore lues). Sans santé cochée : ni FC de repos ni VFC, y compris dans le score Physiologie (`withoutHealth` de `matrix.ts`, aussi pour la carte d'ami). Tracé masqué : distance publiée = partie visible (`sharedDistanceKm`).
+- Proche hébergé (`member`) : écran d'accord à la première ouverture (`pages/consent.ts`, « le propriétaire peut lire tes données »), daté dans `users/<id>/consent.json` (`POST /api/me/consent`, `consent` de `GET /api/me`) ; export, suppression et Confidentialité restent accessibles. Après suppression, les caches du service worker sont vidés.
+- Compte d'un proche : inscription coupée après la passkey → `AccountService.needsSetup` (session, pas de clé, aucune sauvegarde) ramène à la phrase de passe ; phrase oubliée → code de secours puis nouvelle phrase (`changePassphrase(…, 'recovery')`) ; plus rien → `resetBackup` (`DELETE /backup`, passkey redemandée, index local oublié ; les autres appareils doivent se déconnecter puis reconnecter). Phrase retapée sans majuscules ni accents acceptée (`unwrapKey`). `ui/lost-access.ts`, `ui/server-name.ts`.
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et
   « Mes données ») : ce qui va où selon le mode, tiers contactés, durées, droits. **À tenir à jour** quand un flux change.
 - Export (portabilité) : zip « stocké » du moteur (`src/engine/archive/zip-writer.ts`, `zipStream`, sans zip64 : 4 Gio et 65 535 fichiers

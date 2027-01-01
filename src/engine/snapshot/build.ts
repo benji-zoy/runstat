@@ -381,7 +381,8 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   const elevation = (await readJson<Record<string, number | null>>(raw, 'weather/elevation.json')) ?? {};
   for (const a of activities) {
     if (a.lat == null || a.lon == null) continue;
-    const z = elevation[`${a.lat.toFixed(2)}_${a.lon.toFixed(2)}`];
+    // Clé à 0,01° : cache d'avant, gardé ; sinon la case de 0,1°
+    const z = elevation[`${a.lat.toFixed(2)}_${a.lon.toFixed(2)}`] ?? elevation[`${a.lat.toFixed(1)}_${a.lon.toFixed(1)}`];
     if (z != null) a.startAlt = Math.round(z);
   }
 

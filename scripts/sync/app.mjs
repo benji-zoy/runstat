@@ -1,6 +1,7 @@
 // Routes de l'API du site (/api/…), pour une zone de confiance (accounts.mjs) : chaque requête est d'abord rattachée à un
 // compte, puis ne touche qu'aux dossiers de ce compte (userPaths). server.mjs monte une instance par port d'écoute.
-//   GET  /api/me    → { id, name, role, mode, multi, admin } (compte de la requête)
+//   GET  /api/me    → { id, name, role, mode, multi, admin, consent? } (compte de la requête)
+//   POST /api/me/consent → accord daté d'un proche hébergé (users/<id>/consent.json)
 //   GET  /api/data/coros.json | routes.json → instantané du compte (nginx y renvoie /data/)
 //   GET  /api/data/timelines/<clé>.json.gz → chronologie d'une sortie du compte (gzip, comparaison de tracés) : 200 | 404
 //   GET  /api/sync  → { running, queued, startedAt, nextAt, state (sync-state.json), log (fin du dernier run),
@@ -519,8 +520,16 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       // En-tête propre au site : une page d'un autre domaine ne peut pas l'envoyer sans pré-vérification CORS (refusée)
       if (req.headers['x-runstat'] !== 'sync') return send(res, 403, { error: 'en-tête X-RunStat manquant' });
     }
+    if (path === '/api/me/consent') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'méthode non autorisée' });
+      if (!acc.multi || user.role !== 'member') return send(res, 404, { error: 'aucun accord demandé pour ce compte' });
+      writeJsonAtomic(join(paths.base, 'consent.json'), { at: new Date(now()).toISOString() });
+      return res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+    }
     if (path === '/api/me') {
-      const me = (u) => ({ id: u.id, name: u.name, role: u.role, mode: u.mode, multi: acc.multi, admin: who.admin, zone });
+      // Accord daté d'un proche hébergé (le propriétaire du NAS peut lire ses données) : dans son dossier, effacé avec lui
+      const consent = () => join(paths.base, 'consent.json');
+      const me = (u) => ({ id: u.id, name: u.name, role: u.role, mode: u.mode, multi: acc.multi, admin: who.admin, zone, ...(acc.multi && u.role === 'member' && { consent: readJsonFile(consent(), null)?.at ?? null }) });
       if (req.method === 'GET') return send(res, 200, me(user));
       if (req.method !== 'PUT') return send(res, 405, { error: 'méthode non autorisée' });
       // Nom affiché (au lieu de « Moi ») : le compte de la requête seulement, aucun autre champ

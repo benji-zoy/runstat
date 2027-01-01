@@ -203,7 +203,7 @@ export function athleteSection(doc: MdDoc, input: AiInput, opts: AiOptions): voi
     ['Sexe', a.sex === 'F' ? 'femme' : 'homme'],
     ['Âge', age(a.birthday, input.today) !== null ? `${age(a.birthday, input.today)} ans` : null],
     ['FC max', `${a.hrMax} bpm`],
-    ['FC de repos (réglage)', `${a.hrRest} bpm`],
+    ['FC de repos (réglage)', opts.health ? `${a.hrRest} bpm` : null],
     ['Seuils', `LT1 ${lt1} bpm, LT2 ${lt2} bpm${a.lt1Hr || a.lt2Hr ? '' : ' (par défaut : 80 % et 89 % de la FC max)'}`],
     ['Poids', opts.health && a.weightKg ? `${n(a.weightKg, 1)} kg` : null],
     ['Taille', opts.health && a.heightCm ? `${a.heightCm} cm` : null],

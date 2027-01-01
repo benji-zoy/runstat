@@ -148,6 +148,11 @@ export function maskTimeline(timeline: TimelinePoint[], mask: TraceMask): Timeli
   return kept.map(([d, t, lat, lon, alt, hr]) => [d - d0, t - t0, lat, lon, alt, hr]);
 }
 
+/** Distance publiée : avec un masque, seulement la partie visible (la distance réelle dirait ce qui est caché) */
+export function sharedDistanceKm(km: number, mask: TraceMask, shown: TimelinePoint[]): number {
+  return mask.kind === 'none' ? km : Math.max(0.5, shown[shown.length - 1][0] / 1000);
+}
+
 /**
  * Chronologie d'une sortie prête à partager : sans FC, positions arrondies, points sans position écartés ; allégée d'un point
  * sur deux (puis un sur trois…) tant que le tracé dépasse la taille permise (un ultra à 10 m par point : 600 Ko).

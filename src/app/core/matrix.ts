@@ -503,6 +503,29 @@ export function runnerMatrix(input: MatrixInput): RunnerMatrix {
   return { today, then, branches, history, grid: matrixGrid(acts, today, input.athlete.sex), durations: GRID_DURATIONS };
 }
 
+/** La même matrice sans FC de repos ni VFC : ce qui sort de l'appareil sans la santé (export, carte d'ami) */
+export function withoutHealth(m: RunnerMatrix): RunnerMatrix {
+  const mean = (xs: (number | null)[]) => {
+    const v = xs.filter((x): x is number => x !== null);
+    return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+  };
+  return {
+    ...m,
+    branches: m.branches.map((b) => {
+      const metrics = b.metrics.filter((x) => x.def.id !== 'rhr' && x.def.id !== 'hrv');
+      if (metrics.length === b.metrics.length) return b;
+      const scored = metrics.filter((x) => x.score !== null).length;
+      return {
+        ...b,
+        metrics,
+        score: mean(metrics.map((x) => x.score)),
+        scoreThen: mean(metrics.map((x) => x.scoreThen)),
+        confidence: scored === 0 ? 'insuffisante' : scored === metrics.length ? 'solide' : 'partielle',
+      };
+    }),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Grille durée × terrain
 // ---------------------------------------------------------------------------

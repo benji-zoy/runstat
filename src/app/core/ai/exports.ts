@@ -10,7 +10,7 @@ import { Activity, Goal } from '../models';
 import { GoalEvaluation, confidencePhrase, goalAim, targetVerdict } from '../goals';
 import { RaceDebrief } from '../debrief';
 import { ConditionsReport } from '../conditions';
-import { RunnerMatrix } from '../matrix';
+import { RunnerMatrix, withoutHealth } from '../matrix';
 import { durability, durabilitySummary } from '../durability';
 import { bestEfforts, efficiency, kmEffort, wallAnalysis } from '../science';
 import { EFFORT_DISTANCES, WEEKDAYS, daytimeStats, notables, topEfforts, weekdayStats } from '../insights';
@@ -919,12 +919,13 @@ export function profileExport(input: AiInput, opts: AiOptions, matrix: RunnerMat
   }
 
   if (matrix) {
+    if (!opts.health) matrix = withoutHealth(matrix);
     doc.h(2, 'Profil Runner Matrix').use('matrix');
     doc.table(['Branche', 'Score aujourd\'hui', 'Il y a 6 mois', '% mondial', 'Fiabilité', 'Ce qu\'elle mesure'], matrix.branches.map((b) => [
       b.label, b.score !== null ? n(b.score) : null, b.scoreThen !== null ? n(b.scoreThen) : null, b.abs !== null ? `${n(b.abs)} %` : null, b.confidence, b.text,
     ]));
     if (opts.detail === 'full') {
-      const metrics = matrix.branches.flatMap((b) => b.metrics.filter((m) => opts.health || (m.def.id !== 'rhr' && m.def.id !== 'hrv')).map((m) => [b.label, m.def.label, m.score !== null ? n(m.score) : null, m.scoreThen !== null ? n(m.scoreThen) : null, m.n]));
+      const metrics = matrix.branches.flatMap((b) => b.metrics.map((m) => [b.label, m.def.label, m.score !== null ? n(m.score) : null, m.scoreThen !== null ? n(m.scoreThen) : null, m.n]));
       doc.h(3, 'Détail des métriques');
       doc.table(['Branche', 'Métrique', 'Score', 'Il y a 6 mois', 'Échantillons'], metrics);
     }

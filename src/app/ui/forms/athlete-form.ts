@@ -54,7 +54,7 @@ const HEALTH_SOURCES: { id: HealthSource; label: string }[] = [
           <span class="hint">Facultatif : 89 % de la FC max</span>
         </label>
         @if (generic()) {
-          <p class="hint field wide">FC max et FC de repos affichées ici sont des valeurs génériques : remplace-les par les tiennes, tes zones en dépendent.</p>
+          <p class="hint field wide">Saisis ta FC max et ta FC de repos : tes zones en dépendent.</p>
         }
         @if (suggestions(); as list) {
           @if (list.length) {
@@ -146,8 +146,8 @@ const HEALTH_SOURCES: { id: HealthSource; label: string }[] = [
             <span class="hint">Tes sorties, ta santé, tes objectifs et réglages, sans les jetons de connexion.
               <a routerLink="/confidentialite" (click)="dialogClose()">Confidentialité</a></span>
             @if (deleting()) {
-              <span class="hint">Efface définitivement ton dossier sur le NAS (données, jetons) et ton compte. Exporte d'abord si tu veux
-                garder tes données. Recopie ton identifiant (<b>{{ me.me()?.id }}</b>) pour confirmer.</span>
+              <span class="hint">Efface définitivement ton dossier sur le serveur (données, jetons) et ton compte. Exporte d'abord si tu veux
+                garder tes données. Pense ensuite à retirer l’accès de RunStat chez COROS, Garmin, Strava ou Google. Recopie ton identifiant (<b>{{ me.me()?.id }}</b>) pour confirmer.</span>
               <div class="client">
                 <input type="text" [formControl]="deleteConfirm" autocomplete="off" aria-label="Identifiant du compte" />
                 <button type="button" class="btn danger" [disabled]="busy() || deleteConfirm.value.trim() !== me.me()?.id" (click)="deleteAccount()">Supprimer définitivement</button>
@@ -201,7 +201,7 @@ export class AthleteFormComponent {
     hrRest: this.n(),
     lt1Hr: this.n(),
     lt2Hr: this.n(),
-    sex: 'M' as 'M' | 'F',
+    sex: '' as 'M' | 'F' | '',
     birthday: '',
     weightKg: this.n(),
     heightCm: this.n(),
@@ -217,15 +217,17 @@ export class AthleteFormComponent {
     this.connect().reset();
     this.deleting.set(false);
     this.deleteConfirm.reset();
+    // Rien de saisi : champs vides, pas le profil inventé qui sert aux calculs en attendant
+    const saved = this.store.data()?.athlete;
     this.form.reset({
-      hrMax: a.hrMax,
-      hrRest: a.hrRest,
+      hrMax: saved?.hrMax ?? null,
+      hrRest: saved?.hrRest ?? null,
       lt1Hr: a.lt1Hr ?? null,
       lt2Hr: a.lt2Hr ?? null,
-      sex: a.sex,
-      birthday: a.birthday,
-      weightKg: a.weightKg,
-      heightCm: a.heightCm,
+      sex: saved?.sex ?? '',
+      birthday: saved?.birthday ?? '',
+      weightKg: saved?.weightKg ?? null,
+      heightCm: saved?.heightCm ?? null,
       homeCity: a.homeCity && CITY_NAMES.includes(a.homeCity) ? a.homeCity : DEFAULT_CITY,
       activities: src.activities,
       health: src.health,
@@ -250,7 +252,7 @@ export class AthleteFormComponent {
   protected async save(): Promise<void> {
     const v = this.form.getRawValue();
     const missing = (['hrMax', 'hrRest', 'weightKg', 'heightCm'] as const).filter((k) => opt(v[k]) === undefined);
-    if (missing.length || !v.birthday) return this.errors.set(['Renseigne FC max, FC de repos, naissance, poids et taille']);
+    if (missing.length || !v.birthday || !v.sex) return this.errors.set(['Renseigne FC max, FC de repos, sexe, naissance, poids et taille']);
     const athlete: Athlete = {
       ...this.sci.athlete(),
       hrMax: v.hrMax!,
@@ -291,6 +293,8 @@ export class AthleteFormComponent {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       clearLocalKeys();
+      // Le service worker garde une copie de tes données (data/) : à vider aussi
+      if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
       location.reload();
     } catch (e) {
       this.errors.set([`Suppression impossible (${(e as Error).message})`]);
