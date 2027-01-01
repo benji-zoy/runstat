@@ -599,7 +599,16 @@ la sortie d'un objectif passé l'est toujours, quel que soit son nom).
 
 ## Plan d'entraînement (`src/engine/plan/`, `core/plan.ts`, `core/plan-checks.ts`, `ui/forms/plan-wizard.ts`, `ui/forms/plan-import.ts`, `sections/training-plan.ts`)
 
-Partie Préparation de la fiche d'un objectif à venir. « Préparer mon plan avec une IA » : assistant en six écrans (courses de
+Partie Préparation de la fiche d'un objectif à venir (« Préparer mon plan »).
+- **Plan simple, sans IA** (`core/simple-plan.ts`, pur ; `simpleCovers`) : cycle « Reprendre » (toujours), cycle « Endurance », course sur route de 5 ou 10 km (ni préparation
+  d'une autre, ni avec des courses de préparation), sous 25 km/sem sur 4 semaines ; ailleurs, `SIMPLE_REFUSAL` en une phrase. Choix principal de l'assistant (`choix` → `jours` → `apercu`),
+  l'IA en second. En minutes, Z2 : départ du volume des 4 dernières semaines (40 min au moins), +10 %/sem (`reachableVolume`), 4e semaine allégée, 2 ou 3 séances, 7 derniers jours à moitié ;
+  course et marche (`LEVELS`, « 8×(2' Z2 / 1' Z1) ») sans sortie de 25 min d'affilée récente ou après un arrêt ; gêne = départ plus bas, sans lignes droites. Date trop proche : dit dans `notes`, jamais
+  forcé. Testé contre `loadChecks` sur une grille de profils. Enregistré comme un import (`savePlan`) ; remplace l'ancien plan à partir de sa première séance. Répétition toute en Z1-Z2 = course et
+  marche, pas du fractionné (`isEasy` : `plannedWork` rend null, « de marche » dans `stepsInWords`).
+- Course sans chrono probable (trop peu de sorties, `ScienceService.unratedGoals`) : listée dans Courses, fiche réduite au plan ; `planTargets` = tout ce qui porte un plan.
+
+« Avec une IA » : assistant en six écrans (courses de
 préparation, volume au plus fort par tranches de 20 km, séances par semaine : un nombre ou deux qui se suivent + jours possibles + un
 ou deux jours de sortie longue, le week-end par défaut, terrain : la plus longue côte près de chez soi (aucune, courte, moyenne, longue ;
 pente facultative ; longueur et dénivelé exacts facultatifs, `hillLengthM` / `hillGainM`, pente moyenne calculée, dits à l'IA par `hillText` ; une côte sert aussi aux répétitions plus courtes, dit `terrainPrompt`), et pour un trail l'accès au vallonné et à
@@ -739,7 +748,7 @@ focus, start, weeks, previous? }`, 4 à 16 semaines comme un plan COROS, identif
 `run.mjs` et `pushPlan` cherchent aussi dans `cycles.json`), recopiés dans `cycles` du snapshot.
 - Buts (`FOCUS`) : reprendre, endurance, vitesse, entretenir, trail ; chacun donne une durée et un test conseillés, une consigne à
   l'IA et le volume conseillé (`cycleVolume`). Assistant : `PlanWizardComponent.openCycle(cycle | null, { previous })`, premier écran
-  « Ton but » (but, durée, début, test 3 / 5 / 10 km), enregistré en passant à l'écran suivant ; puis les écrans communs ; export
+  « Ton but » (but, durée, début, test 3 / 5 / 10 km, aucun conseillé pour « Reprendre »), enregistré en passant à l'écran suivant ; puis le plan simple ou les écrans communs ; export
   `cycleExport` (`CycleRequest`, bilan du cycle précédent).
 - Test de fin de cycle = un objectif ordinaire rattaché par `cycle` (le dernier jour) : chrono probable, bilan ; il suit le plan
   du cycle (`planOf`), n'apparaît pas comme « Prochaine course » sur l'accueil.

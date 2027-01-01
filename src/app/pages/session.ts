@@ -10,7 +10,7 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
-import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
+import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, hardNeighbour, planSessionByKey } from '../core/plan';
 import { STATE_LABELS, planWeekNumber, planWeekStarts, plannedBlocks, sessionAt, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { SessionFormComponent } from '../ui/forms/session-form';
 import { clock, duration, num, pace } from '../core/format';
@@ -216,7 +216,7 @@ export class SessionPage {
   protected readonly target = computed<PlanTarget | null>(() => {
     const s = this.session();
     if (!s) return null;
-    const targets = [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)];
+    const targets = this.sci.planTargets();
     return targets.find((t) => planSessionByKey(t, s.key)) ?? null;
   });
   protected readonly corosNote = COROS_ONLY_NOTE;

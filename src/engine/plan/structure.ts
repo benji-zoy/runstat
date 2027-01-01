@@ -2,7 +2,7 @@
 // Spec : docs/spec-rapprochement-plan.md § 5.3 (score de structure) et § 8 (complétion bloc par bloc).
 
 import type { BlockRoles } from './links.ts';
-import { type Step, type StepPart, parseSteps } from './plan.ts';
+import { type Step, type StepPart, isEasy, parseSteps } from './plan.ts';
 
 /** Bloc de travail prévu : durée ou distance, cible d'allure (s/km) ou de FC facultative */
 export interface PlannedWork {
@@ -102,7 +102,8 @@ function workOf(s: Step): PlannedWork {
 /**
  * Blocs de travail d'une séance d'après ses étapes : dans une répétition, la première étape de chaque tour ; hors répétition,
  * une étape en zone 3 ou plus, ou à une allure visée (tempo). Échauffement, retour au calme, endurance à la FC : pas de bloc.
- * [] : séance sans bloc (footing) ; null : étapes absentes ou illisibles (structure inconnue).
+ * [] : séance sans bloc (footing) ; null : étapes absentes ou illisibles (structure inconnue), ou course et marche alternées (la
+ * montre y voit des blocs ou non selon la personne : rien à en conclure).
  */
 export function plannedWork(steps: string | null | undefined): PlannedWork[] | null {
   const parts: StepPart[] | null = steps ? parseSteps(steps) : null;
@@ -113,6 +114,7 @@ export function plannedWork(steps: string | null | undefined): PlannedWork[] | n
       const it = p.step.intensity;
       if ((it?.type === 'zone' && it.zone >= 3) || it?.type === 'pace') out.push(workOf(p.step));
     } else if (p.steps.length) {
+      if (p.steps.every(isEasy)) return null;
       for (let r = 0; r < p.repeat; r++) out.push(workOf(p.steps[0]));
     }
   }
