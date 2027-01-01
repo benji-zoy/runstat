@@ -55,14 +55,14 @@ const DAY_MS = 86_400_000;
     </section>
 
     <section class="section">
-      <h2>{{ year }} <small>depuis le 1er janvier</small></h2>
+      <h2>{{ year() }} <small>{{ past() ? 'toute l’année' : 'depuis le 1er janvier' }}</small></h2>
       <a class="kpis" routerLink="/journal" [queryParams]="{ section: 'volume', vue: null, date: null }">
         <div class="kpi hero">
           <span class="display v"><span [appCountUp]="num(ytd().km)"></span><small>km</small></span>
           @if (ytdDiff(); as d) {
-            <span class="delta" [class.down]="d < 0">{{ d >= 0 ? '+' : '−' }}{{ km(Math.abs(d)) }} sur {{ year - 1 }} à la même date</span>
+            <span class="delta" [class.down]="d < 0">{{ d >= 0 ? '+' : '−' }}{{ km(Math.abs(d)) }} sur {{ year() - 1 }} à la même date</span>
           }
-          @if (projection(); as p) {
+          @if (!past() && projection(); as p) {
             <span class="muted small">fin d'année vers {{ km(p.projected) }}</span>
           }
         </div>
@@ -95,7 +95,7 @@ const DAY_MS = 86_400_000;
       </section>
 
       <section class="card highlights">
-        <div class="label head"><h2>Moments forts {{ year }}</h2> <a class="go" routerLink="/comprendre/records">Records <app-icon name="arrow" /></a></div>
+        <div class="label head"><h2>Moments forts {{ year() }}</h2> <a class="go" routerLink="/comprendre/records">Records <app-icon name="arrow" /></a></div>
         @for (h of highlights(); track h.label) {
           @if (h.recent) {
             <div class="hl" [appSignature]="'hl:' + h.label + ':' + h.value">
@@ -204,7 +204,6 @@ export class TodayOverviewComponent {
   protected readonly clock = clock;
   protected readonly pace = pace;
   protected readonly duration = duration;
-  protected readonly year = this.today.getFullYear();
   protected fmtDate = (iso: string) => runDate.format(parseDay(iso));
   protected shortDay = (d: Date) => day(d);
 
@@ -240,11 +239,16 @@ export class TodayOverviewComponent {
   protected readonly fresh = computed(() => freshnessState(this.pmcNow()?.tsb ?? 0));
 
   // Année en cours
-  private readonly yearStart = new Date(this.year, 0, 1);
-  protected readonly ytd = computed(() => summarize(inRange(this.acts(), this.yearStart, addDays(this.sci.asOf(), 1))));
+  /** Année affichée : l'année en cours, sinon (encore sans sortie) la dernière remplie */
+  protected readonly year = computed(() => Math.min(this.today.getFullYear(), Number(this.acts().at(-1)?.date.slice(0, 4) ?? this.today.getFullYear())));
+  protected readonly past = computed(() => this.year() < this.today.getFullYear());
+  private readonly yearStart = computed(() => new Date(this.year(), 0, 1));
+  private readonly yearEnd = computed(() => (this.past() ? new Date(this.year() + 1, 0, 1) : addDays(this.sci.asOf(), 1)));
+  protected readonly ytd = computed(() => summarize(inRange(this.acts(), this.yearStart(), this.yearEnd())));
   protected readonly ytdDiff = computed(() => {
-    const prev = summarize(inRange(this.acts(), new Date(this.year - 1, 0, 1), addDays(new Date(this.year - 1, this.sci.asOf().getMonth(), this.sci.asOf().getDate()), 1)));
-    return prev.count && this.sci.asOf().getFullYear() === this.year ? this.ytd().km - prev.km : null;
+    const year = this.year();
+    const prev = summarize(inRange(this.acts(), new Date(year - 1, 0, 1), addDays(new Date(year - 1, this.sci.asOf().getMonth(), this.sci.asOf().getDate()), 1)));
+    return prev.count && this.sci.asOf().getFullYear() === year ? this.ytd().km - prev.km : null;
   });
   protected readonly projection = computed(() => yearProjection(this.acts(), this.sci.asOf()));
 
@@ -252,7 +256,7 @@ export class TodayOverviewComponent {
 
   /** Trois moments forts de l'année : la plus longue sortie, la meilleure allure sur la plus longue distance courue, la plus grosse semaine */
   protected readonly highlights = computed(() => {
-    const acts = inRange(this.acts(), this.yearStart, addDays(this.sci.asOf(), 1));
+    const acts = inRange(this.acts(), this.yearStart(), this.yearEnd());
     if (!acts.length) return [];
     const describe = (a: Activity) => `${a.name || 'Sortie'} · ${day(parseDay(a.date))}`;
     // Battu ces 7 derniers jours : moment signature (joué une fois)
@@ -267,7 +271,8 @@ export class TodayOverviewComponent {
         break;
       }
     }
-    const weeks = weekly(acts, this.today, isoWeek(this.today) + 1).filter((w) => w.count);
+    const ref = this.past() ? new Date(this.year(), 11, 31) : this.today;
+    const weeks = weekly(acts, ref, (this.past() ? 53 : isoWeek(ref)) + 1).filter((w) => w.count);
     const best = maxBy(weeks, (w) => w.km);
     if (best) out.push({ label: 'Plus grosse semaine', value: km(best.km), detail: `semaine du ${day(best.start)} · ${best.count} sorties`, recent: recent(best.start) && best.start <= this.today });
     return out;

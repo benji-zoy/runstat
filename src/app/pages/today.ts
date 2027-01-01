@@ -29,6 +29,7 @@ import { MorphDirective } from '../ui/motion';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
 import { StaleBannerComponent } from '../ui/stale-banner';
+import { SyncAlertComponent } from '../ui/sync-alert';
 import { TermComponent } from '../ui/term';
 import { WeekStripComponent, weekDays } from '../ui/week-strip';
 
@@ -44,7 +45,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   selector: 'app-today',
   imports: [
     RouterLink, IconComponent, MorphDirective, PlanWizardComponent, PlanBlocksComponent, SessionHintsComponent, StaleBannerComponent,
-    TermComponent, TodayOverviewComponent, WeekStripComponent,
+    TermComponent, TodayOverviewComponent, WeekStripComponent, SyncAlertComponent,
   ],
   template: `
     <header class="page-head lanes">
@@ -58,6 +59,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         <span><b>Jour de course</b><span>{{ g.name }}</span></span><app-icon name="arrow" />
       </a>
     }
+    @if (moment() !== 'stale') { <app-sync-alert class="top" /> }
     @if (moment() === 'stale') {
       @if (pwa.online()) { <app-stale-banner class="top" /> }
     } @else if (review(); as y) {

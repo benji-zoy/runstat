@@ -1,5 +1,4 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ChartConfiguration } from 'chart.js';
@@ -69,7 +68,7 @@ const monthFmt = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: '2-dig
 
 @Component({
   selector: 'app-analysis',
-  imports: [ChartComponent, PainStripComponent, DecimalPipe, RunnerMatrixSection, BriefComponent],
+  imports: [ChartComponent, PainStripComponent, RunnerMatrixSection, BriefComponent],
   templateUrl: './analysis.html',
   styleUrl: './analysis.scss',
 })
@@ -968,9 +967,12 @@ export class AnalysisSection {
     const points: string[] = [`Référence : ${ref.label} (${this.fmt(ref.date)}), VDOT ${num(ref.vdot, 1)}.`];
     if (semi.length > 1) {
       const spread = Math.max(...semi) / Math.min(...semi) - 1;
+      const now = this.answers.times().semi;
+      const apart = now != null && (now < Math.min(...semi) * 0.995 || now > Math.max(...semi) * 1.005);
       points.push(
         `Sur semi, les modèles vont de ${clock(Math.min(...semi))} à ${clock(Math.max(...semi))} : ` +
-          (spread < 0.04 ? 'ils convergent, la prédiction est solide.' : 'gros écart, la référence date ou il manque des efforts maximaux récents.'),
+          (spread >= 0.04 ? 'gros écart, la référence date ou il manque des efforts maximaux récents.'
+            : apart ? 'le chrono annoncé en sort, il compte aussi ton entraînement récent.' : 'ils convergent, la prédiction est solide.'),
       );
     }
     const k = this.sci.exponent()?.k;
@@ -1094,7 +1096,7 @@ export class AnalysisSection {
       title: `${recent.length} sorties en 8 semaines, ${num(100 - hardPct)} % sans intensité`,
       points: [
         `Séance la plus fréquente : ${SESSION_TYPES[top[0]].label.toLowerCase()} (${top[1]}).`,
-        `${hard} séance${hard > 1 ? 's' : ''} intense${hard > 1 ? 's' : ''} (fractionné, tempo, course), soit ${num(hardPct)} % : ${dose === 'high' ? 'beaucoup, garde des jours vraiment faciles autour.' : dose === 'low' ? 'très peu, une séance de qualité par semaine suffirait à progresser.' : 'dosage équilibré.'}`,
+        `${hard} séance${hard > 1 ? 's' : ''} intense${hard > 1 ? 's' : ''} (fractionné, tempo, course), soit ${num(hardPct)} % : ${dose === 'high' ? 'beaucoup, garde des jours vraiment faciles autour.' : dose === 'low' ? 'très peu, une séance de qualité par semaine suffirait à progresser.' : this.zonesByMonth().length && z.pct[0] < 75 ? 'leur nombre est raisonnable, mais en temps tu passes souvent en modéré.' : 'dosage équilibré.'}`,
         `${n('long')} sortie${n('long') > 1 ? 's' : ''} longue${n('long') > 1 ? 's' : ''} et ${n('trail')} trail${n('trail') > 1 ? 's' : ''} sur la période.`,
         ...(this.zonesByMonth().length
           ? [`Depuis ton premier fichier FIT, répartition ${z.model} : ${num(z.pct[0])} % facile, ${num(z.pct[1])} % modéré, ${num(z.pct[2])} % intense ${z.pct[0] >= 75 ? '(proche du 80/20 recommandé).' : '(moins de 75 % en facile : le 80/20 laisserait plus de place à la récupération).'}`]

@@ -51,7 +51,7 @@ const SESSION: Partial<Record<PlanKind, string>> = { easy: 'ton footing', long: 
           <a class="open" [routerLink]="editLink()" [queryParams]="{ id: c.shoe.id }">
             <span class="top">
               <span class="name"><b>{{ c.shoe.name }}</b><span class="muted small">{{ uses(c.shoe) }}</span></span>
-              <span class="km"><b>{{ num(c.wear.km) }}</b> km</span>
+              <span class="km"><b>{{ num(c.wear.km) }}</b> / {{ num(c.shoe.limitKm) }} km</span>
             </span>
             <span class="progress" [class.worn]="c.wear.worn" aria-hidden="true"><span [style.width.%]="c.pct"></span></span>
             <span class="small" [class.muted]="!c.wear.worn" [class.warn]="c.wear.worn">{{ c.foot }}</span>

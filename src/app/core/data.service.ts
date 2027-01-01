@@ -138,7 +138,7 @@ export class DataService {
       this.error.set(null);
       this.setData(json, text ?? undefined);
     } catch (e) {
-      this.error.set(`Impossible de charger data/coros.json (${(e as Error).message}). Lance « npm run data ».`);
+      this.error.set(`Impossible de charger tes données (${(e as Error).message}). Recharge la page dans un instant.`);
     }
   }
 }

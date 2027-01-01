@@ -151,7 +151,7 @@ export function runReview(i: RunReviewInput): RunReview {
   // Blocs tenus jusqu'au bout, ou qui s'effondrent
   const drop = m ? fadeOf(m) : HARD.includes(i.type) && i.type !== 'long' ? blockFade(a) : null;
   if (drop != null && drop > FADE) {
-    fix.push({ rank: 4, id: 'reps-fade', text: 'Le dernier bloc s\'effondre', proof: `${fr(drop * 100)} % plus lent que les premiers : départ trop vite ou séance trop ambitieuse` });
+    fix.push({ rank: 4, id: 'reps-fade', text: 'Le dernier bloc un peu plus lent', proof: `${fr(drop * 100)} % plus lent que les premiers : départ trop vite ou séance trop ambitieuse` });
   } else if (drop != null) {
     keep.push({ rank: 4, id: 'reps-held', text: 'Blocs tenus jusqu\'au bout', proof: drop < -0.01 ? `le dernier ${fr(-drop * 100)} % plus rapide que les premiers` : 'sans baisse sur le dernier' });
   }

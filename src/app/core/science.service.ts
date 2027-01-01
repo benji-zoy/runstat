@@ -469,6 +469,8 @@ export class ScienceService {
   planReview(from: string, to: string, effect = false): PlanReview | null {
     const match = this.planMatch();
     if (!match) return null;
+    // Rien à juger au-delà des jours synchronisés
+    if (to > this.known()) to = this.known();
     const base = this.qualityBase();
     const { rates, easy } = this.plannedRates();
     const calendar = new Map(this.planCalendar().map((p) => [sessionKey(p.date, p.name), p]));

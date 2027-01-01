@@ -487,7 +487,9 @@ export class ComparePage {
     const source = this.source();
     return this.candidates().filter(
       (c) => (!this.racesOnly() || c.race || c.imported || sel.has(c.id)) && (source === 'all' || (source === 'friends') === !!c.friend || sel.has(c.id)),
-    );
+    )
+      // Du plus récent au plus ancien ; les fichiers importés, sans date, en tête
+      .sort((a, b) => (b.date ?? '9999').localeCompare(a.date ?? '9999'));
   });
   /** Bout du parcours (m, le long du tracé) commun aux passages cochés, d'après leurs portions communes */
   private readonly selectedSpan = computed<[number, number] | null>(() => {
@@ -511,7 +513,7 @@ export class ComparePage {
   protected readonly hasFriends = computed(() => this.candidates().some((c) => c.friend));
   protected readonly countLabel = computed(() => {
     const n = this.matches().filter((m) => m.kind === 'same').length;
-    return n ? `${n} passage${n > 1 ? 's' : ''} sur ce parcours` : '';
+    return n ? `${n} autre${n > 1 ? 's' : ''} passage${n > 1 ? 's' : ''} sur ce parcours` : '';
   });
 
   /**
