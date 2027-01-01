@@ -130,6 +130,53 @@
 
 <!-- ===================================================================== -->
 <section class="section">
+  <h2 id="fiabilite">Quel modèle a raison pour toi</h2>
+  @if (accuracy(); as surfaces) {
+    <div class="grid two">
+      @for (s of surfaces; track s.name) {
+        <div class="card">
+          <p class="verdict">{{ s.title }}</p>
+          @if (s.rows.length) {
+            <div class="table-wrap"><table>
+              <thead>
+                <tr><th scope="col">{{ s.name }}</th><th scope="col" class="num">Erreur typique</th></tr>
+              </thead>
+              <tbody>
+                @for (r of s.rows; track r.key) {
+                  <tr>
+                    <td class="wrap">
+                      <b>{{ r.label }}</b><br />
+                      <small class="muted">{{ r.races }} course{{ r.races > 1 ? 's' : '' }} · {{ r.bias ?? 'trop peu pour juger' }}</small>
+                    </td>
+                    <td class="num" [class.hl]="r.key === 'consensus'">{{ r.error === null ? '–' : fixed(r.error * 100, 1) + ' %' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table></div>
+          }
+        </div>
+      }
+    </div>
+  } @else {
+    <p class="muted small">Calcul des prédictions passées…</p>
+  }
+  <details class="method">
+    <summary>Méthode</summary>
+    <ul>
+      <li>Pour chaque course passée, chaque modèle est rejoué à la veille, avec les seules sorties faites avant, puis comparé à ton temps (officiel, sinon puce, sinon montre).</li>
+      <li><b>Erreur typique</b> : moyenne des écarts, en % du temps. <b>Trop optimiste</b> : il annonçait en moyenne plus vite que tu n'as couru ; <b>trop prudent</b> : moins vite.</li>
+      <li>Ne comptent que les courses courues à fond, de 5 à 50 km sur route : sont écartées celles dont tu as réduit le poids dans les prédictions, dont l'effort ressenti est de 6 ou moins, ou, sur route, dont la FC moyenne est sous 80 % de ta FC max.</li>
+      <li>La chaleur, le vent et le parcours du jour ne sont pas retirés. Chaque modèle n'est noté que sur les courses où il pouvait se prononcer.</li>
+      @if (sci.caps().corosFitness) {
+        <li>La prédiction de la montre n'a pas d'historique : elle n'est pas notée.</li>
+      }
+      <li>Cette note est une information : elle ne change pas le poids des modèles dans tes prédictions.</li>
+    </ul>
+  </details>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section">
   <h2 id="vitesse-critique">Vitesse critique <small>16 dernières semaines · fichiers FIT</small></h2>
   @if (sci.criticalSpeed(); as cs) {
     <div class="grid three">

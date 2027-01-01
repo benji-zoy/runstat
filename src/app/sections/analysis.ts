@@ -6,6 +6,8 @@ import { ChartConfiguration } from 'chart.js';
 import { AnswersService, efTrend, formTrend, intensityOf, loadState, progressOf } from '../core/answers';
 import { DataService } from '../core/data.service';
 import { DisplayService } from '../core/display.service';
+import { HistoryService } from '../core/history.service';
+import { accuracyReport } from '../core/model-accuracy';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import {
@@ -77,6 +79,7 @@ export class AnalysisSection {
   protected readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
   protected readonly sci = inject(ScienceService);
+  private readonly hist = inject(HistoryService);
   private readonly answers = inject(AnswersService);
   private readonly display = inject(DisplayService);
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment);
@@ -128,6 +131,12 @@ export class AnalysisSection {
       vickers: ref && t && d.m === 42195 ? vickers(ref.time, ref.dist, t.kmPerWeek) : null,
       tanda: t && d.m === 42195 ? t.seconds : null,
     }));
+  });
+
+  /** Chaque modèle face à tes courses passées, route puis trail ; null pendant le calcul */
+  protected readonly accuracy = computed(() => {
+    const checks = this.hist.raceChecks();
+    return checks && [{ name: 'Route', ...accuracyReport(checks, false) }, { name: 'Trail', ...accuracyReport(checks, true) }];
   });
 
   protected readonly shape = computed(() => {
