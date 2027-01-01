@@ -23,12 +23,19 @@ import { shareImage, snapshotPng } from './snapshot';
     </div>
     @if (b.hidden) { <p class="muted">{{ b.hidden }} point{{ b.hidden > 1 ? 's' : '' }} de passage en moins sur l'image, pour rester lisible.</p> }
     <button type="button" class="btn primary" [disabled]="busy()" (click)="share()"><app-icon name="share" />Partager l'image</button>
+    <details class="method">
+      <summary>Comment l'utiliser</summary>
+      <p>Chaque ligne donne le kilomètre, le repère et {{ ev().plan.startMin === null ? 'le temps de course visé à cet endroit' : 'l’heure de passage visée' }}{{ ev().goal.targetSec ? '' : ' (chrono probable, faute d’objectif chiffré)' }}.</p>
+      <p>Touche «&nbsp;Partager l'image&nbsp;» et enregistre-la dans tes photos. Ouvre-la ensuite dans ton appli Photos et choisis-la comme fond d'écran verrouillé. Le haut reste vide pour l'horloge.</p>
+      <p>L'image est figée&nbsp;: refais-la si tu changes d'objectif. Pour des heures qui se recalent pendant la course, utilise plutôt le bouton «&nbsp;Jour de course&nbsp;», en haut de cette fiche.</p>
+    </details>
     @if (message(); as m) { <p class="muted" role="status">{{ m }}</p> }
   `,
   styles: `
     :host { display: grid; gap: 0.7rem; justify-items: start; }
     h3, p { margin: 0; }
     p { font-size: var(--fs-m); }
+    .method p { margin-top: 0.5rem; }
     .frame { width: min(260px, 100%); container-type: inline-size; }
     /* Maquette de 390 × 844 : 1 px = 0,2564 cqw */
     .band {
