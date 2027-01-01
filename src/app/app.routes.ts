@@ -41,7 +41,7 @@ export const SPACES: Space[] = [
 ];
 
 /** Pages propres à l'Entraînement ; les autres (Moi, Album, Confidentialité…) gardent l'espace courant */
-const TRAINING_PATHS = /^\/(aujourdhui|plan|chaussures|journal|courses|cycles|comprendre|sortie|seance|comparer)(\/|$|\?|#)/;
+const TRAINING_PATHS = /^\/(aujourdhui|plan|chaussures|parcours|journal|courses|cycles|comprendre|sortie|seance|comparer)(\/|$|\?|#)/;
 
 /** Espace d'une adresse, ou null pour une page commune aux deux */
 export function spaceOfUrl(url: string): SpaceId | null {
@@ -171,6 +171,8 @@ export const routes: Routes = [
   { path: 'sortie/:id/type', title: 'Type de séance · RunStat', loadComponent: () => import('./pages/run-type').then((m) => m.RunTypePage) },
   { path: 'chaussures', title: 'Mes chaussures · RunStat', loadComponent: () => import('./pages/shoes').then((m) => m.ShoesPage) },
   { path: 'chaussures/ajouter', title: 'Paire de chaussures · RunStat', loadComponent: () => import('./pages/shoe-form').then((m) => m.ShoeFormPage) },
+  { path: 'parcours', title: 'Mes parcours · RunStat', loadComponent: () => import('./pages/my-courses').then((m) => m.MyCoursesPage) },
+  { path: 'parcours/:id', title: 'Parcours · RunStat', loadComponent: () => import('./pages/my-course').then((m) => m.MyCoursePage) },
   { path: 'seance/:date/:n', title: 'Séance · RunStat', loadComponent: () => import('./pages/session').then((m) => m.SessionPage) },
   { path: 'seance/:date/:n/ajuster', title: 'Ajuster une séance · RunStat', loadComponent: () => import('./pages/adjust').then((m) => m.AdjustPage) },
   { path: 'comparer/:id', title: 'Comparer · RunStat', loadComponent: () => import('./pages/compare').then((m) => m.ComparePage) },

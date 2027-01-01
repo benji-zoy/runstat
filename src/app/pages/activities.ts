@@ -107,7 +107,10 @@ export class JournalState {
       <b>{{ km(totals().km) }}</b> · <b>{{ duration(totals().sec) }}</b> · <b>{{ num(totals().elev) }} m</b> D+ ·
       allure moy. <b>{{ pace(totals().avgPaceSec) }}</b>
     </p>
-    <a class="btn small" routerLink="/chaussures"><app-icon name="shoe" />Mes chaussures</a>
+    <div class="links">
+      <a class="btn small" routerLink="/parcours"><app-icon name="repeat" />Mes parcours</a>
+      <a class="btn small" routerLink="/chaussures"><app-icon name="shoe" />Mes chaussures</a>
+    </div>
     </div>
 
     <h2 class="sr-only">{{ view() === 'list' ? 'Liste des sorties' : 'Sorties par semaine' }}</h2>
