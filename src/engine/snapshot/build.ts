@@ -13,7 +13,7 @@
 //                       zone snapshot (timelines/<clé>.json.gz, comparaison de tracés) par writeSnapshot
 //   splits/, laps/   -> splits et tours au km Coros des sorties sans FIT
 //   results/         -> classements officiels
-//   run-notes/       -> ressenti, type corrigé et paire d'une sortie, dans `journal` ; shoes.json -> `shoes` ; gear.json -> paire de la montre, `gear`
+//   run-notes/       -> ressenti, type corrigé et paire d'une sortie, dans `journal` ; shoes.json -> `shoes` ; pause.json -> `pauses` ; gear.json -> paire de la montre, `gear`
 //   weather/         -> météo horaire Open-Meteo (scripts/fetch-weather.mjs), altitude, prévisions des objectifs
 //   health.json      -> santé & sommeil (scripts/import-health.mjs, export Google Takeout)
 //   health-api.json  -> santé & sommeil synchronisés par l'API Google Health, prioritaires
@@ -35,7 +35,7 @@ import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
 import type { WeekForecast } from '../week-forecast.ts';
-import type { RunNote, Shoe, ShoesFile } from '../journal.ts';
+import type { RunNote, Shoe, PauseFile, Pause, ShoesFile } from '../journal.ts';
 import type { RunnerCard, RunnerCardsFile } from '../runner-card.ts';
 import { fileKey, normalizeSources, snapshotTimelinePath, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
@@ -135,6 +135,8 @@ export interface Snapshot {
   runnerCards?: RunnerCard[];
   /** Prévision des prochains jours pour les séances du plan (weather/week.json) */
   weekForecast?: WeekForecast;
+  /** Arrêts déclarés (pause.json), absent sans arrêt */
+  pauses?: Pause[];
   /** Paires de chaussures (shoes.json), absent sans paire */
   shoes?: Shoe[];
   /** Historique EvoLab de la montre (evolab.txt) : VO2max, niveau et seuil jour par jour ; absent sans historique */
@@ -457,6 +459,8 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   if (links?.links?.length) snapshot.planLinks = links;
   const cards = await readJson<RunnerCardsFile>(raw, 'runner-cards.json');
   if (cards?.cards?.length) snapshot.runnerCards = cards.cards;
+  const pause = await readJson<PauseFile>(raw, 'pause.json');
+  if (pause?.pauses?.length) snapshot.pauses = pause.pauses;
   const shoes = await readJson<ShoesFile>(raw, 'shoes.json');
   if (shoes?.shoes?.length) snapshot.shoes = shoes.shoes;
   const week = await readJson<WeekForecast>(raw, 'weather/week.json');

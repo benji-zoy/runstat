@@ -246,6 +246,11 @@ test('API : note de sortie et chaussures de B (validées, cloisonnées, note vid
   const file = { v: 1, shoes: [{ id: 'tous-les-jours', name: 'Tous les jours', uses: ['daily', 'long'], startKm: 120, limitKm: 700, gear: 'Paire A', since: '2026-03-01', retired: true, until: '2026-09-01' }] };
   assert.deepEqual((await json(await put('/api/shoes', file))).body.saved, file);
   assert.deepEqual((await json(await api('tailnet', '/api/shoes', { login: 'alice@exemple.fr' }))).body, { v: 1, shoes: [] });
+  const pause = { v: 1, pauses: [{ kind: 'break', since: '2026-10-01', until: '2026-10-20' }, { kind: 'injury', since: '2026-11-11', zone: 'calf' }] };
+  assert.deepEqual((await json(await put('/api/pause', pause))).body.saved, pause);
+  assert.deepEqual((await json(await api('tailnet', '/api/pause', { login: 'alice@exemple.fr' }))).body, { v: 1, pauses: [] });
+  const [cut, hurt] = pause.pauses;
+  for (const pauses of [[hurt, cut], [cut, cut], [{ ...cut, until: '2026-09-01' }], [{ ...hurt, zone: 'coude' }], [{ ...hurt, since: '2026-02-30' }], [{ since: '2026-11-11' }]]) assert.equal((await put('/api/pause', { v: 1, pauses })).status, 400);
   // Ancien format, un seul usage : réécrit
   const { uses, ...old } = file.shoes[0];
   assert.deepEqual((await json(await put('/api/shoes', { v: 1, shoes: [{ ...old, use: 'speed' }] }))).body.saved.shoes[0].uses, ['speed']);

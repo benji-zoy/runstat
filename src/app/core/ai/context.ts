@@ -90,7 +90,7 @@ export interface PlanFollowDoc {
   last4: RatioDoc;
   keyLast4: RatioDoc;
   streak: number;
-  /** Séances prévues des 4 dernières semaines qui n'ont pas de sortie : manquée, sautée (avec motif), à rattraper */
+  /** Séances prévues des 4 dernières semaines qui n'ont pas de sortie : manquée, sautée (avec motif), pas encore faite */
   missed: { date: string; name: string; kind: string; state: 'missed' | 'skipped' | 'late'; reason?: string }[];
   /** Séances faites ou adaptées des 4 dernières semaines */
   completion: { n: number; adapted: number; volume: number | null; intensity: number | null; global: number | null };
@@ -135,7 +135,7 @@ export function followOf(match: PlanMatch | null, today: Date, name: string | nu
 }
 
 const KIND_NAME: Record<string, string> = { easy: 'facile', quality: 'qualité', long: 'sortie longue', race: 'course' };
-const STATE_NAME = { missed: 'manquée', skipped: 'sautée volontairement', late: 'à rattraper' } as const;
+const STATE_NAME = { missed: 'manquée', skipped: 'sautée volontairement', late: 'pas encore faite' } as const;
 
 /**
  * Plan suivi : assiduité sur 4 semaines, séances manquées ou sautées et complétion (rien si pas de plan suivi). Le motif d'une séance

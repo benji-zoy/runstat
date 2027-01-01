@@ -25,6 +25,8 @@ import { CycleBilan } from './ai/exports';
 import { ConditionsReport, conditionsCost, personalCoefficients } from './conditions';
 import { isFrozen, knownUntil } from './freshness';
 import { DayLight, dayLight } from './light';
+import type { PlanKind } from '../../engine/plan/plan';
+import { activePause, comeback, injuriesOf, unexplainedStop } from './pause';
 import { SyncService } from './sync.service';
 import { ShoeHint, recommendShoe } from './shoes';
 import { SessionWeather, sessionWeather } from './session-weather';
@@ -172,24 +174,37 @@ export class ScienceService {
   readonly planMatch = computed<PlanMatch | null>(() => this.matchWith(this.store.data()?.planLinks?.links ?? []));
   private matchWith(links: PlanLink[]): PlanMatch | null {
     const cal = this.planCalendar();
-    return cal.length ? matchPlan(cal, this.matchRuns(), links, isoDay(this.today), this.athlete().hrMax, isoDay(this.asOf())) : null;
+    return cal.length ? matchPlan(cal, this.matchRuns(), links, isoDay(this.today), this.athlete().hrMax, isoDay(this.asOf()), injuriesOf(this.store.data()?.pauses ?? [])) : null;
   }
   /** État de chaque séance, par clé */
   readonly planStates = computed(() => new Map<string, SessionState>((this.planMatch()?.sessions ?? []).map((m) => [m.key, m.state])));
 
-  /** Feu du jour (core/light.ts), pour la première séance prévue aujourd'hui ; null sans données, ou données en retard */
+  /** Blessure déclarée en cours (core/pause.ts) */
+  readonly pause = computed(() => activePause(this.store.data()?.pauses ?? []));
+  /** Jours sans courir pas encore expliqués : Aujourd'hui pose la question ; null si les données sont en retard */
+  readonly unexplainedStop = computed(() => (this.frozen() ? null : unexplainedStop(this.store.activities(), this.store.data()?.pauses ?? [], this.today)));
+  /** Reprise après un arrêt : pas de séance dure proposée */
+  readonly comeback = computed(() => comeback(this.store.activities(), this.store.data()?.pauses ?? [], this.asOf()));
+
+  /** Feu du jour (core/light.ts), pour la première séance prévue aujourd'hui ; null sans données, données en retard ou en pause */
   readonly light = computed<DayLight | null>(() => {
-    if (this.frozen()) return null;
     const today = isoDay(this.today);
     const kinds = this.upcomingPlanned().filter((s) => s.date === today).map(kindOf);
+    return this.lightFor(kinds.find((k) => k !== 'strength') ?? kinds[0] ?? null);
+  });
+
+  /** Le même feu, pour une séance de cette nature */
+  lightFor(kind: PlanKind | null): DayLight | null {
+    if (this.frozen() || this.pause()) return null;
     return dayLight({
       today: this.today,
-      kind: kinds.find((k) => k !== 'strength') ?? kinds[0] ?? null,
+      kind,
+      pauses: this.store.data()?.pauses,
       health: this.store.data()?.health ?? null,
       acts: this.store.activities(),
       types: this.types(),
     });
-  });
+  }
 
   /**
    * Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer), `d` les objectifs,

@@ -138,7 +138,8 @@ export function cycleTracking(
   const { end } = cycleState(c, goals, today);
   const yesterday = isoDay(addDays(today, -1));
   const stop = end < yesterday ? end : yesterday;
-  const sessions = cycleSessions(c, goals).filter((s) => s.kind !== 'strength' && s.date <= end);
+  // Une séance tombée pendant une blessure ne compte pas
+  const sessions = cycleSessions(c, goals).filter((s) => s.kind !== 'strength' && s.date <= end && states?.get(sessionKey(s.date, s.name)) !== 'paused');
   const runs = acts.filter((a) => a.date >= c.start && a.date <= end);
   const runDays = new Set(runs.map((a) => a.date));
   const isDone = (s: { date: string; name: string }) => {

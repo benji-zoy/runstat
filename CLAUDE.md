@@ -649,7 +649,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
   renfo coché), au rendez-vous à 90 %, en retrait sous 60 % ; trois constats au plus de chaque côté, chacun avec son chiffre : séances
   clés, footings au-dessus de LT1 plus d'un quart du temps (`zones3`), blocs hors cible (`completion.checks`), dernière fraction 4 %
   plus lente (`fadeOf`), sortie longue finie vite (`fastFinish`), deux séances dures d'affilée hors du plan, ACWR > 1,5 (hors 7 jours
-  après une course), séance manquée après une semaine chargée (> 120 % du prévu) ou pour fatigue, renfo coché ; effet (cycle, course) :
+  après une course), séance manquée après une semaine chargée (> 120 % du prévu), ou pour fatigue ou douleur (le motif seul si la semaine ne l'était pas), renfo coché ; effet (cycle, course) :
   EF des footings comparables. Affiché dans Plan › Semaine (Semaine / Tout le plan), la fiche d'un cycle, le bilan d'une course (du
   début de son plan à la veille, sinon 12 semaines) ; dans l'export IA (`review` de `PlanFollowDoc`, 4 dernières semaines, glossaire
   `bilan`). Tests : `core/plan-review.spec.ts`.
@@ -726,7 +726,8 @@ focus, start, weeks, previous? }`, 4 à 16 semaines comme un plan COROS, identif
   `cycleExport` (`CycleRequest`, bilan du cycle précédent).
 - Test de fin de cycle = un objectif ordinaire rattaché par `cycle` (le dernier jour) : chrono probable, bilan ; il suit le plan
   du cycle (`planOf`), n'apparaît pas comme « Prochaine course » sur l'accueil.
-- Une course prend le relais (`cycleRelay`) : la première séance du plan d'une course pendant le cycle en marque la fin (veille) ;
+- Un cycle « Reprendre » n'est jamais coupé : il passe **avant** le plan de course, dont les séances tombées dedans sont ignorées partout (`withRestart`, `corosOutside` de
+  `core/plan.ts`, séances COROS `fromPlan` comprises), et l'accueil montre sa carte à la place de la course. Pour les autres buts, une course prend le relais (`cycleRelay`) : la première séance du plan d'une course pendant le cycle en marque la fin (veille) ;
   les séances du cycle à partir de ce jour sont ignorées (séance du jour, suivi). Sans plan propre, un objectif prend les séances
   des cycles pour l'indice.
 - Suivi (`cycleTracking`) : séances de course prévues jusqu'à hier et faites (une sortie le même jour), volume semaine par semaine,
@@ -812,7 +813,14 @@ Chaque écran se vérifie dans trois cas : tout rempli ; ni course, ni plan, ni 
 la source le fournit (`ScienceService.caps()`).
 - **Sans plan** (`core/free-week.ts`, `sections/free-week.ts`) : semaine courue face à la moyenne des 4 dernières, météo des jours à venir, idée du jour,
   calendrier des sorties faites. « Ajouter une séance » n'existe pas : une séance appartient au plan d'une course ou d'un cycle.
-- **Feu du jour** (`core/light.ts`) : santé, fraîcheur et ressenti → vert, orange, rouge, avec sa raison. Même règle que le feu d'une séance (`sessionLight`).
+- **Feu du jour** (`core/light.ts`) : santé, fraîcheur et ressenti → vert, orange, rouge, avec sa raison. `ScienceService.lightFor(nature)` sert
+  l'accueil, la fiche d'une séance et « Ajuster ». Une gêne suivie d'un arrêt reste active jusqu'à une sortie notée sans gêne ou la fin de la pause ; une gêne qui
+  revient = rouge à elle seule (`stop`). La préparation estimée par RunStat ne freine pas un footing si VFC et cœur au repos sont normaux.
+- **Blessure, coupure, reprise** (`core/pause.ts` pur, `ui/pause-card.ts`) : `data-raw/pause.json` (`{ v: 1, pauses: [{ kind: injury|break, since, until?, zone? }] }`,
+  sans `until` = en cours ; `GET|PUT /api/pause` ; `pauses` du snapshot). Blessure : séances `paused` dans le rapprochement (ni manquées, ni dues), ni séance, ni feu, ni
+  confiance sur l'accueil et la fiche de la course. « Je reprends » ouvre l'assistant sur « Reprendre ». 14 jours sans sortie, données à jour : « coupure, blessure ? »
+  (`unexplainedStop`, redemandé 14 jours après la réponse ; une coupure ne rend pas les séances neutres). Reprise (`comeback` : moitié de l'arrêt, 14 jours au plus) :
+  footing de 30 min à la place d'une séance dure ou longue (`softened`), feu orange au mieux ; « Ajuster » propose d'abord « Passer », « Alléger » en fait un footing.
 - **Données en retard** (`core/freshness.ts`, `ui/stale-banner.ts`) : plus de 3 jours sans synchro réussie → calculs figés à `ScienceService.asOf()` (jamais
   « aujourd'hui » dans un calcul de forme ou de confiance), raison réelle et bouton qui répare ; archive importée = une invitation, pas une panne.
 - **Ressenti et type** (`src/engine/journal.ts`, `/sortie/:id/ressenti`, `/sortie/:id/type`) : `data-raw/run-notes/<clé>.json` (`GET|PUT /api/run-notes/<id>`),

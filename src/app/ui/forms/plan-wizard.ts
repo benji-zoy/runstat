@@ -122,7 +122,7 @@ const read = (k: string) => {
                 </div>
                 <label class="field">Début
                   <input type="date" [value]="start()" (change)="start.set($any($event.target).value || start())" />
-                  <span class="hint">Jusqu'au {{ lastDay() }}.{{ corosReady() ? ' Pour l’envoyer dans COROS, le cycle doit commencer dans les 14 jours.' : '' }}</span>
+                  <span class="hint">Jusqu'au {{ longDay(lastDay()) }}.{{ corosReady() ? ' Pour l’envoyer dans COROS, le cycle doit commencer dans les 14 jours.' : '' }}</span>
                 </label>
                 <div class="field">Test chronométré la dernière semaine
                   <div class="chips" role="group" aria-label="Test de fin de cycle">
@@ -489,6 +489,8 @@ export class PlanWizardComponent {
   protected readonly start = signal('');
   protected readonly testKm = signal<number | null>(10);
   private readonly previous = signal<string | null>(null);
+  /** « 14 février 2027 » */
+  protected longDay = (iso: string) => (iso ? parseDay(iso).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '');
   protected readonly lastDay = computed(() => (this.start() ? isoDay(addDays(parseDay(this.start()), this.weeks() * 7 - 1)) : ''));
   private readonly cycle = computed(() => this.sci.cycles().find((c) => c.id === this.cycleKey()) ?? null);
   protected readonly heading = computed(() => (this.kind() === 'cycle' ? cycleName(this.focus(), this.start() || isoDay(this.today)) : `Plan pour ${this.live()?.goal.name ?? ''}`));
@@ -655,7 +657,7 @@ export class PlanWizardComponent {
   }
 
   /** Cycle sans course : `cycle` à modifier, ou null pour un nouveau ; `previous` : cycle dont il prend la suite */
-  openCycle(cycle: Cycle | null, { previous }: { previous?: string } = {}): void {
+  openCycle(cycle: Cycle | null, { previous, focus: wanted }: { previous?: string; focus?: CycleFocus } = {}): void {
     this.kind.set('cycle');
     this.ev.set(null);
     this.goalId.set(null);
@@ -664,10 +666,11 @@ export class PlanWizardComponent {
     const prev = previous ? this.sci.cycles().find((c) => c.id === previous) : null;
     // Un cycle suivant commence le lendemain du précédent (ou au prochain lundi s'il est déjà passé)
     const after = prev ? isoDay(addDays(parseDay(this.sci.cycleState(prev).end), 1)) : null;
-    const focus = cycle?.focus ?? prev?.focus ?? 'endurance';
+    // Après un arrêt de deux semaines ou plus, reprendre d'abord
+    const focus = cycle?.focus ?? wanted ?? (this.sci.comeback() || this.sci.pause() ? 'restart' : (prev?.focus ?? 'endurance'));
     this.focus.set(focus);
     this.weeks.set(cycle?.weeks ?? FOCUS[focus].weeks);
-    this.start.set(cycle?.start ?? (after && after >= isoDay(this.today) ? after : nextMonday(this.today)));
+    this.start.set(cycle?.start ?? (after && after >= isoDay(this.today) ? after : wanted === 'restart' ? isoDay(this.today) : nextMonday(this.today)));
     this.testKm.set(cycle ? (cycleTest(cycle, goals)?.distanceKm ?? null) : FOCUS[focus].testKm);
     this.previous.set(cycle?.previous ?? previous ?? null);
     this.restore(cycle?.id ?? 'nouveau-cycle', focus === 'speed');

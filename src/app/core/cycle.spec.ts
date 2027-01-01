@@ -1,6 +1,6 @@
 import { Activity, Cycle, Goal, PlanSession } from './models';
 import { cycleId, cycleName, cycleState, cycleTracking, cycleVolume, currentCycle, nextMonday } from './cycle';
-import { cycleLastDay, cycleRelay, planOf, upcomingPlanned } from './plan';
+import { cycleLastDay, cycleRelay, planCalendar, planOf, upcomingPlanned } from './plan';
 import { parseDay } from './stats';
 
 const rates = { easy: 1, quality: 1.6, race: 2, easyPace: 360 };
@@ -47,6 +47,22 @@ describe('cycles sans course', () => {
     const test: Goal = { id: 'test', name: 'Test 5 km', date: '2026-11-29', distanceKm: 5, kind: 'road', cycle: c.id };
     expect(planOf(test, [test], [c]).map((x) => x.date)).toContain('2026-11-28');
     expect(cycleRelay(c, [{ ...test, plan: plan('test', [s('2026-11-20')]) }])).toBeNull();
+  });
+
+  it('un cycle Reprendre passe avant le plan de course, calendrier COROS compris', () => {
+    const race: Goal = { id: 'semi', name: 'Semi', date: '2027-01-10', distanceKm: 21.1, kind: 'road', plan: plan('semi', [s('2026-11-16', 'quality'), s('2026-11-18'), s('2026-12-01', 'quality')]) };
+    const c = cycle({ focus: 'restart' });
+    expect(cycleRelay(c, [race])).toBeNull();
+    const at = parseDay('2026-11-16');
+    const planned = { source: 'coros', fetchedAt: '2026-11-16T06:00:00Z', from: '2026-11-16', to: '2026-12-31', sessions: [
+      { date: '2026-11-18', name: 'easy 2026-11-18', distanceKm: 8, durationSec: 2880, load: 48 },
+      { date: '2026-11-19', name: 'Seuil', distanceKm: 8, durationSec: 2880, load: 48, fromPlan: true },
+    ] } as never;
+    const from = (xs: { date: string }[]) => xs.map((x) => x.date).filter((d) => d >= '2026-11-16');
+    const want = ['2026-11-24', '2026-11-28', '2026-12-01'];
+    expect(from(upcomingPlanned([race], planned, rates, at, [c]))).toEqual(want);
+    expect(from(planCalendar({ goals: [race], planned, cycles: [c] }, rates, at))).toEqual(want);
+    expect(from(planOf(race, [race], [c]))).toEqual(want);
   });
 
   it('compare le prévu et le fait, semaine par semaine', () => {

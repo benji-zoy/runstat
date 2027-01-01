@@ -3,6 +3,7 @@ import { sessionKey } from '../../engine/plan/links';
 import { weekOf } from '../../engine/plan/match';
 import { duration, num } from './format';
 import { hardNeighbour } from './plan';
+import { COMEBACK_MIN } from './pause';
 import { stepBlocks } from './plan-view';
 import { addDays, isoDay, parseDay } from './stats';
 
@@ -77,11 +78,18 @@ const KEEP_TIME = 3 / 4;
 
 /**
  * Séance allégée : moins de répétitions s'il y en a (qualité), sinon moins de durée, sur sa partie la plus longue. Null pour une
- * course, une séance sans durée ni distance, trop courte pour être réduite, ou aux étapes illisibles.
+ * course, une séance sans durée ni distance, trop courte pour être réduite, ou aux étapes illisibles. `gentle` (feu rouge,
+ * reprise) : une séance dure devient un footing facile, l'intensité baisse aussi.
  */
-export function lightenSession(plan: TrainingPlan, key: string, easyPace: number, hrMax: number): Lighten | null {
+export function lightenSession(plan: TrainingPlan, key: string, easyPace: number, hrMax: number, gentle = false): Lighten | null {
   const s = plan.sessions.find((x) => keyOf(x) === key);
   if (!s || s.kind === 'race') return null;
+  if (gentle && (s.kind === 'quality' || s.kind === 'long')) {
+    const patch: SessionPatch = { kind: 'easy', name: `Footing facile ${COMEBACK_MIN} min`, durationMin: COMEBACK_MIN, distanceKm: undefined, steps: undefined };
+    const out = apply(plan, [[key, patch]]);
+    if (new Set(out.plan.sessions.map(keyOf)).size < out.plan.sessions.length) return null; // homonymes le même jour
+    return { ...out, what: `Footing facile de ${COMEBACK_MIN} min au lieu de « ${s.name} »` };
+  }
   const parts = s.steps ? parseSteps(s.steps) : null;
   if (s.steps && !parts) return null;
   const secOf = (p: StepPart[]) => stepBlocks(formatSteps(p), easyPace, hrMax)!.reduce((t, b) => t + b.sec, 0);

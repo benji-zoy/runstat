@@ -88,7 +88,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
           <a class="btn small" [routerLink]="['/courses', g.id, 'jour-j']"><app-icon name="flag" />Jour de course</a>
         }
         @if (!archived()) {
-          <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a>
+          @if (!pause()) { <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a> }
           <button type="button" class="btn small" (click)="aiDialog.open({ goal: e }, 'goal')"><app-icon name="chat" />En discuter avec une IA</button>
           <button type="button" class="btn small" (click)="open('preparation')"><app-icon name="list" />Plan d'entraînement</button>
         } @else if (debrief()) {
@@ -104,7 +104,12 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
         }
       </div>
 
-      @if (!archived()) {
+      @if (pause(); as p) {
+        <section class="card">
+          <h2>En pause depuis le {{ dayMonth(p.since) }}</h2>
+          <p>La confiance reprendra avec toi. Tes séances de la pause ne comptent pas comme manquées.</p>
+        </section>
+      } @else if (!archived()) {
         <app-goal-card [ev]="e" part="chrono" [framed]="true" />
       }
 
@@ -143,7 +148,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             @if (part() === 'preparation' && !archived()) {
               <app-training-plan [target]="planTarget()!" />
             }
-            <app-goal-card [ev]="e" [part]="cardPart()" />
+            @if (!pause() || part() !== 'preparation') { <app-goal-card [ev]="e" [part]="cardPart()" /> }
             @if (part() === 'strategie' && !archived()) {
               <app-pace-band [ev]="e" />
             }
@@ -243,6 +248,9 @@ export class GoalPage {
       : null;
   });
 
+  /** Blessure en cours : ni confiance, ni chrono probable, ni leviers */
+  protected readonly pause = computed(() => (this.archived() ? null : this.sci.pause()));
+
   protected readonly tiles = computed<PartTile[]>(() => {
     const e = this.ev();
     if (!e) return [];
@@ -299,7 +307,9 @@ export class GoalPage {
         note: e.levers.length ? e.levers[0].label : e.advice[0],
       });
     }
-    return out;
+    return this.pause()
+      ? out.filter((t) => t.id === 'strategie' || t.id === 'preparation').map((t) => (t.id === 'preparation' ? { ...t, value: 'En pause', note: 'ton plan t’attend' } : t))
+      : out;
   });
 
   protected readonly part = computed<Part>(() => {
@@ -323,6 +333,7 @@ export class GoalPage {
     });
   }
 
+  protected dayMonth = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
   protected tone = (e: GoalEvaluation) => TONE[e.verdict.tone];
   protected dateLabel = (iso: string) => {
     const d = longDate.format(parseDay(iso));

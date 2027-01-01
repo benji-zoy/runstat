@@ -13,6 +13,11 @@ describe('momentOf', () => {
     expect(momentOf({ ...base, sunday: true, left: false })).toBe('sunday');
     expect(momentOf({ ...base, frozen: true, sunday: true, left: false })).toBe('stale');
   });
+  it('blessure d’abord, puis données en retard, puis longue absence', () => {
+    expect(momentOf({ ...base, paused: true, frozen: true })).toBe('paused');
+    expect(momentOf({ ...base, stopped: true, frozen: true })).toBe('stale');
+    expect(momentOf({ ...base, stopped: true })).toBe('stopped');
+  });
   it('un footing en plus ne cache pas la séance encore à faire', () => {
     expect(momentOf({ ...base, ran: true })).toBe('before');
   });
