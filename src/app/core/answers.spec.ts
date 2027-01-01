@@ -1,4 +1,5 @@
 import { entrainementAnswer, formeAnswer, progresAnswer, progressOf, situerAnswer, viserAnswer } from './answers';
+import { readinessFor } from './health';
 import { Activity, Athlete, Health, RaceResult } from './models';
 import { SessionType } from './science';
 import { addDays, isoDay } from './stats';
@@ -45,6 +46,14 @@ describe('Suis-je en forme ?', () => {
     expect(a.reason).toMatch(/^VFC /);
     expect(a.facts[0]).toMatchObject({ label: 'Variabilité cardiaque' });
     expect(a.facts).toHaveLength(3);
+  });
+  it('une note estimée basse ne dit pas « fatigué » quand VFC et cœur au repos sont normaux', () => {
+    const h = health(52);
+    const last = h.days[isoDay(today)]!;
+    Object.assign(last, { hrv: 42, rhr: 54, sleepMin: 240 });
+    expect(readinessFor(h, today)).toMatchObject({ estimated: true });
+    expect(readinessFor(h, today)!.score).toBeLessThan(50);
+    expect(ask({ health: h }).title).not.toContain('Fatigué');
   });
 });
 

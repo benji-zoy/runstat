@@ -11,7 +11,7 @@ import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
 import { EfPoint, SessionType, acwr, dailyLoads, efSeries, theilSen, vo2maxCurve } from './science';
 import { AcwrReading, acwrReading, dataAge, dayVerdict } from './freshness';
-import { Status, baselineSeries, healthNow, hrvStatus, readinessFor, rhrStatus } from './health';
+import { Status, baselineSeries, estimateOverruled, healthNow, hrvStatus, readinessFor, rhrStatus } from './health';
 import { freshnessState, pmc } from './insights';
 import { PredictionPoint, REFERENCE_DISTANCES, predictionPoint, sampleDates } from './history';
 import { FFA_DISTANCE_LABELS, confirmedLevel, ffaTier, levelRank, racePerformances } from './ffa';
@@ -74,7 +74,8 @@ export function formeAnswer(i: { acts: Activity[]; health: Health | null; genera
   const tsb = days.at(-1)?.tsb ?? null;
   const fresh = freshnessState(tsb ?? 0);
   const hrv = hrvStatus(now?.hrv), rhr = rhrStatus(now?.rhr);
-  const readiness = now ? readinessFor(i.health!, now.date)?.score ?? null : null;
+  const ready = now && readinessFor(i.health!, now.date);
+  const readiness = ready && !estimateOverruled(ready, hrv, rhr) ? ready.score : null;
   const age = now ? dataAge(now.date, i.today) : i.generatedAt ? dataAge(new Date(i.generatedAt), i.today) : null;
   const v = dayVerdict({
     age, freshLabel: fresh.label, freshTone: fresh.tone, freshText: fresh.text, hrvTone: hrv?.tone, rhrTone: rhr?.tone, readiness,

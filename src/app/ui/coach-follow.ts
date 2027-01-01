@@ -22,7 +22,7 @@ const LABELS: Record<string, string> = {
       @if (athlete().card; as c) {
         <p class="muted small">Mis à jour le {{ date(c.updatedAt.slice(0, 10)) }}, à sa dernière visite de RunStat.{{ athlete().health ? '' : ' Ressenti et gênes non partagés.' }}</p>
         @if (c.race; as r) {
-          <p><b>{{ r.name }}</b> · {{ date(r.date) }}{{ r.confidence !== null ? ' · confiance ' + r.confidence + ' %' : '' }}</p>
+          <p><b>{{ r.name }}</b> · {{ date(r.date) }}{{ r.confidence !== null ? ' · confiance ' + r.confidence + '\u00a0%' : '' }}</p>
         }
 
         <h3>14 derniers jours</h3>
@@ -53,7 +53,7 @@ const LABELS: Record<string, string> = {
 
         <h3>8 semaines</h3>
         <table>
-          <thead><tr><th>Semaine du</th><th>km</th><th>min</th><th>Sorties</th><th>Faites</th><th>Manquées</th></tr></thead>
+          <thead><tr><th>Semaine du</th><th>km</th><th>min</th><th>Sorties</th><th>Faites</th></tr></thead>
           <tbody>
             @for (w of c.weeks; track w.w) {
               <tr>
@@ -62,7 +62,6 @@ const LABELS: Record<string, string> = {
                 <td>{{ w.min }}</td>
                 <td>{{ w.runs }}</td>
                 <td>{{ w.planned ? w.done + '/' + w.planned : '–' }}</td>
-                <td>{{ w.planned ? w.missed : '–' }}</td>
               </tr>
             }
           </tbody>

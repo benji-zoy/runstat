@@ -2,7 +2,7 @@ import type { Pause } from '../../engine/journal';
 import type { PlanKind } from '../../engine/plan/plan';
 import { PAIN_AT } from './feeling';
 import { STALE_DAYS, dataAge, daysBetween } from './freshness';
-import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from './health';
+import { estimateOverruled, healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from './health';
 import { freshnessState, pmc } from './insights';
 import { Activity, Health } from './models';
 import { STOP_DAYS, comeback, injuriesOf } from './pause';
@@ -87,8 +87,7 @@ export function dayLight(i: DayLightInput): DayLight | null {
   const hrv = health && hrvStatus(health.hrv);
   const rhr = health && rhrStatus(health.rhr);
   const ready = health && readinessFor(i.health!, health.date);
-  // Note estimée par RunStat : face à une VFC et un cœur au repos normaux, elle ne freine pas un footing
-  const trusted = ready && !(ready.estimated && (i.kind ?? 'easy') === 'easy' && (hrv?.tone === 'good' || hrv?.tone === 'neutral') && rhr?.tone === 'good');
+  const trusted = ready && !((i.kind ?? 'easy') === 'easy' && estimateOverruled(ready, hrv, rhr));
   const light = sessionLight({
     kind: i.kind ?? 'easy',
     fresh,

@@ -57,7 +57,7 @@ export class ScienceService {
   /** Jour auquel la forme et la confiance sont calculées : aujourd'hui, sauf données en retard */
   readonly asOf = computed(() => (this.frozen() ? parseDay(this.known()) : this.today));
 
-  readonly athlete = computed(() => this.store.data()?.athlete ?? DEFAULT_ATHLETE);
+  readonly athlete = computed<Athlete>(() => ({ ...DEFAULT_ATHLETE, ...this.store.data()?.athlete }));
   /** Sources de l'instance et ce qu'elles fournissent (core/sources.ts) */
   readonly sources = computed(() => sourcesOf(this.store.data()));
   readonly caps = computed(() => CAPABILITIES[this.sources().activities]);

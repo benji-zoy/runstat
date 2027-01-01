@@ -275,3 +275,7 @@ export function readinessFor(h: Health, date: Date): Readiness | null {
   const score = w[0] + w[1] * f[0] + w[2] * f[1] + w[3] * f[2];
   return { score: Math.round(Math.max(1, Math.min(99, score))), estimated: true, calibratedOn: n, error };
 }
+
+/** Note estimée par RunStat face à une VFC et un cœur au repos normaux : elle ne suffit pas à dire « fatigué » (feu du jour, Comprendre) */
+export const estimateOverruled = (r: Readiness, hrv: Status | null, rhr: Status | null) =>
+  r.estimated && (hrv?.tone === 'good' || hrv?.tone === 'neutral') && rhr?.tone === 'good';
