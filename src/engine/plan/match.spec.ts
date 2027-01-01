@@ -16,7 +16,7 @@ describe('matchPlan', () => {
     const before = ses('2026-12-01', 'quality', 45), miss = ses('2026-12-08', 'quality', 45), skip = ses('2026-12-10', 'easy', 45), now = ses('2026-12-14', 'easy', 45), next = ses('2026-12-16', 'easy', 45);
     const links = [{ session: sessionKey(skip.date, skip.name), skipped: true as const, reason: 'douleur', at: '2026-12-10T08:00:00Z' }];
     const m = matchPlan([before, miss, skip, now, next], [], links, '2026-12-14', undefined, undefined, [{ since: '2026-12-07' }]);
-    expect([before, miss, skip, now, next].map((x) => byKey(m, x).state)).toEqual(['missed', 'paused', 'paused', 'paused', 'upcoming']);
+    expect([before, miss, skip, now, next].map((x) => byKey(m, x).state)).toEqual(['missed', 'paused', 'paused', 'paused', 'paused']);
     expect(m.adherence.all).toEqual({ done: 0, due: 1, pct: 0 });
   });
 

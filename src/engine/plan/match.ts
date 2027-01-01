@@ -431,7 +431,7 @@ export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number, ro
  * Les liens manuels passent d'abord ; les semaines sont traitées dans l'ordre, une sortie ne sert qu'une fois.
  * `known` : jour jusqu'où les données sont connues (synchro en panne) ; tout est jugé à ce jour-là, et une séance passée depuis,
  * ou encore rattrapable dans sa semaine à ce moment, est `unsynced` : elle ne compte ni comme faite ni comme manquée.
- * `injuries` : jours d'arrêt pour blessure ; une séance sans sortie, jusqu'à aujourd'hui, y est `paused`, quoi qu'on ait déclaré avant.
+ * `injuries` : jours d'arrêt pour blessure ; une séance sans sortie y est `paused`, à venir comprises tant que la pause dure, quoi qu'on ait déclaré avant.
  */
 export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string, hrMax?: number, known = today, injuries: readonly { since: string; until?: string }[] = []): PlanMatch {
   const tDay = dayNum(known);
@@ -539,7 +539,7 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
     const l = manual.get(i);
     const base = { key: keys[i], date: s.date, name: s.name, kind, isKey: KEY_KINDS.has(kind) };
     const sunday = mondayOf(s.date) + 6;
-    const paused = s.date <= today && injuries.some((p) => s.date >= p.since && (!p.until || s.date <= p.until));
+    const paused = injuries.some((p) => s.date >= p.since && (!p.until || s.date <= p.until));
     if (!isMatchable(kind)) {
       const done = !!l?.done;
       return { ...base, state: done ? 'done' : paused ? 'paused' : dayNum(s.date) >= now ? 'upcoming' : dayNum(s.date) >= tDay ? 'unsynced' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };

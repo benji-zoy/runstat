@@ -141,8 +141,8 @@ export class ScienceService {
     });
   }
 
-  /** Alertes du plan en cours : toutes les séances à venir, pour la prochaine course qui a un plan */
-  readonly upcomingAlerts = computed(() => this.planAlerts(this.upcomingPlanned(), this.firstUpcoming((g) => !!g.plan?.sessions.length && !g.cycle)?.goal ?? null));
+  /** Alertes du plan en cours (rien pendant une blessure) : toutes les séances à venir, pour la prochaine course qui a un plan */
+  readonly upcomingAlerts = computed(() => this.pause() ? [] : this.planAlerts(this.upcomingPlanned(), this.firstUpcoming((g) => !!g.plan?.sessions.length && !g.cycle)?.goal ?? null));
 
   /** Paire conseillée pour une séance prévue (core/shoes.ts) */
   shoeFor(s: PlannedSession): ShoeHint | null {

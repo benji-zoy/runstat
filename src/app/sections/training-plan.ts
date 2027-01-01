@@ -138,7 +138,7 @@ export class TrainingPlanComponent {
   });
   protected readonly coros = computed(() => this.target().plan?.coros ?? null);
   /** Alertes de surcharge, sur les séances à venir de ce plan */
-  protected readonly alerts = computed(() => this.sci.planAlerts(this.own().map((s) => toPlanned(s, this.sci.loadRates())), this.target().goal ?? null));
+  protected readonly alerts = computed(() => this.sci.pause() ? [] : this.sci.planAlerts(this.own().map((s) => toPlanned(s, this.sci.loadRates())), this.target().goal ?? null));
   /** Plan sans effet sur la confiance ; jamais à côté d'une alerte grave, qui demande d'en faire moins */
   protected readonly gap = computed(() => {
     const e = this.target().ev;
