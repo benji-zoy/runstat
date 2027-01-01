@@ -568,7 +568,7 @@ export function goalExport(e: GoalEvaluation, input: AiInput, opts: AiOptions): 
 
 const days = (ds: number[]) => [...ds].sort().map((d) => WEEKDAYS[d].toLowerCase()).join(', ');
 
-function requestSection(doc: MdDoc, main: GoalEvaluation, r: PlanRequest): void {
+function requestSection(doc: MdDoc, main: GoalEvaluation, r: PlanRequest, health: boolean): void {
   if (r.secondaries.length) {
     doc.h(2, 'Objectifs secondaires à intégrer au plan');
     doc.table(
@@ -584,10 +584,13 @@ function requestSection(doc: MdDoc, main: GoalEvaluation, r: PlanRequest): void 
     doc.h(3, 'Alertes de RunStat sur ces objectifs');
     doc.list(r.checks.map((c) => `${c.level === 'warning' ? '⚠️ ' : ''}${c.text}`));
   }
-  choicesSection(doc, r);
+  choicesSection(doc, r, health);
 }
 
-function choicesSection(doc: MdDoc, r: Omit<PlanRequest, 'secondaries' | 'checks'>): void {
+/** L'envoi dans la montre n'existe que pour COROS */
+const sendNote = (input: AiInput) => (input.caps.corosFitness ? ', envoi dans la montre' : '');
+
+function choicesSection(doc: MdDoc, r: Omit<PlanRequest, 'secondaries' | 'checks'>, health: boolean): void {
   doc.h(2, 'Mes choix pour le plan');
   const sessions = r.sessions ? (r.sessions.min === r.sessions.max ? String(r.sessions.min) : `${r.sessions.min} ou ${r.sessions.max} selon la semaine et la phase`) : null;
   doc.facts([
@@ -601,7 +604,7 @@ function choicesSection(doc: MdDoc, r: Omit<PlanRequest, 'secondaries' | 'checks
     ['Terrain vallonné (coteaux)', r.terrain?.rolling ? ROLLING_LABELS[r.terrain.rolling] : null],
     ['Montagne', r.terrain?.mountain ? MOUNTAIN_LABELS[r.terrain.mountain] : null],
     ['Ma vision du plan, mes contraintes', r.vision?.trim() ? inline(r.vision) : null],
-    ['Gênes, blessures actuelles ou récentes', r.injuries?.trim() ? inline(r.injuries) : 'aucune signalée'],
+    ['Gênes, blessures actuelles ou récentes', r.injuries?.trim() ? inline(r.injuries) : health ? 'aucune signalée' : null],
   ]);
 }
 
@@ -632,7 +635,7 @@ export function planExport(e: GoalEvaluation, input: AiInput, opts: AiOptions, r
   doc.h(2, 'L\'objectif');
   goalFacts(doc, g, e);
   evaluationSection(doc, e, opts, opts.detail === 'full');
-  requestSection(doc, e, r);
+  requestSection(doc, e, r, opts.health);
   athleteSection(doc, input, opts);
   levelSection(doc, input, opts, input.today, true);
   trainingSection(doc, input, { ...opts, detail: 'full' }, input.today);
@@ -658,7 +661,7 @@ export function planExport(e: GoalEvaluation, input: AiInput, opts: AiOptions, r
   if (r.strength?.length) prompt.push('Place le renforcement aux jours indiqués, avec 4 à 6 exercices adaptés au coureur pour chaque zone du corps, et loin des séances de qualité les plus dures quand c\'est possible.');
   prompt.push(
     'Indique les séances qui me diront si l\'objectif reste réaliste, et ce qu\'il faudrait ajuster si je rate une semaine.',
-    'Termine OBLIGATOIREMENT par le plan complet dans un bloc de code `runstat-plan`, une ligne par séance (pas de ligne pour les jours de repos), colonnes séparées par « | » dans cet ordre : date (AAAA-MM-JJ) | type (facile, qualité, longue, course, renfo, autre) | nom court | durée (« 45 min », « 1 h 40 ») | distance (« 11 km » ou « - ») | étapes | phase. Étapes : morceaux reliés par « + », chacun une durée (« 15\' ») ou une distance (« 1000 m », « 3 km ») suivie de l\'intensité : zone Z1 à Z5 de la montre, allure « @ 4:10-4:15 » (min/km) ou FC « @ FC 140-150 » ; les répétitions s\'écrivent « 6×(1000 m @ 4:10-4:15 / 2\' Z1) ». Mets les objectifs secondaires et la course en type « course ». Ce bloc sera relu par RunStat (indice de confiance, séance du jour, envoi dans la montre) : respecte exactement ce format, par exemple :',
+    'Termine OBLIGATOIREMENT par le plan complet dans un bloc de code `runstat-plan`, une ligne par séance (pas de ligne pour les jours de repos), colonnes séparées par « | » dans cet ordre : date (AAAA-MM-JJ) | type (facile, qualité, longue, course, renfo, autre) | nom court | durée (« 45 min », « 1 h 40 ») | distance (« 11 km » ou « - ») | étapes | phase. Étapes : morceaux reliés par « + », chacun une durée (« 15\' ») ou une distance (« 1000 m », « 3 km ») suivie de l\'intensité : zone Z1 à Z5 de la montre, allure « @ 4:10-4:15 » (min/km) ou FC « @ FC 140-150 » ; les répétitions s\'écrivent « 6×(1000 m @ 4:10-4:15 / 2\' Z1) ». Mets les objectifs secondaires et la course en type « course ». Ce bloc sera relu par RunStat (indice de confiance, séance du jour' + sendNote(input) + ') : respecte exactement ce format, par exemple :',
   );
   const out = finish(doc, `Plan d'entraînement : ${inline(g.name)} (${g.date})`, `plan-${slug(g.name)}`, input, prompt, opts);
   const markdown = out.markdown.replace('### Ma question', `${PLAN_FORMAT}\n\n### Ma question`);
@@ -803,7 +806,7 @@ export function cycleExport(input: AiInput, opts: AiOptions, r: CycleRequest): A
       ['VDOT', b.vdot.before && b.vdot.now ? `${n(b.vdot.before, 1)} → ${n(b.vdot.now, 1)}` : null],
     ]);
   }
-  choicesSection(doc, r);
+  choicesSection(doc, r, opts.health);
   athleteSection(doc, input, opts);
   levelSection(doc, input, opts, input.today, true);
   trainingSection(doc, input, { ...opts, detail: 'full' }, input.today);
@@ -824,7 +827,7 @@ export function cycleExport(input: AiInput, opts: AiOptions, r: CycleRequest): A
   if (r.previous) prompt.push('Appuie-toi sur le bilan du cycle précédent : dis ce qui a marché, ce qui n\'a pas été tenu, et adapte la charge en conséquence.');
   if (r.strength?.length) prompt.push('Place le renforcement aux jours indiqués, avec 4 à 6 exercices adaptés au coureur pour chaque zone du corps, et loin des séances de qualité les plus dures quand c\'est possible.');
   prompt.push(
-    'Termine OBLIGATOIREMENT par le plan complet dans un bloc de code `runstat-plan`, une ligne par séance (pas de ligne pour les jours de repos), colonnes séparées par « | » dans cet ordre : date (AAAA-MM-JJ) | type (facile, qualité, longue, course, renfo, autre) | nom court | durée (« 45 min », « 1 h 40 ») | distance (« 11 km » ou « - ») | étapes | phase. Étapes : morceaux reliés par « + », chacun une durée (« 15\' ») ou une distance (« 1000 m », « 3 km ») suivie de l\'intensité : zone Z1 à Z5 de la montre, allure « @ 4:10-4:15 » (min/km) ou FC « @ FC 140-150 » ; les répétitions s\'écrivent « 6×(1000 m @ 4:10-4:15 / 2\' Z1) ». Ce bloc sera relu par RunStat (suivi, séance du jour, envoi dans la montre) : respecte exactement ce format, par exemple :',
+    'Termine OBLIGATOIREMENT par le plan complet dans un bloc de code `runstat-plan`, une ligne par séance (pas de ligne pour les jours de repos), colonnes séparées par « | » dans cet ordre : date (AAAA-MM-JJ) | type (facile, qualité, longue, course, renfo, autre) | nom court | durée (« 45 min », « 1 h 40 ») | distance (« 11 km » ou « - ») | étapes | phase. Étapes : morceaux reliés par « + », chacun une durée (« 15\' ») ou une distance (« 1000 m », « 3 km ») suivie de l\'intensité : zone Z1 à Z5 de la montre, allure « @ 4:10-4:15 » (min/km) ou FC « @ FC 140-150 » ; les répétitions s\'écrivent « 6×(1000 m @ 4:10-4:15 / 2\' Z1) ». Ce bloc sera relu par RunStat (suivi, séance du jour' + sendNote(input) + ') : respecte exactement ce format, par exemple :',
   );
   const out = finish(doc, `Cycle d'entraînement : ${c.focusLabel.toLowerCase()} (${c.start})`, `cycle-${slug(c.focusLabel)}`, input, prompt, opts);
   const markdown = out.markdown.includes('### Ma question')

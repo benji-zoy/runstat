@@ -14,6 +14,7 @@ import { clock, duration, num, pace } from '../core/format';
 import { isoDay, parseDay } from '../core/stats';
 import { Activity, PlannedSession } from '../core/models';
 import { IconComponent } from '../ui/icon';
+import { PlanAlertsComponent } from '../ui/plan-alerts';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
 import { SessionFormComponent } from '../ui/forms/session-form';
@@ -37,7 +38,7 @@ const plusDays = (iso: string, n: number) => {
  */
 @Component({
   selector: 'app-plan',
-  imports: [RouterLink, IconComponent, LinkDialogComponent, PlanReviewComponent, PlanBlocksComponent, SessionHintsComponent, SessionFormComponent, FreeWeekComponent],
+  imports: [RouterLink, IconComponent, PlanAlertsComponent, LinkDialogComponent, PlanReviewComponent, PlanBlocksComponent, SessionHintsComponent, SessionFormComponent, FreeWeekComponent],
   template: `
     <app-link-dialog #links />
     <app-session-form #editor />
@@ -60,6 +61,8 @@ const plusDays = (iso: string, n: number) => {
           }
         </div>
       </section>
+
+      <app-plan-alerts [checks]="sci.upcomingAlerts()" />
 
       <div class="days">
         @for (d of days(); track d.date) {

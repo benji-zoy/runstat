@@ -1,8 +1,8 @@
 import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
-import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, kmEffort, personalExponentFromRaces, raceDistance, references } from './science';
-import { Doses, QualityContext, SessionQualities, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
+import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, raceDistance, references } from './science';
+import { Doses, QualityContext, SessionQualities, intenseEfforts, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
 import { PlanReview, planReview } from './plan-review';
 import { type PlanLink, sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
@@ -10,7 +10,7 @@ import { GoalContext, GoalEvaluation, consensus, evaluateGoal, goalContext, goal
 import { RaceReview, RunReview, SessionPurpose, previousHardOf, raceReview, runReview, sessionPurpose } from './run-review';
 import { ffaGrade } from './ffa';
 import { worldPct } from './friend-card';
-import { recoveryDays } from './plan-checks';
+import { LoadCheck, loadChecks, raceRecovery } from './plan-checks';
 import { predictionPoint } from './history';
 import { DatedDoses, QualityReport, RaceContribution, qualityReport, raceContribution, raceDemand } from './quality-load';
 import { paceTable } from './training-mix';
@@ -126,6 +126,21 @@ export class ScienceService {
     const d = this.store.data();
     return upcomingPlanned(d?.goals ?? [], d?.planned, this.loadRates(), this.today, d?.cycles ?? []);
   });
+
+  /**
+   * Le plan pousse-t-il à la surcharge (core/plan-checks.ts) ? Séances à venir seulement ; `race` : course préparée (affûtage).
+   * Sans allure au seuil connue, celle que donne le niveau actuel sur cette course (vitesse tenue une heure, Riegel).
+   */
+  planAlerts(sessions: PlannedSession[], race: Goal | null = null): LoadCheck[] {
+    const base = race && this.evaluation(race.id)()?.base;
+    return loadChecks({
+      sessions, race, today: isoDay(this.today), acts: this.store.activities(), types: this.types(), goals: this.store.data()?.goals ?? [],
+      thresholdSpeed: this.qualityBase().thresholdSpeed ?? (base && race.kind === 'road' ? (race.distanceKm * 1000 * Math.pow(3600 / base, 1 / 1.06)) / 3600 : null),
+    });
+  }
+
+  /** Alertes du plan en cours : toutes les séances à venir, pour la prochaine course qui a un plan */
+  readonly upcomingAlerts = computed(() => this.planAlerts(this.upcomingPlanned(), this.firstUpcoming((g) => !!g.plan?.sessions.length && !g.cycle)?.goal ?? null));
 
   /** Paire conseillée pour une séance prévue (core/shoes.ts) */
   shoeFor(s: PlannedSession): ShoeHint | null {
@@ -319,12 +334,13 @@ export class ScienceService {
   private readonly qualityBase = computed(() => {
     const ath = this.athlete();
     const coros = speedOfPace(this.store.data()?.fitness?.thresholdPace);
-    const cs = this.criticalSpeed()?.cs ?? null;
+    const lt2 = ath.lt2Hr ?? Math.round(0.89 * ath.hrMax);
+    const cs = intenseEfforts(this.recentEfforts(), this.types(), lt2) ? this.criticalSpeed()?.cs ?? null : null;
     return {
       thresholdSpeed: coros ?? cs,
       thresholdSource: coros ? 'coros' : cs ? 'cs' : null,
       lt1: ath.lt1Hr ?? Math.round(0.8 * ath.hrMax),
-      lt2: ath.lt2Hr ?? Math.round(0.89 * ath.hrMax),
+      lt2,
     } satisfies Omit<QualityContext, 'goal'>;
   });
 
@@ -414,7 +430,7 @@ export class ScienceService {
       conditions: cond ? { pct: -cond.totalPct, main: worst ? worst.label.toLowerCase() : null } : null,
       level: trail ? null : { ffa: ffaGrade(sex, distM, sec)?.level ?? null, world: worldPct(sex, distM, sec) },
       doses: this.qualities(a).doses,
-      recoveryDays: recoveryDays(trail ? kmEffort(a) : distM / 1000),
+      recoveryDays: raceRecovery(a, goal).days,
     });
     return { review, goal };
   }

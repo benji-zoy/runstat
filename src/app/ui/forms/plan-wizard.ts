@@ -8,10 +8,12 @@ import {
 import { SyncService } from '../../core/sync.service';
 import { DataService } from '../../core/data.service';
 import { EntriesService } from '../../core/entries.service';
-import { GoalEvaluation } from '../../core/goals';
+import { GoalEvaluation, realisticTime } from '../../core/goals';
 import { WEEKDAYS } from '../../core/insights';
 import { PeriodService } from '../../core/period.service';
-import { ambitiousAdvised, bandOf, currentWeekly, recommendedSessions, recommendedVolume, volumeBands, VolumeBand } from '../../core/plan';
+import {
+  AMBITIOUS_MIN_KM, VolumeBand, ambitiousAdvised, bandOf, currentSessions, currentWeekly, painSummary, recentPains, recommendedSessions, recommendedVolume, volumeBands,
+} from '../../core/plan';
 import { secondaryChecks } from '../../core/plan-checks';
 import { FOCUS, FOCUS_ORDER, TEST_DISTANCES, cycleId, cycleName, cycleTest, cycleVolume, nextMonday } from '../../core/cycle';
 import { Cycle, CycleFocus, Goal } from '../../core/models';
@@ -182,6 +184,9 @@ const read = (k: string) => {
                     </button>
                   }
                 </div>
+                @if (volumeWarning(); as w) {
+                  <p class="alert warn">{{ w }}</p>
+                }
               }
               @case ('seances') {
                 <p class="q">Combien de séances de course par semaine ?</p>
@@ -211,6 +216,9 @@ const read = (k: string) => {
                     }
                   </div>
                 </div>
+                @if (loadWarning(); as w) {
+                  <p class="alert warn">{{ w }}</p>
+                }
                 @if (sessionsWarning(); as w) {
                   <p class="alert">{{ w }}</p>
                 }
@@ -284,10 +292,17 @@ const read = (k: string) => {
                   @if (e.probability !== null) {
                     @let p = e.withoutPlan?.probability ?? e.probability;
                     <p class="muted small">{{ e.goal.targetSec ? 'Objectif' : 'Barrière' }} {{ clock(e.goal.targetSec ?? e.goal.cutoffSec!) }} : {{ num(p! * 100) }} % de chances si tu continues comme ces 4 dernières semaines.
-                      {{ advisedAmbitious() ? 'Le mode ambitieux t’aide à combler l’écart.' : 'Le mode normal suffit pour le tenir.' }}</p>
+                      @if (p! < 0.5) {
+                        {{ e.goal.targetSec ? 'C’est ton chrono qui est ambitieux : t’entraîner plus dur ne comble pas l’écart et augmente le risque de blessure. Un chrono plus réaliste : ' + clock(realistic(e)) + ' (à changer dans l’objectif).' : 'Un entraînement régulier et prudent t’aidera plus qu’un plan plus dur.' }}
+                      } @else {
+                        Le mode normal suffit pour le tenir.
+                      }</p>
                   }
                 } @else {
-                  <p class="muted small">{{ advisedAmbitious() ? 'Pour gagner en vitesse, le mode ambitieux est conseillé.' : 'Pour ce but, le mode normal est conseillé.' }}</p>
+                  <p class="muted small">{{ advisedAmbitious() ? 'Pour gagner en vitesse, le mode ambitieux est conseillé.' : 'Le mode normal est conseillé.' }}</p>
+                }
+                @if (ambitiousWarning(); as w) {
+                  <p class="alert warn">{{ w }}</p>
                 }
               }
               @case ('renfo') {
@@ -553,9 +568,32 @@ export class PlanWizardComponent {
   private readonly chosenBand = computed<VolumeBand | null>(() => this.bands()[this.band() ?? this.recommendedBand()] ?? null);
   protected readonly recommendedCount = computed(() => {
     const b = this.chosenBand();
-    return recommendedSessions(b ? (b.max ?? b.min + 20) - 10 : this.recommended());
+    return recommendedSessions(b ? (b.max === null ? b.min + 10 : (b.min + b.max) / 2) : this.recommended(), this.weeklySessions());
   });
-  protected readonly advisedAmbitious = computed(() => (this.kind() === 'cycle' ? this.focus() === 'speed' : ambitiousAdvised(this.live()?.withoutPlan?.probability ?? this.live()?.probability ?? null)));
+  protected readonly advisedAmbitious = computed(() => this.ambitiousFor(this.kind() === 'cycle' && this.focus() === 'speed'));
+  private ambitiousFor = (speedCycle: boolean) => ambitiousAdvised(speedCycle, this.weekly(), this.recentPain());
+  private readonly weeklySessions = computed(() => currentSessions(this.data.activities(), this.today));
+  private readonly recentPain = computed(() => recentPains(this.data.activities(), this.today).length > 0);
+  /** Gênes notées ces 60 derniers jours : préremplissent le récapitulatif */
+  private readonly painText = computed(() => painSummary(this.data.activities(), this.today));
+  protected realistic = (e: GoalEvaluation) => realisticTime(e.withoutPlan?.predicted ?? e.predicted);
+
+  /** Choix nettement au-dessus de ce que tu fais et du conseil */
+  protected readonly volumeWarning = computed(() => {
+    const b = this.band() === null ? null : this.bands()[this.band()!];
+    if (!b || b.min <= Math.max(this.recommended(), this.weekly()) * 1.1) return null;
+    return `C'est beaucoup face à tes ${num(this.weekly())} km par semaine d'aujourd'hui : le risque de blessure monte vite. Vise plutôt ≈ ${num(this.recommended())} km.`;
+  });
+  protected readonly loadWarning = computed(() => {
+    const now = this.weeklySessions(), max = Math.max(0, ...this.sessions());
+    if (max <= Math.max(2, now + 1)) return null;
+    return now ? `Tu cours ${now} fois par semaine en ce moment : ajoute une séance à la fois, pas plus.` : 'Tu ne cours presque pas en ce moment : commence par deux séances par semaine.';
+  });
+  protected readonly ambitiousWarning = computed(() => {
+    if (this.mode() !== 'ambitious') return null;
+    if (this.recentPain()) return 'Tu as noté une gêne ces deux derniers mois : reste en mode normal.';
+    return this.weekly() < AMBITIOUS_MIN_KM ? `À ${num(this.weekly())} km par semaine, le volume d'abord : le mode normal te fera plus progresser.` : null;
+  });
 
   /** Objectifs à venir avant celui-ci, sauf ceux qui préparent un autre objectif principal ou en ont eux-mêmes */
   protected readonly candidates = computed(() => {
@@ -606,7 +644,8 @@ export class PlanWizardComponent {
       mode: this.mode(),
       strength: this.strength(),
       vision: this.vision(),
-      injuries: this.injuries(),
+      // Sans la santé, les gênes notées dans RunStat ne sortent pas ; ce que tu as écrit toi-même, oui
+      injuries: !this.health() && this.injuries() === this.painText() ? '' : this.injuries(),
       terrain: this.terrain(),
       secondaries: this.secondaries(),
       checks: this.checks(),
@@ -651,7 +690,7 @@ export class PlanWizardComponent {
     this.kind.set('goal');
     this.ev.set(e);
     this.goalId.set(e.goal.id);
-    this.restore(e.goal.id, ambitiousAdvised(e.withoutPlan?.probability ?? e.probability));
+    this.restore(e.goal.id, false);
   }
 
   /** Cycle sans course : `cycle` à modifier, ou null pour un nouveau ; `previous` : cycle dont il prend la suite */
@@ -670,7 +709,7 @@ export class PlanWizardComponent {
     this.start.set(cycle?.start ?? (after && after >= isoDay(this.today) ? after : nextMonday(this.today)));
     this.testKm.set(cycle ? (cycleTest(cycle, goals)?.distanceKm ?? null) : FOCUS[focus].testKm);
     this.previous.set(cycle?.previous ?? previous ?? null);
-    this.restore(cycle?.id ?? 'nouveau-cycle', focus === 'speed');
+    this.restore(cycle?.id ?? 'nouveau-cycle', this.ambitiousFor(focus === 'speed'));
   }
 
   private restore(key: string, ambitious: boolean): void {
@@ -682,7 +721,7 @@ export class PlanWizardComponent {
     this.mode.set(s.mode ?? (ambitious ? 'ambitious' : 'normal'));
     this.strength.set(s.strength ?? null);
     this.vision.set(s.vision ?? '');
-    this.injuries.set(s.injuries ?? '');
+    this.injuries.set(s.injuries || this.painText());
     this.index.set(0);
     this.error.set(null);
     this.status.set(null);
@@ -702,7 +741,7 @@ export class PlanWizardComponent {
     if (!this.cycle()) {
       this.weeks.set(FOCUS[f].weeks);
       this.testKm.set(FOCUS[f].testKm);
-      this.mode.set(f === 'speed' ? 'ambitious' : 'normal');
+      this.mode.set(this.ambitiousFor(f === 'speed') ? 'ambitious' : 'normal');
     }
   }
 
@@ -800,7 +839,8 @@ export class PlanWizardComponent {
       mode: this.mode(),
       strength: this.strength(),
       vision: this.vision(),
-      injuries: this.injuries(),
+      // Le texte prérempli n'est pas gardé : il suit les gênes notées
+      injuries: this.injuries() === this.painText() ? '' : this.injuries(),
     });
   }
 

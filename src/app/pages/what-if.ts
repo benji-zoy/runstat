@@ -6,6 +6,8 @@ import { EntriesService } from '../core/entries.service';
 import { ScienceService } from '../core/science.service';
 import { confidenceText, evaluateWhatIf, plannedKmPerWeek } from '../core/goals';
 import { clock } from '../core/format';
+import { reachableVolume } from '../core/plan';
+import { parseDay } from '../core/stats';
 import { usePageTitle } from '../core/page-title';
 import { errorList } from '../ui/forms/form-dialog';
 import { IconComponent } from '../ui/icon';
@@ -65,7 +67,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
               </label>
             }
             @if (kmRange(); as s) {
-              <label><span>Volume par semaine <small>pour voir</small></span><output class="mono">{{ km() }} km</output>
+              <label><span>Volume moyen par semaine <small>pour voir</small></span><output class="mono">{{ km() }} km</output>
                 <input type="range" [min]="s.min" [max]="s.max" [step]="s.step" [value]="km()" [attr.aria-valuetext]="km() + ' km'" (input)="km.set(read($event))" />
               </label>
             }
@@ -86,6 +88,9 @@ export function rangeAround(value: number, low: number, high: number, step: numb
             }
             @if (kmMoved()) {
               <a class="btn" [routerLink]="['/courses', b.goal.id]" [queryParams]="{ partie: 'preparation' }" fragment="plan"><app-icon name="calendar" />{{ hasPlan() ? 'Ajuster mon plan' : 'Préparer mon plan' }}</a>
+            }
+            @if (tooMuch(); as t) {
+              <p class="warn" role="status">{{ t }}</p>
             }
             <p class="muted" role="status">{{ message() ?? hint() }}</p>
           </div>
@@ -120,6 +125,7 @@ export function rangeAround(value: number, low: number, high: number, step: numb
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
     .actions .btn { justify-content: center; min-height: 46px; }
     .actions .btn:only-of-type { grid-column: 1 / -1; }
+    .actions .warn { color: var(--warning); }
     .actions p { grid-column: 1 / -1; margin: 0; font-size: var(--fs-s); }
   `,
 })
@@ -164,6 +170,16 @@ export class WhatIfPage {
   protected readonly kmMoved = computed(() => this.km() !== (this.kmRange()?.value ?? null));
   protected readonly changed = computed(() => this.timeMoved() || this.kmMoved() || this.follow() !== (this.followRange()?.value ?? null));
   protected readonly hasPlan = computed(() => !!(this.base()?.plannedPrep || this.base()?.goal.plan));
+
+  /** Volume essayé au-delà de ce qui s'atteint sans risque (+10 % par semaine) : le gain affiché ne vaut pas conseil */
+  protected readonly tooMuch = computed(() => {
+    const b = this.base(), v = b?.readiness?.find((i) => i.volume)?.volume;
+    if (!b || !v || !this.kmMoved() || this.km()! < this.kmRange()!.value) return null;
+    const weeks = Math.floor((parseDay(b.projection.taperStart).getTime() - this.today.getTime()) / 604_800_000);
+    // Une montée régulière jusqu'au volume atteignable fait, en moyenne, le milieu : même repère que le levier « Monter vers… »
+    const top = (v.now + reachableVolume(v.now, Math.max(0, weeks))) / 2;
+    return this.km()! > top * 1.05 ? `Tu cours ≈ ${Math.round(v.now)} km par semaine : au-delà de ≈ ${Math.round(top)} km en moyenne d'ici l'affûtage, la hausse serait trop rapide.` : null;
+  });
 
   /** Ce que devient chaque réglage : le chrono s'enregistre, le volume passe par le plan, le reste est pour voir */
   protected readonly hint = computed(() => {

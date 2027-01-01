@@ -567,6 +567,8 @@ d'aujourd'hui (`base`, consensus des modèles) × entraînement d'ici l'affûtag
 - `withoutPlan` : la même évaluation en `trend` (« Sans le plan : … », ce que vaut le plan) ; `safe` / `bold` : chronos à 8 chances sur 10 et
   1 sur 4 ; `levers` : chaque piste simulée seule (volume atteignable à +10 %/sem, toutes les séances clés du plan, chaque critère porté à ce
   qui est atteignable), gardée dès 1 point de confiance, 4 au plus ; leurs conseils ne sont pas répétés dans `advice`.
+  « Monter vers… » est simulé par `evaluateWhatIf` (même gain que « Et si… ? » au même volume moyen). Petit volume (< 15 km/sem) ou « finir » : ni VMA ni sauts, sortie
+  longue allongée de 15 min au plus ; gêne récente : renfo sans sauts. `planGap` : phrase quand le plan n'apporte rien, avec ce qui lui manque.
 Ajustements : fraîcheur projetée, VFC/FC repos, Hadley, nuit **simulée sur le profil** (crépuscule civil `nightWindow`, `nightCost` : +3 % roulant,
 +8 % descente raide, +2 % de 2 h à 6 h), préparation spécifique. Incertitude log-normale : dispersion des modèles ⊕ jour de course (`daySd` : 2 % sur 5 km
 → 4 % au marathon, 6 % trail, 8 % ultra) ⊕ extrapolation en ultra (4 % × ln(durée / plus longue sortie de l'année)) ⊕ projection → probabilité.
@@ -592,8 +594,9 @@ préparation, volume au plus fort par tranches de 20 km, séances par semaine : 
 ou deux jours de sortie longue, le week-end par défaut, terrain : la plus longue côte près de chez soi (aucune, courte, moyenne, longue ;
 pente facultative ; longueur et dénivelé exacts facultatifs, `hillLengthM` / `hillGainM`, pente moyenne calculée, dits à l'IA par `hillText` ; une côte sert aussi aux répétitions plus courtes, dit `terrainPrompt`), et pour un trail l'accès au vallonné et à
 la montagne, gardés une fois pour toutes sur l'appareil (`runstat-plan-terrain`), mode normal / ambitieux, renfo par jour et zone du corps, récapitulatif avec
-vision, gênes et blessures), conseils de `core/plan.ts` (`recommendedVolume` = repère de l'indice borné à +10 %/semaine,
-`recommendedSessions`, ambitieux conseillé sous 50 % de chances), choix gardés par objectif dans `localStorage` (`runstat-plan-<id>`),
+vision, gênes et blessures), conseils de `core/plan.ts` (`recommendedVolume` = repère de l'indice borné par `reachableVolume` : +10 %/semaine, le double du
+volume réel au plus ; `recommendedSessions` : une séance de plus qu'aujourd'hui au maximum, deux au moins ; ambitieux conseillé seulement pour un cycle
+« vitesse », dès 30 km/sem et sans gêne depuis 60 jours ; sous 50 % de chances, un chrono plus réaliste est proposé ; gênes récentes préremplies par `painSummary`), choix gardés par objectif dans `localStorage` (`runstat-plan-<id>`),
 puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ```runstat-plan ```` (`PLAN_FORMAT`, une ligne par séance :
 `date | type | nom | durée | distance | étapes | phase` ; étapes « 15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1 », FC « @ FC 140-150 ») :
 **à garder en phase avec `parsePlanMarkdown`** (le test d'export relit son propre exemple).
@@ -601,6 +604,10 @@ puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ``
   ou choisis dans le formulaire d'objectif ; supprimer l'objectif principal les détache. Alertes `secondaryChecks` (pendant l'affûtage,
   récupération ≈ `recoveryDays` qui mord sur la préparation, trop rapprochés, aussi longs que l'objectif, chrono < 25 %, plus de deux
   courses ≥ 21 km en 12 semaines), affichées dans l'assistant et écrites dans l'export.
+- **Surcharge** (`loadChecks` de `core/plan-checks.ts`, `ScienceService.planAlerts`, `ui/plan-alerts.ts`) : volume d'une semaine face aux quatre d'avant, jours durs
+  rapprochés, sortie longue face aux 30 jours d'avant, affûtage, séance dure avant la fin de la récupération d'une course (`raceRecovery`, même date que son bilan), allures des
+  étapes. Séances à venir seulement ; affichées dans l'aperçu d'import, Plan › Semaine et Préparation. Une alerte `serious` cache l'effet sur la confiance et demande
+  une confirmation à l'import, sans l'interdire.
 - Import : fichier .md / .txt ou texte collé, lu sur l'appareil, aperçu (séances, lignes ignorées, effet sur l'indice par
   `ScienceService.evaluate(goal, plan)`), `mergePlan` (les jours couverts par le nouveau plan remplacent l'ancien, le reste est gardé),
   `data-raw/plans/<goalId>.json` (`validatePlan`, 400 séances au plus ; `PUT|DELETE /api/plans/<id>` ou zone raw en local-first),
@@ -654,7 +661,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
   début de son plan à la veille, sinon 12 semaines) ; dans l'export IA (`review` de `PlanFollowDoc`, 4 dernières semaines, glossaire
   `bilan`). Tests : `core/plan-review.spec.ts`.
 - **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, doses des qualités des séances prévues) est multiplié par
-  l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
+  l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1] ; une absence isolée coûte 1 %, une séance passée exprès compte moitié moins), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
   plan suivi, assiduité sur 4 semaines, séances manquées ou sautées avec la raison, complétion moyenne, jamais un nom de sortie ; *cycles* (`cycleTracking` prend les états du rapprochement ; seule une séance inconnue du rapprochement
   retombe sur « une sortie le même jour ») ; *Aujourd'hui* (séance du jour faite d'après le lien).
 - **Étapes COROS** : non lues. `queryScheduledWorkoutDetails` ne répond que pour une séance **isolée** (date + `idInPlan`), pas pour celles d'un plan (`queryTrainingPlanDetails`), qui sont le cas courant, et la forme de sa réponse n'est pas vérifiée : l'outil n'est pas dans `READ_TOOLS`.
@@ -665,7 +672,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 Tous les lots codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
 de la confiance (lot 4) et le bilan du plan (lot 5, voir Suivi du plan). `ScienceService.qualities(a)` :
-repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
+repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique si des efforts intenses la font (`intenseEfforts`), sinon la FC ; un travail continu sous LT1 ne compte jamais en seuil ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
   à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort), absente sans course (Comprendre : allure
   probable d'un 10 km). En tête du bloc, plan ou course ou non : séance devinée et à quoi elle sert (`sessionPurpose` de `core/run-review.ts`).
 - Base aérobie : minutes sous LT2, au-delà pour moitié. Seuil : blocs (`fit.blocks`) à 92-106 % de la vitesse au seuil (85-92 % pour moitié),

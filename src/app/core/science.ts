@@ -479,16 +479,23 @@ const INTERVAL_NAME = /vma|fraction|intervalle|répétition/i;
 const REPS_NAME = /\d+ ?[x×] ?\d/i;
 const STRIDES_NAME = /\+ ?\d+ ?[x×] ?(([12]?\d|30) ?s(ec)?|(\d\d|100) ?m)\b/i;
 
+// Footing d'après le nom : ses variations d'allure n'en font pas un fractionné
+const EASY_NAME = /\bEF\b|endurance fondamentale|d[ée]crassage|footing/i;
+/** Au-delà, des variations d'allure sont celles d'une sortie longue : seul un nom de fractionné en fait un */
+const VERY_LONG_SEC = 2 * 3600;
+
 export function classify(a: Activity, medianKm: number, ath: Athlete): SessionType {
   const hrPct = a.avgHr ? a.avgHr / ath.hrMax : 0;
   const dPlusPerKm = (a.elevGain ?? 0) / Math.max(0.1, a.distanceKm);
   const hard = hrPct >= 0.8 || a.focus === 'Threshold' || a.focus === 'VO2 Max' || (a.anaerobicTE ?? 0) >= 3;
   if (RACE_NAME.test(a.name) && !WORKOUT_NAME.test(a.name) && hard) return 'race';
   if (a.kind === 'trail' || dPlusPerKm > 25) return 'trail';
-  if ((a.fit?.lapCv ?? 0) > 0.12 || (a.anaerobicTE ?? 0) >= 3.5 || a.focus === 'Anaerobic' || a.focus === 'VO2 Max' || INTERVAL_NAME.test(a.name) || (REPS_NAME.test(a.name) && !STRIDES_NAME.test(a.name))) {
-    return 'interval';
-  }
+  const veryLong = a.durationSec >= VERY_LONG_SEC;
+  const reps = INTERVAL_NAME.test(a.name) || (!veryLong && REPS_NAME.test(a.name) && !STRIDES_NAME.test(a.name));
+  const easyName = EASY_NAME.test(a.name);
+  if (reps || (!veryLong && !easyName && ((a.fit?.lapCv ?? 0) > 0.12 || (a.anaerobicTE ?? 0) >= 3.5 || a.focus === 'Anaerobic' || a.focus === 'VO2 Max'))) return 'interval';
   if (a.durationSec >= 90 * 60 || a.distanceKm >= 1.6 * medianKm) return 'long';
+  if (easyName) return /d[ée]crassage/i.test(a.name) ? 'recovery' : 'easy';
   if (a.focus === 'Tempo' || a.focus === 'Threshold') return 'tempo';
   if (a.focus === 'Recovery' || (a.distanceKm < 0.7 * medianKm && hrPct > 0 && hrPct < 0.75)) return 'recovery';
   return 'easy';
