@@ -4,6 +4,7 @@ import { SHARE_PARTS, Share, SharePart } from '../../engine/social/card';
 import { FriendsService } from '../core/friends.service';
 import { day, num } from '../core/format';
 import { parseDay } from '../core/stats';
+import { CoachAccessComponent } from '../ui/coach-access';
 import { IconComponent } from '../ui/icon';
 import { ClubUnavailableComponent } from './club';
 
@@ -17,7 +18,7 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
 /** Moi › Partage avec mes amis : ce que la carte d'ami montre, et les tracés de course partagés */
 @Component({
   selector: 'app-sharing',
-  imports: [RouterLink, IconComponent, ClubUnavailableComponent],
+  imports: [RouterLink, IconComponent, ClubUnavailableComponent, CoachAccessComponent],
   template: `
     <header class="page-head"><h1>Partage avec mes amis</h1></header>
     @if (!friends.available()) {
@@ -40,7 +41,7 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
                 </label>
               }
             </div>
-            <p class="never small"><app-icon name="shield" />Jamais partagé : ta santé, ton poids, tes lieux et tes tracés
+            <p class="never small"><app-icon name="shield" />Jamais dans ta carte : ta santé, ton poids, tes lieux et tes tracés
               d’entraînement, tes horaires, le nom de tes sorties. Seuls les tracés des courses que tu choisis de partager le sont, un par un.</p>
             <div class="actions">
               <button type="button" class="btn primary" (click)="saveShare()" [disabled]="!dirty() || friends.loading()">Enregistrer</button>
@@ -49,6 +50,18 @@ const PARTS: Record<SharePart, { title: string; text: string }> = {
               }
             </div>
           </section>
+
+          @if (s.coach) {
+            <section class="card">
+              <h2>Accès coach</h2>
+              <p class="muted small">Éteint par défaut. Tu l’ouvres à un ami précis, pour qu’il suive ton entraînement en lecture seule, et tu le retires quand tu veux.</p>
+              @for (p of s.friends; track p.id) {
+                <app-coach-access [friendId]="p.id" [name]="p.name" />
+              } @empty {
+                <p class="muted small">Ajoute d’abord un ami dans Club › Amis.</p>
+              }
+            </section>
+          }
 
           <section class="card">
             <h2>Mes courses partagées</h2>

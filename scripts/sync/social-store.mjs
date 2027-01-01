@@ -5,12 +5,15 @@
 //   cards/<compte>.json : carte d'ami (src/engine/social/card.ts), en clair, servie aux seuls amis acceptés
 //   challenges.json : défis [{ id, owner, title, metric, start, end, target?, members, createdAt }] (définition et participants, jamais un résultat)
 //   reactions.json  : [{ from, to, item, kind, at }] (une réaction par personne et par élément)
+//   coach.json      : { <athlète>: { <coach>: { health, at } } } (accès coach accordés, ami par ami)
+//   coach/<athlète>.json : suivi (src/engine/social/coach.ts), gardé tant qu'un accord est actif ; ressenti et gênes tant qu'un accord santé l'est
 //   traces/<compte>/<tracé>.json : tracés de courses déclarées (src/engine/social/trace.ts, sans FC), index.json = leur résumé
 // Un seul processus écrit (server.mjs) : écritures synchrones, atomiques à l'échelle de la boucle d'événements.
 import { randomBytes, randomInt } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CODE_ALPHABET, NO_SHARE } from '#engine/social/card.ts';
+import { withoutCoachHealth } from '#engine/social/coach.ts';
 import { MAX_CHALLENGES_OWNED, MAX_REACTIONS } from '#engine/social/challenge.ts';
 /** Durée de vie d'une réaction (le Fil n'affiche que 120 jours) */
 const REACTION_DAYS = 180;
@@ -138,6 +141,8 @@ export class SocialStore {
     const next = all.filter((l) => !(l.a === a && l.b === b));
     if (next.length === all.length) return false;
     this.#write('links.json', next);
+    this.revokeCoach(userId, other);
+    this.revokeCoach(other, userId);
     // Plus amis : plus de participation aux défis de l'autre, plus de réactions entre eux
     const ch = this.#read('challenges.json', []);
     let changed = false;
@@ -186,7 +191,61 @@ export class SocialStore {
     if (ID.test(userId)) rmSync(join(this.dir, 'cards', `${userId}.json`), { force: true });
   }
 
-  /** Compte supprimé ou retiré : code, liens, choix et carte effacés */
+  // ---------- accès coach ----------
+
+  /** Accords donnés par un athlète : { <coach>: { health, at } } */
+  coachGrants(athlete) {
+    return this.#read('coach.json', {})[athlete] ?? {};
+  }
+
+  /** Athlètes qui ont ouvert un accès à ce coach (amis seulement) */
+  coachAthletes(coach) {
+    return Object.entries(this.#read('coach.json', {}))
+      .filter(([athlete, grants]) => grants[coach] && this.areFriends(athlete, coach))
+      .map(([athlete]) => athlete);
+  }
+
+  /** Ouvre (ou change) l'accès d'un ami ; `health` : ressenti et gênes */
+  grantCoach(athlete, coach, health) {
+    const all = this.#read('coach.json', {});
+    all[athlete] = { ...all[athlete], [coach]: { health, at: this.now() } };
+    this.#write('coach.json', all);
+    this.#settleCoach(athlete);
+  }
+
+  revokeCoach(athlete, coach) {
+    const all = this.#read('coach.json', {});
+    if (!all[athlete]?.[coach]) return false;
+    delete all[athlete][coach];
+    if (!Object.keys(all[athlete]).length) delete all[athlete];
+    this.#write('coach.json', all);
+    this.#settleCoach(athlete);
+    return true;
+  }
+
+  coachCard(athlete) {
+    return ID.test(athlete) ? this.#read(`coach/${athlete}.json`, null) : null;
+  }
+
+  /** Suivi déjà validé ; refusé sans accord, sans ressenti ni gênes si aucun accord santé */
+  putCoachCard(athlete, card) {
+    if (!ID.test(athlete)) throw new SocialError(400, 'compte invalide');
+    const grants = Object.values(this.coachGrants(athlete));
+    if (!grants.length) throw new SocialError(409, 'aucun accès coach ouvert');
+    const kept = grants.some((g) => g.health) ? card : withoutCoachHealth(card);
+    this.#write(`coach/${athlete}.json`, kept);
+    return kept;
+  }
+
+  /** Après un changement d'accord : fichier effacé sans accord, ressenti retiré sans accord santé */
+  #settleCoach(athlete) {
+    const card = this.coachCard(athlete);
+    if (!card) return;
+    if (Object.keys(this.coachGrants(athlete)).length) this.putCoachCard(athlete, card);
+    else rmSync(join(this.dir, 'coach', `${athlete}.json`), { force: true });
+  }
+
+  /** Compte supprimé ou retiré : code, liens, choix, carte et accès coach (donnés et reçus) effacés */
   forget(userId) {
     const codes = this.#read('codes.json', {});
     if (userId in codes) (delete codes[userId], this.#write('codes.json', codes));
@@ -197,6 +256,10 @@ export class SocialStore {
     if (userId in share) (delete share[userId], this.#write('share.json', share));
     this.removeCard(userId);
     this.removeTraces(userId);
+    for (const [athlete, grants] of Object.entries(this.#read('coach.json', {}))) {
+      for (const coach of Object.keys(grants)) if (athlete === userId || coach === userId) this.revokeCoach(athlete, coach);
+    }
+    if (ID.test(userId)) rmSync(join(this.dir, 'coach', `${userId}.json`), { force: true });
     const ch = this.#read('challenges.json', []);
     const nextCh = ch.filter((c) => c.owner !== userId).map((c) => ({ ...c, members: c.members.filter((m) => m !== userId) }));
     if (JSON.stringify(nextCh) !== JSON.stringify(ch)) this.#write('challenges.json', nextCh);
@@ -214,6 +277,8 @@ export class SocialStore {
       ...this.#read('challenges.json', []).map((c) => c.owner),
       ...this.#read('reactions.json', []).flatMap((r) => [r.from, r.to]),
       ...this.#read('links.json', []).flatMap((l) => [l.a, l.b]),
+      ...Object.entries(this.#read('coach.json', {})).flatMap(([athlete, grants]) => [athlete, ...Object.keys(grants)]),
+      ...(existsSync(join(this.dir, 'coach')) ? readdirSync(join(this.dir, 'coach')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : []),
       ...(existsSync(join(this.dir, 'traces')) ? readdirSync(join(this.dir, 'traces')) : []),
       ...(existsSync(join(this.dir, 'cards')) ? readdirSync(join(this.dir, 'cards')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)) : []),
     ]);

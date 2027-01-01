@@ -1,9 +1,11 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { formatFriendCode } from '../../engine/social/card';
+import { athleteStatus, byUrgency } from '../core/coach';
 import { FriendsService } from '../core/friends.service';
 import { day } from '../core/format';
+import { PeriodService } from '../core/period.service';
 import { LOCAL_MODE } from '../core/runtime';
 import { SyncService } from '../core/sync.service';
 import { IconComponent } from '../ui/icon';
@@ -23,6 +25,23 @@ import { ClubUnavailableComponent } from './club';
         <p class="card error" role="alert">{{ e }}</p>
       }
       @if (friends.state(); as s) {
+        @if (athletes().length) {
+          <section class="card">
+            <h2>Mes athlètes</h2>
+            <ul class="people">
+              @for (a of athletes(); track a.id) {
+                <li>
+                  <a class="athlete" [routerLink]="['/club/amis', a.id]">
+                    <span class="avatar">{{ a.name[0] }}</span>
+                    <span class="who"><b>{{ a.name }}</b><small [class.alert]="a.status.rank < 2">{{ a.status.reason }}</small></span>
+                    <app-icon name="arrow" />
+                  </a>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
         <div class="grid">
           <section class="card mine">
             <div>
@@ -154,6 +173,9 @@ import { ClubUnavailableComponent } from './club';
     .who { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
     a.who:hover b { color: var(--accent-text); }
     .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .athlete { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; color: inherit; text-decoration: none; --icon: 1rem; }
+    .athlete .who small { white-space: normal; color: var(--text-muted); }
+    .athlete .who small.alert { color: var(--text-primary); font-weight: 600; }
   `,
 })
 export class FriendsPage {
@@ -172,8 +194,21 @@ export class FriendsPage {
     return `${new URL('club/ajouter', base).href}#ami=${this.friends.state()?.me.code ?? ''}`;
   });
 
+  private readonly today = inject(PeriodService).today;
+  /** Les plus urgents d'abord ; vide tant que personne ne m'a ouvert d'accès */
+  protected readonly athletes = computed(() => {
+    const ids = this.friends.state()?.coach?.athletes ?? [];
+    return (this.friends.athletes() ?? [])
+      .filter((a) => ids.includes(a.id))
+      .map((a) => ({ ...a, status: athleteStatus(a.card, this.today) }))
+      .sort((a, b) => byUrgency(a.status, b.status));
+  });
+
   constructor() {
     void this.friends.refresh();
+    effect(() => {
+      if (this.friends.state()?.coach?.athletes.length) untracked(() => void this.friends.loadAthletes());
+    });
   }
 
   protected date(iso: string): string {

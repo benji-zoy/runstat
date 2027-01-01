@@ -20,9 +20,9 @@ import { LOCAL_MODE } from '../core/runtime';
       <h2>Qui peut lire quoi</h2>
       <ul>
         <li><b>Compte hébergé</b> : toi, et la personne qui héberge le serveur (elle peut tout lire). Tes amis : seulement ce que tu
-          coches.</li>
-        <li><b>Appli publique</b> : toi. La personne qui héberge ne peut pas lire ta sauvegarde, chiffrée ; elle peut lire ta carte d’ami
-          et tes tracés de course partagés, et voit passer en clair tes données Garmin et tes jetons Google.</li>
+          coches, et ce que tu ouvres à un coach.</li>
+        <li><b>Appli publique</b> : toi. La personne qui héberge ne peut pas lire ta sauvegarde, chiffrée ; elle peut lire ta carte d’ami,
+          tes tracés de course partagés et ton suivi ouvert à un coach, et voit passer en clair tes données Garmin et tes jetons Google.</li>
       </ul>
 
       <h2>Qui est responsable</h2>
@@ -111,6 +111,16 @@ import { LOCAL_MODE } from '../core/runtime';
         jamais ton âge ni ta date de naissance. Retirer un ami efface vos encouragements et ta participation à ses défis ; supprimer ton compte
         efface tes défis, tes participations et tes réactions.
       </p>
+      <p>
+        <b>Accès coach.</b> Éteint par défaut. Tu peux l'ouvrir à un ami précis (Moi › Partage avec mes amis, ou sa fiche) et le retirer à
+        tout moment. Il lit alors, à part de ta carte : tes kilomètres, ton temps, tes sorties et tes séances prévues, faites ou manquées
+        par semaine sur 8 semaines ; les séances des 14 derniers jours (date, type, durée, distance, faite ou non) et des 14 à venir
+        (date, type, durée) ; le nom, la date et la confiance de ta prochaine course. Ton <b>ressenti (effort de 1 à 10) et la zone de tes
+        gênes</b> sont des données de santé : ils ne partent que si tu coches la case prévue, ami par ami, et sont retirés du NAS dès que
+        tu la décoches. Jamais tes lieux, le nom ou l'identifiant de tes sorties, ton poids, ta fréquence cardiaque, ta VFC, ton sommeil,
+        tes notes écrites ni tes heures. <b>C'est gardé en clair sur le NAS</b> : la personne qui l'héberge peut le lire. C'est mis à jour
+        quand tu ouvres RunStat, et effacé dès qu'il ne reste aucun accès ; retirer un ami ou supprimer ton compte ferme l'accès aussitôt.
+      </p>
       <p>Sur la fiche d'un ami, la comparaison avec tes propres chiffres se calcule sur ton appareil : ce que tu ne partages pas
         n'en sort pas.</p>
 
@@ -131,7 +141,7 @@ import { LOCAL_MODE } from '../core/runtime';
       <ul>
         <li><b>Accès et portabilité</b> : « Exporter mes données » (zip lisible, sans les jetons) dans
           {{ local ? 'Compte et sauvegarde (icône nuage)' : 'Réglages' }}. Le zip contient aussi <code>club/club.json</code> : ta carte telle que tes amis
-          la lisent, tes amis et demandes, tes défis, les encouragements donnés et reçus et tes tracés de course partagés. Dans l'appli, « Importer un export » reprend un tel zip (du NAS
+          la lisent, tes amis et demandes, tes défis, les encouragements donnés et reçus, tes accès coach avec ce qu'ils voient et tes tracés de course partagés. Dans l'appli, « Importer un export » reprend un tel zip (du NAS
           ou d'un autre appareil) : il est lu sur l'appareil, jamais envoyé.</li>
         <li><b>Effacement et retrait du consentement</b> : {{ local ? '« Tout effacer » dans Compte et sauvegarde (compte sur le NAS, puis données de l’appareil)' : '« Supprimer mon compte » dans Réglages' }}.</li>
         <li><b>Rectification</b> : Réglages, objectifs et classements se modifient dans l'appli.</li>

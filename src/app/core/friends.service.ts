@@ -1,8 +1,10 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FriendCard, NO_SHARE, Share } from '../../engine/social/card';
+import type { CoachCard } from '../../engine/social/coach';
 import type { Challenge, ChallengeInput, Reaction } from '../../engine/social/challenge';
 import { SharedTrace, TraceInfo, TraceMask, maskTimeline, sharedDistanceKm, shareableTimeline } from '../../engine/social/trace';
 import { AccountService } from './account.service';
+import { buildCoachCard } from './coach';
 import { CompareService } from './compare.service';
 import { DataService } from './data.service';
 import { EntryError } from './entry-error';
@@ -24,6 +26,8 @@ export interface SocialState {
   me: Person & { code: string };
   share: Share;
   card: { updatedAt: string } | null;
+  /** Accès coach : ceux que j'ai ouverts (par ami), les amis qui m'en ont ouvert un ; absent d'un serveur plus ancien */
+  coach?: { granted: Record<string, { health: boolean }>; athletes: string[]; updatedAt: string | null };
   friends: (Person & { since: string; updatedAt: string | null })[];
   incoming: (Person & { at: string })[];
   outgoing: (Person & { at: string })[];
@@ -37,6 +41,11 @@ export interface Reactions {
 }
 export interface FriendTraces extends Person {
   traces: TraceInfo[];
+}
+/** Ami qui m'a ouvert un accès coach */
+export interface Athlete extends Person {
+  health: boolean;
+  card: CoachCard | null;
 }
 export interface FriendWithCard extends Person {
   card: FriendCard | null;
@@ -83,6 +92,7 @@ export class FriendsService {
   readonly traces = signal<TraceInfo[] | null>(null);
   readonly challenges = signal<ChallengeView[] | null>(null);
   readonly reactions = signal<Reactions | null>(null);
+  readonly athletes = signal<Athlete[] | null>(null);
   /** Date de la dernière visite du Club : les encouragements plus récents sont « nouveaux » (pastille du sélecteur) */
   private readonly seenAt = signal(readSeen());
   readonly unseen = computed(() => (this.reactions()?.received ?? []).filter((r) => r.at > this.seenAt()).length);
@@ -129,11 +139,11 @@ export class FriendsService {
       // Déclenché par l'état des amis et par les données ; la carte n'est calculée qu'au moment de l'envoi
       const state = this.state();
       this.store.data();
-      if (!state || !Object.values(state.share).some(Boolean)) return;
+      if (!state || !(Object.values(state.share).some(Boolean) || Object.keys(state.coach?.granted ?? {}).length)) return;
       clearTimeout(timer);
       // Calcul lourd (matrice, prédictions) : quand le navigateur est au repos
       timer = setTimeout(() => {
-        const run = () => untracked(() => void this.publish());
+        const run = () => untracked(() => void this.publish().then(() => this.publishCoach()));
         if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 10000 });
         else run();
       }, 1500);
@@ -316,6 +326,56 @@ export class FriendsService {
     const ok = await this.update('PUT', '/share', share);
     if (ok) await this.publish(true);
     return ok;
+  }
+
+  /** Ouvre (ou change) l'accès coach d'un ami, puis envoie mon suivi ; `health` : ressenti et gênes */
+  async setCoach(friendId: string, health: boolean): Promise<boolean> {
+    const ok = await this.update('PUT', `/coach/${encodeURIComponent(friendId)}`, { health });
+    if (ok) await this.publishCoach(true);
+    return ok;
+  }
+  revokeCoach = (friendId: string) => this.update('DELETE', `/coach/${encodeURIComponent(friendId)}`);
+
+  async loadAthletes(): Promise<void> {
+    const a = await this.run(() => this.call<Athlete[]>('GET', '/athletes'));
+    if (a) this.athletes.set(a);
+  }
+
+  /** Suivi d'un ami ; null s'il ne m'a rien ouvert (sans bruit) */
+  athlete(id: string): Promise<Athlete | null> {
+    return this.call<Athlete>('GET', `/friends/${encodeURIComponent(id)}/coach`).catch(() => null);
+  }
+
+  /** Envoie mon suivi tant qu'un accès coach est ouvert, une fois par jour ou quand il change (ou `force`) */
+  private async publishCoach(force = false): Promise<void> {
+    const state = this.state();
+    const grants = Object.values(state?.coach?.granted ?? {});
+    if (!state || !grants.length || !this.store.data()) return;
+    const next = this.sci.firstUpcoming();
+    const card = buildCoachCard(
+      {
+        acts: this.store.activities(),
+        types: this.sci.types(),
+        match: this.sci.planMatch(),
+        calendar: this.sci.planCalendar(),
+        race: next ? { name: next.goal.name, date: next.goal.date, confidence: next.probability !== null && !this.sci.pause() ? next.index : null } : null,
+        health: grants.some((g) => g.health),
+        today: this.today,
+      },
+      '',
+    );
+    const key = `runstat-coach-${state.me.id}`;
+    const hash = await digest(isoDay(this.today) + JSON.stringify(card));
+    if (!force && state.coach!.updatedAt && stored(key) === hash) return;
+    const updatedAt = new Date().toISOString();
+    try {
+      await this.call('PUT', '/coach-data', { ...card, updatedAt });
+    } catch (e) {
+      this.error.set(`Suivi non envoyé à ton coach : ${(e as Error).message}`);
+      return;
+    }
+    store(key, hash);
+    this.state.update((s) => (s?.coach ? { ...s, coach: { ...s.coach, updatedAt } } : s));
   }
 
   /** Envoie ma carte si elle a changé depuis le dernier envoi (ou `force`) */
