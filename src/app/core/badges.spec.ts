@@ -1,5 +1,5 @@
 import { Activity } from './models';
-import { BADGES, LEVELS, levelFor } from './badges';
+import { BADGES, LEVELS, levelFor, runBadges } from './badges';
 
 const act = (date: string, extra: Partial<Activity> = {}): Activity =>
   ({ id: date + (extra.id ?? ''), date, name: 'Sortie', kind: 'road', distanceKm: 10, durationSec: 3600, start: null, lat: null, lon: null, ...extra }) as unknown as Activity;
@@ -281,4 +281,22 @@ describe('type corrigé à la main', () => {
     expect(badge('bib1').eval([act('2026-01-01', { result })]).earned).toBe('2026-01-01');
     expect(badge('bib1').eval([act('2026-01-01', { result, journal: { type: 'tempo' } })]).earned).toBeNull();
   });
+});
+
+describe('badges d’une sortie', () => {
+  const acts = [
+    act('2026-03-02', { distanceKm: 6.2, durationSec: 2000 }),
+    act('2026-03-03', { distanceKm: 12.2, durationSec: 4000 }),
+    act('2026-03-04', { distanceKm: 13.2, durationSec: 4100 }),
+    act('2026-03-05', { distanceKm: 3, durationSec: 1000 }),
+  ];
+  const ids = (date: string) => runBadges(acts, date).map((b) => [b.badge.id, b.times, b.isNew]);
+  it('première fois d’abord, puis les badges regagnés avec leur compte', () => {
+    expect(ids('2026-03-03')).toEqual([['d10', 1, true], ['d5', 2, false]]);
+  });
+  it('badge de semaine : à la sortie qui franchit le seuil, pas aux suivantes', () => {
+    expect(ids('2026-03-04')).toContainEqual(['w30', 1, true]);
+    expect(ids('2026-03-05')).toEqual([]);
+  });
+  it('sortie inconnue : rien', () => expect(runBadges(acts, 'x')).toEqual([]));
 });

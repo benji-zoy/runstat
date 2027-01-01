@@ -559,3 +559,21 @@ export const BADGES: Badge[] = [
         : { earned: null, progress: 0, hint: tried ? `${tried} objectif${tried > 1 ? 's' : ''} couru${tried > 1 ? 's' : ''}, pas encore tenu` : 'Pas encore d\'objectif couru avec un chrono visé' };
     } },
 ];
+
+/**
+ * Badges gagnés sur une sortie : obtenus, ou obtenus une fois de plus, en l'ajoutant à celles d'avant (`acts` triées par date).
+ * `times` = nombre de fois à ce jour. Première fois d'abord, puis du plus dur au plus facile.
+ */
+export function runBadges(acts: Activity[], id: string, ctx?: BadgeContext): { badge: Badge; times: number; isNew: boolean }[] {
+  const i = acts.findIndex((a) => a.id === id);
+  if (i < 0) return [];
+  const before = acts.slice(0, i), after = acts.slice(0, i + 1);
+  const count = (r: BadgeResult) => (r.earned ? Math.max(1, r.times ?? 1) : 0);
+  return BADGES.map((badge) => {
+    const was = count(badge.eval(before, ctx)), times = count(badge.eval(after, ctx));
+    return { badge, times, isNew: !was, gained: times > was };
+  })
+    .filter((b) => b.gained)
+    .reverse()
+    .sort((a, b) => Number(b.isNew) - Number(a.isNew));
+}
