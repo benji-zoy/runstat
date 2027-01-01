@@ -186,7 +186,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         <li><b>Chronos estimés</b> : consensus des mêmes modèles (sans la prédiction de la montre, qui n'est qu'un instantané du jour)
           rejoué à chaque date ; l'évolution de la confiance d'une course est rejouée de la même façon, semaine après semaine.</li>
         <li><b>Stratégie</b> : allure par tronçon calée pour que la somme fasse le chrono visé (route : départ 2-3 s/km plus lent, final plus
-          rapide ; trail : profil, usure, nuit et arrêts, tronçons entre les ravitaillements du GPX), zones de FC selon la distance, glucides 30-60 g/h jusqu'à 2 h 30 puis 60-90 g/h (ACSM, Burke), recharge 7-12 g/kg.</li>
+          rapide ; trail : profil, usure, nuit et arrêts, tronçons entre les ravitaillements du GPX), zones de FC selon la distance, glucides 30-60 g/h jusqu'à 2 h 30 puis ≈ 60 g/h (ACSM, Burke), recharge 10-12 g/kg au-delà de 90 min.</li>
         <li>Les seuils de préparation sont des repères d'entraînement usuels, pas des lois : ils indiquent où porter l'effort.</li>
       </ul>
     </details>

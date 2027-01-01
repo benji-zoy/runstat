@@ -128,6 +128,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                   }
                 </div>
               } @empty {
+                @if (!raceDay()) {
                 <div class="session">
                   <h2 class="kicker">Aujourd’hui</h2>
                   <p class="display title">{{ hasPlan() ? (early() ? 'Séance déjà faite' : 'Repos') : 'Rien de prévu' }}</p>
@@ -138,6 +139,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                     <p class="line">{{ idea() }}</p>
                   }
                 </div>
+                }
               }
               @if (moment() === 'stale') {
                 <div class="light" data-color="none"><i aria-hidden="true"></i><div><span>Pas de feu aujourd’hui : ta forme n’est connue que {{ until() }}.</span></div></div>

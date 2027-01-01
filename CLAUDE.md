@@ -826,9 +826,13 @@ la source le fournit (`ScienceService.caps()`).
   première sortie, mais toute sortie du parcours ouvre la fiche. Calcul par tranches de 25 ms, gardé en mémoire. Jamais un nom de lieu. Tendance
   (`courseTrend`) : endurance et trail avec cardio et météo, allure standard (`conditions.ts`) ramenée à la même FC ; verdict dès 6 passages sur 42 jours,
   au-delà de 2 % et du bruit.
-- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss`), sans réseau
+- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss` ; bouton soleil : `.always-light`, mémorisé `runstat-ecran-jour-j`), sans réseau
   ni position. « Je pars », puis « Passé » à chaque point : l'écart constaté est reporté tel quel sur les suivants (`raceState`). Départ, passages et **plan figé
   au départ** dans `localStorage` `runstat-jour-j-<id>`. Tous les temps viennent de `racePlan` (`checkpoints`, `gels`, `gelEverySec`), jamais d'un second calcul.
+  Barrières : `cutoffSec` (arrivée, chrono visé ou non ; la confiance reste celle du chrono) et `course.waypoints[].cutoffSec`, en temps depuis le départ ; la prochaine et sa marge
+  en gros. Un point attendu et pas validé compte en retard (pas pour les gels au km). Passage à moins de 60 % du temps prévu et arrivée : confirmation (`doubtfulPass`).
+  Gel affiché jusqu'à « Gel pris » (vibration) ; « J'arrête la course » garde les passages ; ils s'affichent dans Bilan (`ui/race-splits.ts`, plan figé, sur l'appareil seulement).
+  Points GPX à moins de 200 m fusionnés (`courseWaypoints`) ; 10 km et moins : un point par km. « À emporter » (`takeaway`) au-dessus du bracelet.
   Bracelet d'allures (`paceBand`, `ui/pace-band.ts`, fiche › Stratégie) : image pour l'écran verrouillé, 30 % libres en haut, 16 lignes au plus.
   Mode d'emploi dans l'écran (« Comment ça marche ») et sous le bracelet (« Comment l'utiliser ») : à tenir à jour avec le comportement.
 - **Mots courants** (`core/plain-words.ts`) : l'accueil dit la conséquence d'abord, le terme technique ensuite. `stepsInWords` / `nameInWords` lisent les
@@ -837,7 +841,7 @@ la source le fournit (`ScienceService.caps()`).
   reçoit ses mots dans `plain-words.ts`.
 - **Ajuster une séance** (`/seance/:date/:n/ajuster`, `core/adjust.ts`) : décaler, alléger, passer, chacun avec la confiance qui suivrait ; séance venue du seul
   calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre (bouton visible une fois bougé), un volume essayé mène au plan (`?partie=preparation#plan`).
-- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
+- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : sans chrono visé, la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
   un mot (`confidenceText`), jamais un nombre ; tester `probability !== null` avant d'afficher un %.
 - **Météo de la semaine** (`src/engine/week-forecast.ts`, `weather/week.json`) : prévision au lieu de sortie habituel, plus affichée après 24 h.
 - **Chaussures** (`core/shoes.ts`, `/chaussures`, `ui/run-shoe.ts`) : `shoes.json` (`PUT /api/shoes`) et `gear.json` (paire de la montre COROS ou de Strava,

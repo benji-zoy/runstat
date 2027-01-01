@@ -71,12 +71,7 @@ export function goalId(name: string, date: string, taken: string[]): string {
           <button type="button" [attr.aria-pressed]="mode() !== 'finish'" (click)="mode() === 'finish' && mode.set('time')"><b>Un chrono</b><small>ou une fourchette</small></button>
           <button type="button" [attr.aria-pressed]="mode() === 'finish'" (click)="mode.set('finish')"><b>Finir</b><small>sans viser de temps</small></button>
         </div>
-        @if (mode() === 'finish') {
-          <label class="field wide">Barrière horaire (facultatif)
-            <input formControlName="cutoff" placeholder="4:30" autocomplete="off" />
-            <span class="hint">{{ preview(form.controls.cutoff.value, 'Le temps maximal pour finir. Laisse vide s’il n’y en a pas.') }}</span>
-          </label>
-        } @else {
+        @if (mode() !== 'finish') {
           @if (mode() === 'range') {
             <label class="field">Au mieux
               <input formControlName="stretch" placeholder="1:42:00" autocomplete="off" />
@@ -88,6 +83,23 @@ export function goalId(name: string, date: string, taken: string[]): string {
             <span class="hint">{{ preview(form.controls.target.value) }}</span>
           </label>
           <button type="button" class="wide switch" (click)="mode.set(mode() === 'range' ? 'time' : 'range')">{{ mode() === 'range' ? 'Un seul chrono' : 'Viser une fourchette' }}</button>
+        }
+        <label class="field wide">Barrière horaire à l’arrivée (facultatif)
+          <input formControlName="cutoff" placeholder="4:30" autocomplete="off" />
+          <span class="hint">{{ preview(form.controls.cutoff.value, 'Le temps maximal pour finir, depuis le départ. Laisse vide s’il n’y en a pas.') }}</span>
+        </label>
+        @if (course()?.waypoints; as wps) {
+          <details class="wide more">
+            <summary>Barrières aux points de passage</summary>
+            <div class="fields">
+              @for (w of wps; track $index) {
+                <label class="field">{{ w.name }} · km {{ num(w.km, 1) }}
+                  <input [value]="cuts()[$index]" (input)="setCut($index, $any($event.target).value)" placeholder="2:15" autocomplete="off" />
+                  <span class="hint">{{ preview(cuts()[$index], 'Temps depuis le départ', w.km) }}</span>
+                </label>
+              }
+            </div>
+          </details>
         }
         <p class="wide shows" role="status"><app-icon name="target" /><span><small>RunStat affichera</small><b>{{ shows() }}</b></span></p>
 
@@ -176,6 +188,9 @@ export class GoalFormComponent {
   /** Profil du tracé importé (gardé tel quel à l'enregistrement) */
   protected readonly course = signal<GoalCourse | null>(null);
   protected readonly gpxNote = signal('');
+  /** Barrières saisies, dans l'ordre des points de passage du tracé */
+  protected readonly cuts = signal<string[]>([]);
+  protected readonly num = num;
 
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly form = this.fb.group({
@@ -218,6 +233,7 @@ export class GoalFormComponent {
     this.editing.set(goal ?? null);
     this.errors.set([]);
     this.course.set(goal?.course ?? null);
+    this.cuts.set((goal?.course?.waypoints ?? []).map((w) => (w.cutoffSec ? clock(w.cutoffSec) : '')));
     this.gpxNote.set('');
     this.more.set(!goal && !!parent);
     this.mode.set(!goal ? 'time' : goal.stretchSec ? 'range' : goal.targetSec ? 'time' : 'finish');
@@ -250,6 +266,9 @@ export class GoalFormComponent {
     try {
       const p = parseGpx(await file.text(), file.name);
       const c = this.form.controls;
+      // Les barrières déjà saisies suivent les points de même nom
+      const typed = new Map((this.course()?.waypoints ?? []).map((w, i) => [w.name, this.cuts()[i] ?? '']));
+      this.cuts.set((p.course.waypoints ?? []).map((w) => typed.get(w.name) ?? ''));
       this.course.set(p.course);
       c.distanceKm.setValue(p.distanceKm);
       c.elevGain.setValue(p.gain);
@@ -267,9 +286,13 @@ export class GoalFormComponent {
   }
 
   /** Durée relue comme elle sera enregistrée : « 4:30 » sur 24 km = 4 h 30 min */
-  protected preview(text: string, empty = "ex. 1:45:00, 1h45, 42'30"): string {
-    const sec = raceDuration(text, this.form.controls.distanceKm.value);
+  protected preview(text: string, empty = "ex. 1:45:00, 1h45, 42'30", km = this.form.controls.distanceKm.value): string {
+    const sec = raceDuration(text, km);
     return durationHint(sec === null ? text : clock(sec), empty);
+  }
+
+  protected setCut(i: number, text: string): void {
+    this.cuts.update((c) => Object.assign([...c], { [i]: text }));
   }
 
   protected async save(): Promise<void> {
@@ -280,7 +303,14 @@ export class GoalFormComponent {
     if (!v.distanceKm || v.distanceKm < 0.4) errors.push('Indique la distance (km)');
     const target = this.mode() === 'finish' ? undefined : raceDuration(v.target, v.distanceKm);
     const stretch = this.mode() === 'range' ? raceDuration(v.stretch, v.distanceKm) : undefined;
-    const cutoff = this.mode() === 'finish' && v.cutoff.trim() ? raceDuration(v.cutoff, v.distanceKm) : undefined;
+    const cutoff = v.cutoff.trim() ? raceDuration(v.cutoff, v.distanceKm) : undefined;
+    const course = this.course();
+    const waypoints = course?.waypoints?.map(({ cutoffSec: _, ...w }, i) => {
+      const text = this.cuts()[i]?.trim();
+      const sec = text ? raceDuration(text, w.km) : undefined;
+      if (sec === null) errors.push(`Barrière illisible à « ${w.name} » (ex. 2:15)`);
+      return sec ? { ...w, cutoffSec: sec } : w;
+    });
     if (target === null) errors.push('Chrono visé illisible (ex. 1:45:00 ou 1h45)');
     if (stretch === null) errors.push('« Au mieux » illisible (ex. 1:42:00)');
     if (cutoff === null) errors.push('Barrière horaire illisible (ex. 4:30 ou 4h30)');
@@ -310,7 +340,7 @@ export class GoalFormComponent {
       lat: opt(v.lat),
       lon: opt(v.lon),
       debrief: old?.debrief,
-      course: this.course() ?? undefined,
+      course: course ? { ...course, ...(waypoints ? { waypoints } : {}) } : undefined,
       parent: v.parent || undefined,
       // Test de fin de cycle : reste rattaché à son cycle
       cycle: old?.cycle,

@@ -21,7 +21,8 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { MotionService } from '../ui/motion';
 import { TrainingPlanComponent } from '../sections/training-plan';
 import { goalTarget } from '../core/plan';
-import { raceRunning } from '../core/race-day';
+import { loadRace, raceRunning } from '../core/race-day';
+import { RaceSplitsComponent } from '../ui/race-splits';
 import { PaceBandComponent } from '../ui/pace-band';
 import { PlanReviewComponent } from '../ui/plan-review';
 
@@ -45,7 +46,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
  */
 @Component({
   selector: 'app-goal',
-  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent],
+  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent, RaceSplitsComponent],
   template: `
     @if (archived()) {
       <a class="back" routerLink="/journal" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses passées</a>
@@ -78,13 +79,14 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             }
             @if (g.targetSec) {
               · objectif {{ clock(g.targetSec) }}
-            } @else if (g.cutoffSec) {
+            }
+            @if (g.cutoffSec) {
               · barrière horaire {{ clock(g.cutoffSec) }}
             }
       </ng-template>
 
       <div class="row-actions">
-        @if (!e.result && (!archived() || raceRunning(g.id))) {
+        @if ((!e.result && (!archived() || raceRunning(g.id))) || loadRace(g.id)) {
           <a class="btn small" [routerLink]="['/courses', g.id, 'jour-j']"><app-icon name="flag" />Jour de course</a>
         }
         @if (!archived()) {
@@ -123,6 +125,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
         <h2>{{ currentTitle() }}</h2>
         @switch (part()) {
           @case ('bilan') {
+            <app-race-splits [goalId]="g.id" />
             @if (debrief(); as d) {
               @if (d.activity.fit && d.activity.sportType !== 101) {
                 <a class="btn small compare" [routerLink]="['/comparer', d.activity.id]" [queryParams]="{ objectif: g.id }">
@@ -143,10 +146,10 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             @if (part() === 'preparation' && !archived()) {
               <app-training-plan [target]="planTarget()!" />
             }
-            <app-goal-card [ev]="e" [part]="cardPart()" />
             @if (part() === 'strategie' && !archived()) {
               <app-pace-band [ev]="e" />
             }
+            <app-goal-card [ev]="e" [part]="cardPart()" />
           }
         }
       </section>
@@ -193,6 +196,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   `,
 })
 export class GoalPage {
+  protected readonly loadRace = loadRace;
   protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
   private readonly router = inject(Router);

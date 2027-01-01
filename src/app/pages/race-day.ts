@@ -1,24 +1,35 @@
-import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { clock, num } from '../core/format';
 import { usePageTitle } from '../core/page-title';
-import { RaceRun, correctStart, delayText, loadRace, raceDayPlan, raceState, saveRace } from '../core/race-day';
+import { RaceRun, correctStart, delayText, doubtfulPass, loadRace, raceDayPlan, raceState, saveRace, RaceDayPlan } from '../core/race-day';
 import { hourLabel } from '../core/race-plan';
 import { ScienceService } from '../core/science.service';
 import { IconComponent } from '../ui/icon';
 
 const pad = (n: number) => String(n).padStart(2, '0');
+const SCREEN = 'runstat-ecran-jour-j';
+/** Temps pendant lequel « Annuler » reste sous « Passé » (ms) */
+const UNDO_MS = 10_000;
+
+function readLight(): boolean {
+  try {
+    return localStorage.getItem(SCREEN) === 'clair';
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Jour de course (`/courses/:id/jour-j`) : plein écran sombre, à lire en courant. « Je pars » note l'heure sur l'appareil, puis
+ * Jour de course (`/courses/:id/jour-j`) : plein écran sombre (clair au choix, pour le soleil), à lire en courant. « Je pars » note l'heure sur l'appareil, puis
  * « Passé » à chaque point recale les suivants (core/race-day.ts). Ni réseau, ni position.
  */
 @Component({
   selector: 'app-race-day',
   imports: [RouterLink, IconComponent, NgTemplateOutlet],
-  host: { class: 'always-dark', '(document:visibilitychange)': 'wake()' },
+  host: { '[class.always-dark]': '!light()', '[class.always-light]': 'light()', '(document:visibilitychange)': 'wake()' },
   template: `
     <ng-template #help>
       <details class="method">
@@ -27,54 +38,72 @@ const pad = (n: number) => String(n).padStart(2, '0');
           <li><b>Avant le départ.</b> Ouvre cette page tant que tu as du réseau et garde-la ouverte. Ensuite, elle marche sans réseau.</li>
           <li><b>«&nbsp;Je pars&nbsp;».</b> Touche-le en passant la ligne de départ. Trop tôt ou trop tard&nbsp;? Corrige l'heure tout en bas.</li>
           <li><b>«&nbsp;Passé&nbsp;».</b> Touche-le à chaque point, au panneau du parcours plutôt qu'au kilomètre de ta montre, qui mesure souvent un peu long.</li>
-          <li><b>L'arrivée.</b> Touche «&nbsp;Passé&nbsp;» une dernière fois&nbsp;: le chrono s'arrête.</li>
+          <li><b>L'arrivée.</b> Touche «&nbsp;Passé&nbsp;» une dernière fois et confirme&nbsp;: le chrono s'arrête.</li>
         </ol>
         <p><b>Visé</b> est l'heure de ta stratégie, elle ne bouge pas. <b>Probable</b> ajoute ton avance ou ton retard au dernier point&nbsp;: passé au km 5 avec 1 min de retard, tu as 1 min de plus partout ensuite. Si tu ralentis encore après, ce sera plus tard que prévu.</p>
-        <p>Un point oublié&nbsp;? Laisse-le et note le suivant, tout se recale. Touché par erreur&nbsp;? «&nbsp;Annuler&nbsp;», dans la liste.</p>
+        <p>Un point oublié&nbsp;? Laisse-le et note le suivant, tout se recale. Touché par erreur&nbsp;? «&nbsp;Annuler&nbsp;», sous le bouton ou dans la liste. Un passage bien plus tôt que prévu demande à être confirmé.</p>
+        <p>Si l'heure d'un point est dépassée et que tu n'as rien touché, c'est compté en retard. Un gel reste affiché jusqu'à «&nbsp;Pris&nbsp;».</p>
         <p>Le téléphone ne suit pas ta position&nbsp;: sans «&nbsp;Passé&nbsp;», il ne sait pas où tu es. L'écran reste allumé si le téléphone l'accepte, ce qui use la batterie. Rien n'est envoyé&nbsp;: ta montre enregistre la course comme d'habitude.</p>
       </details>
     </ng-template>
     <header>
       <a class="back" [routerLink]="['/courses', id()]"><app-icon name="back" />Fiche</a>
       <h1>{{ plan()?.name ?? 'Jour de course' }}</h1>
+      <button type="button" class="btn screen" (click)="toggleLight()" [attr.aria-pressed]="light()" aria-label="Écran clair, pour le plein soleil"><app-icon [name]="light() ? 'moon' : 'sun'" /></button>
     </header>
 
     @if (state(); as s) {
       <section class="time">
-        <span class="muted">{{ s.finished ? 'Arrivée en' : 'Temps de course' }}</span>
+        <span class="muted">{{ s.abandoned ? 'Course arrêtée à' : s.finished ? 'Arrivée en' : 'Temps de course' }}</span>
         <b class="huge" role="timer">{{ clock(floor(s.elapsed)) }}</b>
         <span class="delay" role="status" [class.late]="(s.delay ?? 0) >= 5">{{ s.delay === null ? '' : delayText(s.delay) }}</span>
+        @if (s.finished && undo() !== null) {
+          <button type="button" class="btn undo" (click)="unpass(undo()!)">Annuler l'arrivée</button>
+        }
+        @if (s.abandoned) {
+          <button type="button" class="btn undo" (click)="resume()">Reprendre la course</button>
+        }
       </section>
 
-      @if (!s.finished && s.next; as n) {
-        <section class="next">
-          <span class="muted">Prochain point · km {{ num(n.km, 1) }}, {{ n.probable >= s.elapsed ? 'dans' : 'prévu il y a' }}</span>
-          <b class="where">{{ n.label }}</b>
-          <b class="big">{{ until(n.probable - s.elapsed) }}</b>
-          <span class="aim">visé <b>{{ hour(n.sec) }}</b>@if (s.delay !== null) { · probable <b>{{ hour(n.probable) }}</b>}</span>
-          <button type="button" class="btn primary huge-btn" (click)="pass(n.i)"><app-icon name="check" />Passé</button>
+      @if (!s.finished && s.cutoff; as c) {
+        <section class="barrier" [class.alert]="c.left <= 0 || c.margin < 0">
+          <span>{{ c.final ? 'Barrière à l’arrivée' : 'Barrière km ' + num(c.km, 1) + ' · ' + c.label }} · {{ hour(c.limit) }}</span>
+          <b class="big">{{ c.left <= 0 ? 'Dépassée' : clock(abs(c.margin)) }}</b>
+          @if (c.left > 0) {
+            <b class="what">{{ c.margin >= 0 ? 'de marge probable' : 'de dépassement probable' }}</b>
+            <span>la barrière tombe dans {{ until(c.left) }}</span>
+          }
         </section>
       }
 
-      @if (!s.finished && (s.gel || s.cutoff)) {
-        <div class="pair">
-          @if (s.gel; as g) {
-            <section>
-              <span class="muted">{{ g.km === null ? 'Gel ou équivalent' : 'Gel · km ' + num(g.km, 1) }}{{ g.sec > s.elapsed ? ', dans' : '' }}</span>
-              <b class="mid" [class.now]="g.sec <= s.elapsed">{{ g.sec <= s.elapsed ? 'Maintenant' : until(g.sec - s.elapsed) }}</b>
-              <span class="aim">{{ g.km === null ? 'au plus tard à ' : 'vers ' }}<b>{{ hour(g.sec) }}</b></span>
-            </section>
+      @if (!s.finished && s.next; as n) {
+        <section class="next">
+          <span class="muted">Prochain point · km {{ num(n.km, 1) }}{{ s.overdue > 0 ? ', attendu' : ', dans' }}</span>
+          <b class="where">{{ n.label }}</b>
+          @if (s.overdue > 0) {
+            <b class="big late">+{{ clock(floor(s.overdue)) }}</b>
+            <b class="late">de retard sur l'heure prévue</b>
+          } @else {
+            <b class="big">{{ until(n.probable - s.elapsed) }}</b>
           }
-          @if (s.cutoff; as c) {
-            <section>
-              <span class="muted">Barrière horaire{{ c.left > 0 ? ', dans' : '' }}</span>
-              <b class="mid" [class.late]="c.left <= 0">{{ c.left > 0 ? until(c.left) : 'Dépassée' }}</b>
-              @if (c.margin !== null) {
-                <span class="aim" [class.late]="c.margin < 0">{{ c.margin >= 0 ? 'marge probable ' : 'dépassement probable ' }}<b>{{ clock(abs(c.margin)) }}</b></span>
-              }
-            </section>
+          @if (n.gain !== undefined) { <span class="aim">d'ici là <b>D+ {{ num(n.gain) }} m · D− {{ num(n.loss ?? 0) }} m</b></span> }
+          <span class="aim">visé <b>{{ hour(n.sec) }}</b>@if (s.delay !== null) { · probable <b>{{ hour(n.probable) }}</b>}</span>
+          <button type="button" class="btn primary huge-btn" (click)="pass(n.i)"><app-icon name="check" />Passé</button>
+          @if (undo() !== null) {
+            <button type="button" class="btn undo" (click)="unpass(undo()!)">Annuler « Passé » au km {{ num(s.rows[undo()!].km, 1) }}</button>
           }
-        </div>
+        </section>
+      }
+
+      @if (!s.finished && s.gel; as g) {
+        <section class="gel">
+          <span class="muted">{{ g.km === null ? 'Gel ou équivalent' : 'Gel · km ' + num(g.km, 1) }}{{ g.sec > s.elapsed ? ', dans' : '' }}</span>
+          <b class="mid" role="status" [class.now]="g.sec <= s.elapsed">{{ g.sec <= s.elapsed ? 'Maintenant' : until(g.sec - s.elapsed) }}</b>
+          <span class="aim">{{ g.km === null ? 'prévu à ' : 'vers ' }}<b>{{ hour(g.sec) }}</b></span>
+          @if (g.sec <= s.elapsed) {
+            <button type="button" class="btn huge-btn" (click)="takeGel(g.km ?? g.sec)"><app-icon name="check" />Gel pris</button>
+          }
+        </section>
       }
 
       <ol aria-label="Points de passage">
@@ -92,24 +121,49 @@ const pad = (n: number) => String(n).padStart(2, '0');
         }
       </ol>
 
+      @if (!s.finished) {
+        <button type="button" class="btn danger stop" (click)="stop()">J'arrête la course</button>
+      }
+
       <section class="start">
         <label>Départ <input type="time" step="1" [value]="startValue()" (change)="fix($any($event.target))" /></label>
         <button type="button" class="btn danger" (click)="cancel()">Annuler le départ</button>
       </section>
       <ng-container [ngTemplateOutlet]="help" />
     } @else if (plan(); as p) {
+      @if (countdown(); as c) {
+        <section class="time">
+          <span class="muted">{{ c.left ? 'Départ dans' : 'Départ prévu' }}</span>
+          <b class="big" role="timer">{{ c.left ?? c.at }}</b>
+          @if (c.left) { <span class="aim">à <b>{{ c.at }}</b></span> }
+        </section>
+      }
       <button type="button" class="btn primary huge-btn" (click)="go()"><app-icon name="flag" />Je pars</button>
-      <p class="muted">Touche au moment du départ{{ planned() ? ', prévu à ' + planned() : '' }}. Tu pourras corriger l'heure. Tout reste sur ton téléphone, même sans réseau.</p>
-      <ng-container [ngTemplateOutlet]="help" />
+      <p class="muted">Touche au moment du départ. Tu pourras corriger l'heure. Tout reste sur ton téléphone, même sans réseau.</p>
+      @if (p.gelEverySec) { <p class="aim">Gel toutes les <b>{{ p.gelEverySec / 60 }} min</b></p> }
+      @else if (p.gels.length) { <p class="aim">Gels au km <b>{{ gelKms(p) }}</b></p> }
       <ol aria-label="Points de passage">
         @for (r of p.points; track $index) {
-          <li><span class="km">{{ num(r.km, 1) }}</span><span class="what"><b>{{ r.label }}</b></span><b class="at">{{ clock(r.sec) }}</b></li>
+          @let cut = r.cutoffSec ?? ($last ? p.cutoffSec : null);
+          <li><span class="km">{{ num(r.km, 1) }}</span>
+            <span class="what"><b>{{ r.label }}</b>@if (cut) { <span class="late">barrière {{ at(p, cut) }}</span> }</span>
+            <b class="at">{{ at(p, r.sec) }}</b></li>
         }
       </ol>
+      <ng-container [ngTemplateOutlet]="help" />
     } @else {
       <p>Cette course est passée, ou n'existe plus dans tes objectifs.</p>
     }
     @if (message(); as m) { <p class="message" role="alert">{{ m }}</p> }
+
+    <!-- « Oui » en haut, loin de « Passé » : un second appui dans la poche ne confirme rien -->
+    <dialog #sure role="alertdialog" aria-labelledby="sure-title" (close)="ask.set(null)">
+      @if (ask(); as a) {
+        <h2 id="sure-title">{{ a.why === 'finish' ? 'Tu as passé la ligne d’arrivée ?' : 'Déjà au km ' + num(plan()!.points[a.i].km, 1) + ' ? C’est bien plus tôt que prévu.' }}</h2>
+        <button type="button" class="btn huge-btn" (click)="confirmPass()">{{ a.why === 'finish' ? 'Oui, arrivé' : 'Oui, j’y suis' }}</button>
+        <button type="button" class="btn primary huge-btn no" autofocus (click)="sure.close()">Pas encore</button>
+      }
+    </dialog>
   `,
   styles: `
     :host {
@@ -129,16 +183,28 @@ const pad = (n: number) => String(n).padStart(2, '0');
     .mid { font-size: clamp(1.5rem, 8vw, 2.3rem); }
     .where { font-size: var(--fs-2xl); line-height: 1.15; overflow-wrap: anywhere; }
     .delay { min-height: 1.4em; font-size: var(--fs-xl); font-weight: 700; color: var(--good-text); }
-    .delay.late, .mid.late, .aim.late b { color: var(--amber); }
+    .late, .delay.late, .what span.late { color: var(--amber); }
     .aim { font-size: var(--fs-l); color: var(--text-secondary); }
     .aim b { color: var(--text-primary); }
     .now { color: var(--accent); }
-    .mid.now, .mid.late { font-family: var(--font-display); font-stretch: var(--display-stretch); letter-spacing: 0; }
+    .mid.now { font-family: var(--font-display); font-stretch: var(--display-stretch); letter-spacing: 0; }
     .next { padding: 1rem; border-radius: var(--radius-l); background: var(--surface-1); }
     .huge-btn { justify-content: center; min-height: 84px; margin-top: 0.5rem; border-radius: var(--radius-l); font-size: var(--fs-2xl); --icon: 1.8rem; }
-    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.8rem; }
-    .pair section { align-content: start; padding: 0.9rem; border-radius: var(--radius); background: var(--surface-1); }
-    .pair .aim { font-size: var(--fs-base); }
+    .barrier, .gel { padding: 1rem; border: 3px solid transparent; border-radius: var(--radius-l); background: var(--surface-1); }
+    .barrier .big { color: var(--text-primary); }
+    .barrier .what { font-size: var(--fs-xl); }
+    .barrier.alert { border-color: var(--critical); }
+    .barrier.alert .big, .barrier.alert .what { color: var(--critical-text); }
+    .next .big.late { color: var(--amber); }
+    .btn.undo, .btn.stop { justify-content: center; min-height: 64px; font-size: var(--fs-l); }
+    .screen { flex: none; min-width: 48px; min-height: 48px; justify-content: center; }
+    dialog {
+      box-sizing: border-box; width: 100%; max-width: 30rem; height: 100%; max-height: 100%; padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1rem calc(2rem + env(safe-area-inset-bottom, 0px));
+      border: 0; background: var(--bg); color: var(--text-primary);
+    }
+    dialog[open] { display: flex; flex-direction: column; gap: 1rem; }
+    dialog h2 { margin: 0; font-size: var(--fs-2xl); line-height: 1.2; }
+    dialog .no { margin-top: auto; }
     ol:not(.steps) { padding: 0; list-style: none; }
     .steps { display: grid; gap: 0.5rem; margin: 0.6rem 0; padding-left: 1.3rem; }
     .method { font-size: var(--fs-base); line-height: 1.5; }
@@ -166,6 +232,12 @@ export class RaceDayPage {
   private readonly run = linkedSignal<RaceRun | null>(() => loadRace(this.id()));
   private readonly now = signal(Date.now());
   protected readonly message = signal<string | null>(null);
+  protected readonly light = signal(readLight());
+  protected readonly ask = signal<{ i: number; why: 'finish' | 'early'; time: number } | null>(null);
+  /** Dernier passage noté, tant que « Annuler » est proposé */
+  protected readonly undo = signal<number | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly sure = viewChild.required<ElementRef<HTMLDialogElement>>('sure');
 
   /** Partie : le plan du départ ; sinon celui du jour */
   protected readonly plan = computed(() => {
@@ -176,9 +248,14 @@ export class RaceDayPage {
     const r = this.run();
     return r && raceState(r, this.now());
   });
-  protected readonly planned = computed(() => {
-    const t = this.ev()?.goal.startTime;
-    return t ? hourLabel(Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))) : null;
+  /** Avant le départ, à partir du jour et de l'heure saisis */
+  protected readonly countdown = computed(() => {
+    const p = this.plan();
+    if (!p?.date || p.startMin == null) return null;
+    const [y, m, d] = p.date.split('-').map(Number);
+    const sec = Math.ceil((new Date(y, m - 1, d, 0, p.startMin).getTime() - this.now()) / 1000);
+    const left = sec <= 0 ? null : sec < 86_400 ? clock(sec) : `${Math.ceil(sec / 86_400)} jours`;
+    return { left, at: hourLabel(p.startMin) };
   });
   protected readonly startValue = computed(() => {
     const d = new Date(this.run()?.start ?? 0);
@@ -199,7 +276,16 @@ export class RaceDayPage {
       this.awake = awake();
       this.wake();
     });
+    // Une vibration quand un gel devient dû
+    const due = computed(() => {
+      const s = this.state();
+      return s?.gel && s.gel.sec <= s.elapsed ? (s.gel.km ?? s.gel.sec) : null;
+    });
+    effect(() => {
+      if (due() !== null) navigator.vibrate?.([300, 150, 300]);
+    });
     inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.undoTimer);
       clearInterval(tick);
       this.awake = false;
       this.wake();
@@ -211,20 +297,64 @@ export class RaceDayPage {
     const d = new Date(this.run()!.start + sec * 1000);
     return hourLabel(d.getHours() * 60 + d.getMinutes());
   };
+  /** Avant le départ : heure de passage si l'heure de départ est saisie, sinon temps de course */
+  protected at = (p: RaceDayPlan, sec: number) => (p.startMin == null ? clock(sec) : hourLabel(p.startMin + sec / 60));
+  protected gelKms = (p: RaceDayPlan) => p.gels.map((g) => num(g.km)).join(', ');
 
   protected go(): void {
     this.save({ start: Date.now(), passed: {}, plan: this.plan()! });
   }
 
   protected pass(i: number): void {
+    const time = Date.now();
+    const why = doubtfulPass(this.run()!, i, time);
+    if (!why) return this.commit(i, time);
+    this.ask.set({ i, why, time });
+    this.sure().nativeElement.showModal();
+  }
+
+  protected confirmPass(): void {
+    const a = this.ask();
+    this.sure().nativeElement.close();
+    if (a) this.commit(a.i, a.time);
+  }
+
+  private commit(i: number, time: number): void {
     const r = this.run()!;
-    this.save({ ...r, passed: { ...r.passed, [i]: Date.now() } });
+    this.save({ ...r, passed: { ...r.passed, [i]: time } });
+    this.undo.set(i);
+    clearTimeout(this.undoTimer);
+    this.undoTimer = setTimeout(() => this.undo.set(null), UNDO_MS);
   }
 
   protected unpass(i: number): void {
     const r = this.run()!;
     const { [i]: _, ...passed } = r.passed;
     this.save({ ...r, passed });
+    this.undo.set(null);
+  }
+
+  protected takeGel(gelDone: number): void {
+    this.save({ ...this.run()!, gelDone });
+  }
+
+  protected stop(): void {
+    if (confirm('J’arrête la course ? Tes passages sont gardés.')) this.save({ ...this.run()!, stopped: Date.now() });
+  }
+
+  protected resume(): void {
+    const { stopped: _, ...run } = this.run()!;
+    this.save(run);
+  }
+
+  protected toggleLight(): void {
+    this.light.update((v) => !v);
+    try {
+      if (this.light()) localStorage.setItem(SCREEN, 'clair');
+      else localStorage.removeItem(SCREEN);
+    } catch {
+      // stockage indisponible : le choix vaut pour la page
+    }
   }
 
   protected fix(input: HTMLInputElement): void {
