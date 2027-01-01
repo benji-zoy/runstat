@@ -82,6 +82,11 @@ describe('charge', () => {
 describe('classification', () => {
   it('reconnaît fractionné, sortie longue et endurance', () => {
     expect(classify(run('2026-01-01', 8, 2700, { name: '10x400 m VMA', avgHr: 160 }), 10, ath)).toBe('interval');
+    expect(classify(run('2026-01-01', 8, 2700, { name: 'Côte 8 × 120 m', avgHr: 145 }), 10, ath)).toBe('interval');
+    // Lignes droites en fin de footing : pas du fractionné
+    expect(classify(run('2026-01-01', 8, 2700, { name: '45 min EF + 4×20s', avgHr: 145 }), 10, ath)).toBe('easy');
+    expect(classify(run('2026-01-01', 8, 2700, { name: 'Footing + 6 x 100 m', avgHr: 145 }), 10, ath)).toBe('easy');
+    expect(classify(run('2026-01-01', 8, 2700, { name: 'Footing + 6 x 300 m', avgHr: 145 }), 10, ath)).toBe('interval');
     expect(classify(run('2026-01-01', 22, 7200, { avgHr: 145 }), 10, ath)).toBe('long');
     expect(classify(run('2026-01-01', 10, 3300, { avgHr: 145, focus: 'Base' }), 10, ath)).toBe('easy');
     expect(classify(run('2026-01-01', 21.1, 5900, { name: 'Semi de Valbourg', avgHr: 180 }), 10, ath)).toBe('race');

@@ -95,6 +95,7 @@ describe('bilan du plan', () => {
     ];
     const r = planReview(input(s, []));
     expect(r.fix.find((f) => f.id === 'missed-after-load')?.proof).toContain('« trop fatigué »');
+    expect(r.fix.find((f) => f.id === 'missed-after-load')?.proofNoReason).toMatch(/^Footing du [^«]+, après/);
     expect(r.fix.find((f) => f.id === 'strength')?.proof).toBe('0 sur 2 séances cochées');
   });
 
@@ -133,7 +134,7 @@ describe('bilan du plan dans l\'export IA', () => {
         keep: [{ text: 'Séances clés au rendez-vous', proof: '2 sur 2 faites' }],
         fix: [{ text: 'Footings trop rapides', proof: '3 sur 4' }],
       },
-    });
+    }, true);
     const md = doc.body();
     expect(md).toContain('Plan suivi à 75 % : seuil au rendez-vous.');
     expect(md).toContain('| Seuil | 40 min | 38 min |');

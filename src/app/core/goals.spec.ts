@@ -28,8 +28,8 @@ describe('statistiques', () => {
 
   it('calcule la moyenne géométrique pondérée et la dispersion', () => {
     const c = consensus([
-      { label: 'a', seconds: 100, weight: 1, note: '' },
-      { label: 'b', seconds: 400, weight: 1, note: '' },
+      { key: 'vdot', label: 'a', seconds: 100, weight: 1, note: '' },
+      { key: 'cs', label: 'b', seconds: 400, weight: 1, note: '' },
     ])!;
     expect(c.seconds).toBeCloseTo(200, 6);
     expect(c.spread).toBeCloseTo(Math.log(2), 6);
