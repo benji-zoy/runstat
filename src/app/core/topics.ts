@@ -140,6 +140,7 @@ export const ANALYSES: Analysis[] = [
 
   { id: 'niveau-montre', label: 'Niveau et allure seuil de la montre', topic: 'potentiel', needs: 'corosFitness' },
   { id: 'predictions', label: 'Prédictions comparées', topic: 'potentiel' },
+  { id: 'fiabilite', label: 'Quel modèle a raison pour toi', topic: 'potentiel' },
   { id: 'exposant', label: 'Exposant de fatigue', topic: 'potentiel', expert: true },
   { id: 'preparation-marathon', label: 'Préparation marathon', topic: 'potentiel' },
   { id: 'dernier-marathon', label: 'Dernier marathon', topic: 'potentiel' },
