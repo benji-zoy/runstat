@@ -1,5 +1,5 @@
 import type { BlockCheck } from '../../engine/plan/structure';
-import { blocksVerdict, dayRef, friendRun, momentOf, nextDay, nextWeekTitle, untilDay, weekTitle, yearInReview } from './today-view';
+import { yearAgo, blocksVerdict, dayRef, friendRun, momentOf, nextDay, nextWeekTitle, untilDay, weekTitle, yearInReview } from './today-view';
 import type { FriendWithCard } from './friends.service';
 
 const base = { frozen: false, sunday: false, ran: false, linked: false, race: false, left: true, planned: true };
@@ -80,5 +80,14 @@ describe('friendRun', () => {
     expect(friendRun([friend('Léo', ['2027-01-09', 12])], today)).toBeNull();
     expect(friendRun([{ id: 'x', name: 'X', card: null } as FriendWithCard], today)).toBeNull();
     expect(friendRun(null, today)).toBeNull();
+  });
+});
+
+describe('il y a un an', () => {
+  const runs = [{ date: '2025-06-10', distanceKm: 8 }, { date: '2025-06-17', distanceKm: 12 }, { date: '2025-06-13', distanceKm: 5 }];
+  it('prend la sortie la plus proche du même jour, à 3 jours près, sinon rien', () => {
+    expect(yearAgo(runs, new Date(2026, 5, 15))?.distanceKm).toBe(12);
+    expect(yearAgo(runs, new Date(2026, 5, 12))?.distanceKm).toBe(5);
+    expect(yearAgo(runs, new Date(2026, 8, 1))).toBeNull();
   });
 });

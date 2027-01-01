@@ -255,6 +255,10 @@ test('API : note de sortie et chaussures de B (validées, cloisonnées, note vid
   const { uses, ...old } = file.shoes[0];
   assert.deepEqual((await json(await put('/api/shoes', { v: 1, shoes: [{ ...old, use: 'speed' }] }))).body.saved.shoes[0].uses, ['speed']);
   for (const shoes of [[file.shoes[0], file.shoes[0]], [{ ...file.shoes[0], uses: ['plage'] }], [{ ...file.shoes[0], uses: [] }], [{ ...file.shoes[0], limitKm: 0 }], [{ ...file.shoes[0], since: 'hier' }]]) assert.equal((await put('/api/shoes', { v: 1, shoes })).status, 400);
+  const names = { v: 1, names: { 'strava:1': 'Tour du Lac' } };
+  assert.deepEqual((await json(await put('/api/course-names', names))).body.saved, names);
+  assert.deepEqual((await json(await api('tailnet', '/api/course-names', { login: 'alice@exemple.fr' }))).body, { v: 1, names: {} });
+  for (const bad of [{ a: 'x'.repeat(61) }, { a: '<b>' }, { a: ' ' }, { 'a b': 'x' }]) assert.equal((await put('/api/course-names', { v: 1, names: bad })).status, 400);
 });
 
 test('API : plan importé de B (écriture cloisonnée, suppression, envoi COROS en file)', async () => {

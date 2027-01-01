@@ -13,7 +13,7 @@
 //                       zone snapshot (timelines/<clé>.json.gz, comparaison de tracés) par writeSnapshot
 //   splits/, laps/   -> splits et tours au km Coros des sorties sans FIT
 //   results/         -> classements officiels
-//   run-notes/       -> ressenti, type corrigé et paire d'une sortie, dans `journal` ; shoes.json -> `shoes` ; pause.json -> `pauses` ; gear.json -> paire de la montre, `gear`
+//   run-notes/       -> ressenti, type corrigé et paire d'une sortie, dans `journal` ; shoes.json -> `shoes` ; pause.json -> `pauses` ; course-names.json -> `courseNames` ; gear.json -> paire de la montre, `gear`
 //   weather/         -> météo horaire Open-Meteo (scripts/fetch-weather.mjs), altitude, prévisions des objectifs
 //   health.json      -> santé & sommeil (scripts/import-health.mjs, export Google Takeout)
 //   health-api.json  -> santé & sommeil synchronisés par l'API Google Health, prioritaires
@@ -35,7 +35,7 @@ import type { StravaActivity } from '../parsers/strava.ts';
 import type { PlannedFile, PlannedSession } from '../parsers/coros.ts';
 import type { PlanLinksFile } from '../plan/links.ts';
 import type { WeekForecast } from '../week-forecast.ts';
-import type { RunNote, Shoe, PauseFile, Pause, ShoesFile } from '../journal.ts';
+import type { RunNote, Shoe, PauseFile, Pause, ShoesFile, CourseNamesFile } from '../journal.ts';
 import type { RunnerCard, RunnerCardsFile } from '../runner-card.ts';
 import { fileKey, normalizeSources, snapshotTimelinePath, type ActivitySource, type Sources } from '../sources.ts';
 import { readJson, type FileStore, type Storage } from '../storage/types.ts';
@@ -139,6 +139,8 @@ export interface Snapshot {
   pauses?: Pause[];
   /** Paires de chaussures (shoes.json), absent sans paire */
   shoes?: Shoe[];
+  /** Noms des parcours (course-names.json) */
+  courseNames?: Record<string, string>;
   /** Historique EvoLab de la montre (evolab.txt) : VO2max, niveau et seuil jour par jour ; absent sans historique */
   evolab?: EvoLabDay[];
   /** FC max, de repos et au seuil réglées dans Garmin Connect (garmin/heart-rate.json), si Garmin est une des sources */
@@ -464,6 +466,8 @@ export async function buildSnapshot(raw: FileStore, { now = new Date() }: { now?
   if (pause?.pauses?.length) snapshot.pauses = pause.pauses;
   const shoes = await readJson<ShoesFile>(raw, 'shoes.json');
   if (shoes?.shoes?.length) snapshot.shoes = shoes.shoes;
+  const named = await readJson<CourseNamesFile>(raw, 'course-names.json');
+  if (named?.names && Object.keys(named.names).length) snapshot.courseNames = named.names;
   const week = await readJson<WeekForecast>(raw, 'weather/week.json');
   if (week?.hours?.length) snapshot.weekForecast = week;
   return { snapshot, routes, timelines, missing: external ? null : missing, stats: { withFit, withLaps, withWeather, withResult }, warnings };

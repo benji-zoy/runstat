@@ -5,6 +5,7 @@ import { RUN_KIND, freeWeek } from '../core/free-week';
 import { PeriodService } from '../core/period.service';
 import { SESSION_TYPES } from '../core/science';
 import { DataService } from '../core/data.service';
+import { DisplayService } from '../core/display.service';
 import { ScienceService } from '../core/science.service';
 import { addDays, isoDay } from '../core/stats';
 import { IconComponent } from '../ui/icon';
@@ -37,6 +38,9 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
         }
       </ul>
     </section>
+    @if (pleasure()) {
+      <a class="discreet" routerLink="/plan" [queryParams]="{ section: 'cycles' }">Préparer une course ou un cycle</a>
+    } @else {
     <section class="card goals">
       <h2>Envie d’un plan ?</h2>
       <p class="muted">Rien d’obligatoire : RunStat suit tes sorties sans lui.</p>
@@ -48,6 +52,7 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
       <a class="btn" routerLink="/plan" [queryParams]="{ section: 'cycles' }"><app-icon name="training" />Pour progresser, sans course</a>
       @if (coros()) { <p class="muted small">Un plan fait dans l’appli COROS apparaît ici tout seul, à la synchro.</p> }
     </section>
+    }
   `,
   styles: `
     :host { display: grid; gap: 0.9rem; }
@@ -72,12 +77,14 @@ const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric
     .goals p { margin: 0; }
     .goals .btn { justify-content: center; }
     .small { font-size: var(--fs-s); }
+    .discreet { justify-self: start; align-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--text-secondary); font-size: var(--fs-s); }
   `,
 })
 export class FreeWeekComponent {
   private readonly sci = inject(ScienceService);
   private readonly store = inject(DataService);
   private readonly today = inject(PeriodService).today;
+  protected readonly pleasure = inject(DisplayService).pleasure;
   protected readonly num = num;
   protected readonly km = km;
   protected readonly min = Math.min;
