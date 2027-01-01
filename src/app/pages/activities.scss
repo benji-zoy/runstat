@@ -48,6 +48,12 @@ input[type='search'] {
   }
 }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
 .totals {
   margin: 0;
   color: var(--text-secondary);

@@ -24,6 +24,8 @@ import { RouteMapComponent } from '../ui/route-map';
 import { feelingText, hasFeeling } from '../core/feeling';
 import { decodePolyline } from '../core/polyline';
 import { PlanResultComponent } from '../ui/plan-result';
+import { passOf } from '../core/my-courses';
+import { MyCoursesService } from '../core/my-courses.service';
 import { weekOf } from '../../engine/plan/match';
 
 const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -117,6 +119,9 @@ const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numer
         </details>
       }
         <app-run-badges [run]="a" />
+        @if (pass(); as p) {
+          <a class="row-link" [routerLink]="['/parcours', p.course.id]">{{ p.rank === 1 ? '1er' : p.rank + 'e' }} passage sur ce parcours<span class="muted">{{ p.course.passes.length }} au total</span><app-icon name="arrow" /></a>
+        }
         <app-share-trace [activity]="a" />
       @if (planInfo(); as pi) {
         @if (pi.session; as ps) {
@@ -239,6 +244,10 @@ export class RunPage {
     const week = weekOf(a.date);
     return m.sessions.some((s) => weekOf(s.date) === week) ? { session: null } : null;
   });
+
+  /** Parcours habituel (trois passages au moins) ; null tant que le calcul tourne */
+  private readonly courses = inject(MyCoursesService).courses;
+  protected readonly pass = computed(() => passOf(this.courses() ?? [], this.activity()?.id ?? ''));
 
   constructor() {
     // Au retour, la carte de cette sortie (Aujourd'hui, Journal) reprend la place de l'en-tête
