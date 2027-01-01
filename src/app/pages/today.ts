@@ -16,6 +16,7 @@ import { PeriodService } from '../core/period.service';
 import { alignSteps } from '../core/plan-slots';
 import { doneSteps, isRunning, planWeek, planWeekNumber, planWeekStarts, plannedBlocks, sessionLink } from '../core/plan-view';
 import { PwaService } from '../core/pwa.service';
+import { raceRunning } from '../core/race-day';
 import { yearRecords } from '../core/recap-stats';
 import { ScienceService } from '../core/science.service';
 import { addDays, inRange, isoDay, parseDay, startOfWeek, summarize } from '../core/stats';
@@ -51,6 +52,11 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     </header>
     <app-plan-wizard #wizard />
 
+    @if (raceDay(); as g) {
+      <a class="year top" [routerLink]="['/courses', g.id, 'jour-j']">
+        <span><b>Jour de course</b><span>{{ g.name }}</span></span><app-icon name="arrow" />
+      </a>
+    }
     @if (moment() === 'stale') {
       @if (pwa.online()) { <app-stale-banner class="top" /> }
     } @else if (review(); as y) {
@@ -408,6 +414,10 @@ export class TodayPage {
         : last ? `dernière sortie ${dayRef(parseDay(last.date), daysBetween(parseDay(last.date), this.today) <= 6)}, ${km(last.distanceKm)}` : null,
     ].filter(Boolean).join(' · ');
   });
+
+  /** Course du jour sans sortie encore, ou course en cours partie la veille (ultra de nuit) */
+  protected readonly raceDay = computed(() => (this.store.data()?.goals ?? [])
+    .find((g) => (g.date === this.iso || raceRunning(g.id)) && !this.sci.evaluation(g.id)()?.result));
 
   // --- Avant la séance ----------------------------------------------------
 

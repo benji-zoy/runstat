@@ -63,6 +63,10 @@ export interface RacePlan {
   /** Allure à lire sur la montre : la distance GPS dépasse la distance officielle (mesuré sur tes courses) */
   watch: { drift: number; from: string; /** Allure réelle de croisière (objectif, sinon probable) */ actual: number; /** Allure affichée par la montre */ shown: number } | null;
   blocks: PlanBlock[];
+  /** Gels à heure de passage connue (1 h 15 à 2 h 30 de course) ; au-delà, `gelEverySec` */
+  gels: Checkpoint[];
+  /** Course de plus de 2 h 30 : un gel (ou équivalent) au plus tard toutes les … secondes, dès le départ ; null sinon */
+  gelEverySec: number | null;
   /** Heure de départ (minutes) pour afficher l'heure de passage ; null sans heure ou sur route */
   startMin: number | null;
   /** Temps de passage calés sur le profil du tracé GPX */
@@ -169,7 +173,7 @@ const hm = (sec: number) => `${Math.floor(sec / 3600)} h ${String(Math.round((se
 const dayLabel = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' });
 const shortDate = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 /** Minutes depuis minuit → « 9 h 15 » */
-const hourLabel = (min: number) => {
+export const hourLabel = (min: number) => {
   const m = ((Math.round(min) % 1440) + 1440) % 1440;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 };
@@ -316,19 +320,21 @@ export function racePlan(p: PlanInput): RacePlan {
   const temp = goal.forecast?.temp ?? null;
   const water = temp !== null && temp >= 20 ? '600 à 900 ml' : temp !== null && temp < 10 ? '300 à 500 ml' : '400 à 700 ml';
   const food: string[] = [];
+  let gels: Checkpoint[] = [];
   if (hours < 1.25) {
     food.push('Pas besoin de glucides pendant la course : le petit-déjeuner et un gel 10 min avant le départ suffisent.');
     food.push('Quelques gorgées d\'eau aux ravitaillements, surtout au-delà de 18 °C.');
   } else if (hours < 2.5) {
-    const gels = hours < 1.75 ? [0.45] : [0.35, 0.7];
-    food.push(`≈ ${hm(p.predicted)} de course : 30 à 60 g de glucides par heure, soit ${gels.length + 1} gels au total.`);
-    const minuteAt = (km: number) => {
-      const cp = [{ km: 0, realistic: 0 }, ...checkpoints];
+    const passageAt = (km: number, key: 'target' | 'realistic') => {
+      const cp = [{ km: 0, target: 0, realistic: 0 }, ...checkpoints];
       const i = Math.max(1, cp.findIndex((x) => x.km >= km));
-      const a = cp[i - 1], b = cp[Math.min(i, cp.length - 1)];
-      return Math.round((a.realistic + (b.km > a.km ? ((b.realistic - a.realistic) * (km - a.km)) / (b.km - a.km) : 0)) / 60);
+      const a = cp[i - 1], b = cp[i], t = a[key]!;
+      return b.km > a.km ? t + ((b[key]! - t) * (km - a.km)) / (b.km - a.km) : t;
     };
-    food.push(`Un gel 10 à 15 min avant le départ, puis ${gels.map((f) => `au km ${Math.round(f * D)} (≈ ${minuteAt(f * D)}e minute)`).join(' et ')}, avec de l'eau.`);
+    gels = (hours < 1.75 ? [0.45] : [0.35, 0.7]).map((f) => Math.round(f * D))
+      .map((km) => ({ km, target: goal.targetSec ? passageAt(km, 'target') : null, realistic: passageAt(km, 'realistic') }));
+    food.push(`≈ ${hm(p.predicted)} de course : 30 à 60 g de glucides par heure, soit ${gels.length + 1} gels au total.`);
+    food.push(`Un gel 10 à 15 min avant le départ, puis ${gels.map((g) => `au km ${g.km} (≈ ${Math.round(g.realistic / 60)}e minute)`).join(' et ')}, avec de l'eau.`);
     food.push(`Quelques gorgées à chaque ravitaillement (${water} par heure selon la chaleur) ; prends ton gel juste avant un ravito.`);
   } else {
     food.push(`≈ ${hm(p.predicted)} d'effort : 60 à 90 g de glucides par heure, soit ${frNum(60 * hours)} à ${frNum(90 * hours)} g (≈ ${Math.round((60 * hours) / 25)} à ${Math.round((90 * hours) / 25)} gels ou équivalent).`);
@@ -448,5 +454,5 @@ export function racePlan(p: PlanInput): RacePlan {
   }
   if (lessons.length) blocks.unshift({ title: 'Leçons de tes courses', items: lessons });
 
-  return { segments, checkpoints, watch, blocks, startMin: trail && goal.startTime ? startMin : null, fromGpx: !!c?.gpx };
+  return { segments, checkpoints, watch, blocks, gels, gelEverySec: hours >= 2.5 ? 30 * 60 : null, startMin: trail && goal.startTime ? startMin : null, fromGpx: !!c?.gpx };
 }
