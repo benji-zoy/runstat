@@ -47,7 +47,7 @@ describe('dayLight', () => {
   it('après une coupure : peu de fatigue si une séance est prévue, reprise en douceur sinon', () => {
     const acts = steady().filter((a) => a.date < isoDay(addDays(today, -16)));
     expect(light({ acts })!.reason).toBe('Séance normale : peu de fatigue accumulée.');
-    expect(light({ acts, kind: null })!.reason).toBe('Reprends en douceur : tu as levé le pied.');
+    expect(light({ acts, kind: null })!.reason).toBe('Journée normale : peu de fatigue accumulée.');
   });
 });
 

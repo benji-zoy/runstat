@@ -89,7 +89,7 @@ const HEALTH_SOURCES: { id: HealthSource; label: string }[] = [
           (quelques minutes) ; le reste s'applique tout de suite.</p>
 
         <h3 class="field wide group">Sources des données</h3>
-        <app-source-guide class="wide" (apply)="applySources($event)" />
+        <app-source-guide class="wide" [current]="sci.sources().activities" (apply)="applySources($event)" />
         <div class="field">Activités
           <div class="seg">
             @for (s of activitySources; track s.id) {
@@ -125,7 +125,7 @@ const HEALTH_SOURCES: { id: HealthSource; label: string }[] = [
               </button>
             </div>
             <span class="hint">Retélécharge les fichiers des 14 derniers jours (COROS, Strava ou Garmin, selon ta source), écrase les
-              anciens et recalcule l'analyse : utile si le dénivelé ou le tracé d'une sortie est faux. COROS limite à 50 FIT par jour.</span>
+              anciens et recalcule l'analyse : utile si le dénivelé ou le tracé d'une sortie est faux.@if (form.controls.activities.value === 'coros') { COROS limite à 50 FIT par jour.}</span>
             @if (sync.refitNotice(); as n) {
               <span class="hint" role="status">{{ n }}</span>
             }
@@ -170,7 +170,7 @@ const HEALTH_SOURCES: { id: HealthSource; label: string }[] = [
 })
 export class AthleteFormComponent {
   protected readonly entries = inject(EntriesService);
-  private readonly sci = inject(ScienceService);
+  protected readonly sci = inject(ScienceService);
   private readonly store = inject(DataService);
   protected readonly sync = inject(SyncService);
   protected readonly me = inject(MeService);

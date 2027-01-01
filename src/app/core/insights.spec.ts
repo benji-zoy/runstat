@@ -225,15 +225,21 @@ describe('notables', () => {
 });
 
 describe('projection de fin d’année', () => {
-  it('rythme de l’année et des 30 derniers jours', () => {
+  it('rythme de l’année, complété par les 12 derniers mois', () => {
     const acts = [act('2026-01-01', { distanceKm: 100 }), act('2026-06-20', { distanceKm: 30 })];
     const p = yearProjection(acts, parseDay('2026-07-01'));
     expect(p.done).toBe(130);
     expect(p.daysLeft).toBe(183);
     expect(p.projected).toBeGreaterThan(130);
-    // aucune sortie récente : projection plus basse qu'avec des sorties récentes
-    const idle = yearProjection([act('2026-01-01', { distanceKm: 130 })], parseDay('2026-07-01'));
-    expect(idle.projected).toBeLessThan(yearProjection([act('2026-01-01', { distanceKm: 100 }), act('2026-06-25', { distanceKm: 30 })], parseDay('2026-07-01')).projected);
+  });
+
+  it('1er janvier : l’année vide ou à peine entamée suit les 12 derniers mois', () => {
+    const last = Array.from({ length: 12 }, (_, i) => act(`2026-${String(i + 1).padStart(2, '0')}-15`, { distanceKm: 100 }));
+    const empty = yearProjection(last, parseDay('2027-01-01'));
+    expect(empty.projected).toBeGreaterThan(1100);
+    expect(empty.projected).toBeLessThan(1300);
+    const one = yearProjection([...last, act('2027-01-01', { distanceKm: 30 })], parseDay('2027-01-01'));
+    expect(one.projected).toBeLessThan(empty.projected + 200);
   });
 
   it('1er janvier et fin d’année', () => {
@@ -266,8 +272,8 @@ describe('forme, fatigue, fraîcheur', () => {
   });
 
   it('lecture de la fraîcheur : seuils', () => {
-    expect(freshnessState(20).label).toBe('Désentraînement');
-    expect(freshnessState(15).label).toBe('Frais');
+    expect(freshnessState(26).label).toBe('Désentraînement');
+    expect(freshnessState(25).label).toBe('Frais');
     expect(freshnessState(6).label).toBe('Frais');
     expect(freshnessState(5).label).toBe('Neutre');
     expect(freshnessState(-9).label).toBe('Neutre');

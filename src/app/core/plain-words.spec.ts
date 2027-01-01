@@ -39,5 +39,5 @@ it('ligne d’une séance : le travail, sans répéter le nom ni dire un footing
 });
 
 it('chaque état de fraîcheur a ses mots', () => {
-  for (const tsb of [20, 10, 0, -20, -40]) expect(freshWords(freshnessState(tsb))).not.toBe(freshnessState(tsb).text);
+  for (const tsb of [30, 10, 0, -20, -40]) expect(freshWords(freshnessState(tsb))).not.toBe(freshnessState(tsb).text);
 });

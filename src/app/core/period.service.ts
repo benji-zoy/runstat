@@ -2,7 +2,7 @@ import { Injectable, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DataService } from './data.service';
-import { Granularity, addDays, isoDay, parseDay, periodFor, periodStart, shiftPeriod, startOfDay } from './stats';
+import { Granularity, addDays, isoDay, openingDay, parseDay, periodFor, periodStart, shiftPeriod, startOfDay } from './stats';
 
 const GRAN_PARAM: Record<Granularity, string> = { week: 'semaine', month: 'mois', year: 'annee', all: 'tout' };
 const PARAM_GRAN = Object.fromEntries(Object.entries(GRAN_PARAM).map(([k, v]) => [v, k])) as Record<string, Granularity>;
@@ -39,7 +39,9 @@ export class PeriodService {
 
   readonly anchor = computed(() => {
     const raw = this.params()?.get('date');
-    const d = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? parseDay(raw) : this.today;
+    const valid = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw);
+    // Ouverture sans choix : tant que l'année en cours est vide, la dernière année remplie
+    const d = valid ? parseDay(raw) : this.params()?.get('vue') ? this.today : openingDay(this.store.activities().at(-1)?.date, this.today);
     return d > this.today ? this.today : d;
   });
 

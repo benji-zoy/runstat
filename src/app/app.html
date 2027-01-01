@@ -81,7 +81,7 @@
 </main>
 
 <footer class="muted">
-  @if (updatedAt() && !demo()) {
+  @if (updatedAt() && !demo() && data()?.activities?.length) {
     Données {{ sourceLabel() }} du {{ updatedAt() }} ·
   }
   Distances entre villes à vol d'oiseau · Équivalences approximatives · <a routerLink="/confidentialite">Confidentialité</a>

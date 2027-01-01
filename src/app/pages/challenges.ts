@@ -122,7 +122,7 @@ interface Person {
         </div>
         @if (creating()) {
           <form class="fields create" (ngSubmit)="create()">
-            <label class="field"><span>Titre</span><input name="title" [(ngModel)]="draft.title" maxlength="60" required placeholder="Défi de décembre" /></label>
+            <label class="field"><span>Titre</span><input name="title" [(ngModel)]="draft.title" maxlength="60" required [placeholder]="titleHint" /></label>
             <label class="field"><span>Mesure</span>
               <select name="metric" [(ngModel)]="draft.metric">
                 @for (m of metrics; track m) { <option [value]="m">{{ labels[m] }}</option> }
@@ -275,6 +275,8 @@ export class ChallengesPage {
   protected readonly num = num;
   protected readonly month = signal<Metric>('km');
   protected readonly creating = signal(false);
+  private readonly shortMonth = new Intl.DateTimeFormat('fr-FR', { month: 'long' }).format(this.today);
+  protected readonly titleHint = `Défi ${/^[ao]/.test(this.shortMonth) ? 'd’' : 'de '}${this.shortMonth}`;
   protected draft = { title: '', metric: 'km' as string, start: isoDay(this.today), end: isoDay(addDays(this.today, 29)), target: null as number | null, solo: false, together: false };
 
   protected readonly meId = computed(() => this.friends.state()?.me.id ?? '');

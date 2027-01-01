@@ -260,7 +260,8 @@ function windFactor(a: Activity, alt: number, ath: Athlete): ConditionFactor | n
         : known && headTime > 2 * tailTime
           ? 'car le vent était surtout de face'
           : 'le vent de face coûte plus que le vent de dos ne rend';
-  const from = w.dir !== undefined ? ` de ${COMPASS[Math.round(w.dir / 45) % 8]}` : '';
+  const compass = w.dir !== undefined ? COMPASS[Math.round(w.dir / 45) % 8] : null;
+  const from = compass ? (/^[eo]/.test(compass) ? ` d’${compass}` : ` de ${compass}`) : '';
   const detail = `${num(w.wind)} km/h${from}`;
   return { key: 'wind', emoji: '💨', label: 'Vent', pct, cause, detail, estimated: !fromTrack, model: 'standard' };
 }
@@ -324,7 +325,9 @@ export function conditionsSummary(a: Activity, r: ConditionsReport): string {
   }
   let first: string;
   if (Math.abs(r.totalPct) < 0.5) {
-    first = `Les conditions se sont à peu près compensées${costs.length ? ` : ${list(costs)} d'un côté` : ''}${helps.length ? `, ${list(helps)} de l'autre` : ''}.`;
+    first = costs.length && helps.length
+      ? `Les conditions se sont à peu près compensées : ${list(costs)} d'un côté, ${list(helps)} de l'autre.`
+      : `Les conditions ont peu compté : ${list(costs.length ? costs : helps)}.`;
   } else if (r.totalPct < 0) {
     first =
       `Les conditions t'ont coûté environ ${num(-r.totalPct, 1)} % (${gapText(gap)})` +

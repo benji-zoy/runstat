@@ -53,7 +53,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
             @if (e.goal.targetSec ?? e.goal.cutoffSec; as t) {
               <div><span class="v">{{ clock(t) }}</span><span class="muted">{{ e.goal.targetSec ? 'ton objectif' : 'barrière horaire' }}</span></div>
             }
-            <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable</span></div>
+            <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable le jour J</span></div>
             <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
           </div>
           @if (e.probability !== null) {
@@ -71,9 +71,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
           @if (entries.available()) {
             <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="repeat" />Préparer un cycle</button>
           } @else {
-            <p>Ou ajoute tes prochains objectifs dans <code>data-raw/goals.json</code> puis lance <code>npm run data</code> :</p>
-            <pre>[{{ '{' }} "id": "semi-2027", "name": "Semi", "date": "2027-05-16", "startTime": "09:30",
-  "distanceKm": 21.0975, "targetSec": 6300, "kind": "road" {{ '}' }}]</pre>
+            <p>Pour ajouter une course, ouvre RunStat par ton adresse Tailscale.</p>
           }
         </div>
       }

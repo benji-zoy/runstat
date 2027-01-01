@@ -260,10 +260,11 @@ footer {
     border-top: 1px solid var(--border);
   }
 
+  /* À droite de la barre latérale : au-dessus du bouton, il couvrirait le nom */
   .sync .sync-notice {
     top: auto;
-    bottom: calc(100% + 0.4rem);
-    left: 0;
+    bottom: 0;
+    left: calc(100% + 1.4rem);
     right: auto;
   }
 

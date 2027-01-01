@@ -18,6 +18,7 @@ describe('conseil de sources', () => {
   it('Garmin : Garmin direct même avec Strava payant, qui n’est qu’une alternative signalée', () => {
     const free = adviseSources(ask({ watch: 'garmin', strava: 'free' }));
     expect([free.activities, free.health]).toEqual(['garmin', 'garmin']);
+    expect(free.notes.join(' ')).toContain('restent dans Garmin Connect');
     const paid = adviseSources(ask({ watch: 'garmin', strava: 'paid' }));
     expect(paid.activities).toBe('garmin');
     expect(paid.notes.join(' ')).toContain('plusieurs appareils');
