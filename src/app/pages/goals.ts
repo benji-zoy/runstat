@@ -53,27 +53,29 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
             @if (e.goal.targetSec ?? e.goal.cutoffSec; as t) {
               <div><span class="v">{{ clock(t) }}</span><span class="muted">{{ e.goal.targetSec ? 'ton objectif' : 'barrière horaire' }}</span></div>
             }
-            <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable</span></div>
-            <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
+            @if (!sci.pause()) {
+              <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable le jour J</span></div>
+              <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
+            }
           </div>
-          @if (e.probability !== null) {
+          @if (sci.pauseText(); as t) {
+            <p class="muted">{{ t }}</p>
+          } @else if (e.probability !== null) {
             <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
           }
           <div class="two">
             <a class="btn primary" [routerLink]="['/courses', e.goal.id]" [queryParams]="{ partie: 'strategie' }">Stratégie</a>
-            <a class="btn" [routerLink]="['/courses', e.goal.id, 'et-si']">Et si… ?</a>
+            @if (!sci.pause()) { <a class="btn" [routerLink]="['/courses', e.goal.id, 'et-si']">Et si… ?</a> }
           </div>
         </article>
-      } @else {
+      } @else if (!unrated().length) {
         <div class="card nocourse">
           <h2>Sans course en vue ?</h2>
           <p>Prépare un cycle : reprendre, gagner en vitesse, tenir plus longtemps.</p>
           @if (entries.available()) {
             <button type="button" class="btn" (click)="wizard.openCycle(null)"><app-icon name="repeat" />Préparer un cycle</button>
           } @else {
-            <p>Ou ajoute tes prochains objectifs dans <code>data-raw/goals.json</code> puis lance <code>npm run data</code> :</p>
-            <pre>[{{ '{' }} "id": "semi-2027", "name": "Semi", "date": "2027-05-16", "startTime": "09:30",
-  "distanceKm": 21.0975, "targetSec": 6300, "kind": "road" {{ '}' }}]</pre>
+            <p>Pour ajouter une course, ouvre RunStat par ton adresse Tailscale.</p>
           }
         </div>
       }
@@ -82,7 +84,12 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
           <a class="card row" [routerLink]="['/courses', e.goal.id]" [style.--tone]="tone(e)" [appMorph]="'goal:' + e.goal.id">
             <span class="days display">{{ countdown(e) }}</span>
             <span class="who"><b>{{ e.goal.name }}</b><span class="muted">{{ shortDay(e.goal.date) }} · {{ e.goal.targetSec ? clock(e.goal.targetSec) : num(e.goal.distanceKm, e.goal.distanceKm % 1 ? 1 : 0) + ' km' }}{{ mainOf(e.goal.parent) ? ' · prépare ' + mainOf(e.goal.parent) : '' }}</span></span>
-            <span class="conf"><b [class.word]="e.probability === null">{{ confidenceText(e) }}</b><span [class.tone]="e.probability !== null" [class.muted]="e.probability === null">{{ confidenceNote(e) }}</span></span>
+            @if (sci.pause()) { <span class="conf muted">En pause</span> } @else { <span class="conf"><b [class.word]="e.probability === null">{{ confidenceText(e) }}</b><span [class.tone]="e.probability !== null" [class.muted]="e.probability === null">{{ confidenceNote(e) }}</span></span> }
+          </a>
+        }
+        @for (g of unrated(); track g.id) {
+          <a class="card row" [routerLink]="['/courses', g.id]" [appMorph]="'goal:' + g.id">
+            <span class="who"><b>{{ g.name }}</b><span class="muted">{{ shortDay(g.date) }} · {{ num(g.distanceKm, g.distanceKm % 1 ? 1 : 0) }} km · pas encore de chrono probable</span></span>
           </a>
         }
         @if (entries.available()) {
@@ -106,7 +113,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                 <h3>{{ x.c.name }}</h3>
                 <span class="days display">{{ x.st.status === 'active' ? 'S' + x.st.week + '/' + x.c.weeks : x.st.status === 'upcoming' ? 'à venir' : 'terminé' }}</span>
               </div>
-              <span class="muted small">{{ fmt(x.c.start) }} → {{ fmt(x.st.end) }}{{ x.c.plan?.sessions?.length ? ' · plan importé' : ' · plan à préparer' }}</span>
+              <span class="muted small">{{ fmt(x.c.start) }} → {{ fmt(x.st.end) }}{{ x.c.plan?.sessions?.length ? ' · plan prêt' : ' · plan à préparer' }}</span>
               <div class="figures">
                 <div><span class="v">{{ x.t.doneToDate }}<small> / {{ x.t.plannedToDate }}</small></span><span class="muted small">séances faites</span></div>
                 <div><span class="v">{{ num(x.t.doneKmToDate) }}<small> km</small></span><span class="muted small">courus</span></div>
@@ -186,7 +193,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         <li><b>Chronos estimés</b> : consensus des mêmes modèles (sans la prédiction de la montre, qui n'est qu'un instantané du jour)
           rejoué à chaque date ; l'évolution de la confiance d'une course est rejouée de la même façon, semaine après semaine.</li>
         <li><b>Stratégie</b> : allure par tronçon calée pour que la somme fasse le chrono visé (route : départ 2-3 s/km plus lent, final plus
-          rapide ; trail : profil, usure, nuit et arrêts, tronçons entre les ravitaillements du GPX), zones de FC selon la distance, glucides 30-60 g/h jusqu'à 2 h 30 puis 60-90 g/h (ACSM, Burke), recharge 7-12 g/kg.</li>
+          rapide ; trail : profil, usure, nuit et arrêts, tronçons entre les ravitaillements du GPX), zones de FC selon la distance, glucides 30-60 g/h jusqu'à 2 h 30 puis ≈ 60 g/h (ACSM, Burke), recharge 10-12 g/kg au-delà de 90 min.</li>
         <li>Les seuils de préparation sont des repères d'entraînement usuels, pas des lois : ils indiquent où porter l'effort.</li>
       </ul>
     </details>
@@ -228,6 +235,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     .top, .row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.3rem 0.75rem; color: inherit; text-decoration: none; }
     .top .days { font-size: var(--fs-4xl); line-height: 1; }
     .row { grid-template-columns: 4rem minmax(0, 1fr) auto; padding-block: 0.9rem; }
+    .row > .who:first-child { grid-column: 1 / -1; }
     .who, .conf { display: grid; gap: 0.15rem; min-width: 0; }
     .who h2 { font: 700 var(--fs-l) var(--font-body); text-transform: none; letter-spacing: 0; }
     .who .muted, .conf span, .next .figures .muted { font-size: var(--fs-s); }
@@ -266,6 +274,7 @@ export class GoalsPage {
   protected readonly clock = clock;
   protected readonly num = num;
   protected readonly upcoming = this.sci.upcomingGoals;
+  protected readonly unrated = this.sci.unratedGoals;
 
   /** Objectifs passés : temps réalisé (puce si saisi) face à l'objectif */
   protected readonly past = computed(() =>
@@ -289,7 +298,7 @@ export class GoalsPage {
     return REFERENCE_DISTANCES.find((r) => r.km * 1000 === d)?.key ?? null;
   });
 
-  protected tone = (e: GoalEvaluation) => TONE[e.verdict.tone];
+  protected tone = (e: GoalEvaluation) => (this.sci.pause() ? null : TONE[e.verdict.tone]);
   protected readonly confidenceText = confidenceText;
   protected readonly confidenceNote = confidenceNote;
   protected countdown = (e: GoalEvaluation) => (e.daysLeft > 0 ? `J-${e.daysLeft}` : 'Jour J');

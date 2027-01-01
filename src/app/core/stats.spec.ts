@@ -1,5 +1,5 @@
 import { Activity } from './models';
-import { cumulativeByYear, periodBuckets, periodFor, shiftPeriod, fastestOver, inRange, isoDay, streaks, summarize, weekly } from './stats';
+import { cumulativeByYear, periodBuckets, periodFor, shiftPeriod, fastestOver, inRange, isoDay, streaks, summarize, weekly, openingDay } from './stats';
 import { TRIPS, haversineKm, headlineHeight, tripFor } from './equivalences';
 import { EFFORT_DISTANCES, eddington, topEfforts, weekStreaks } from './insights';
 import { BADGES, levelFor } from './badges';
@@ -168,5 +168,14 @@ describe('équivalences', () => {
 
   it('ne met jamais en avant un repère abstrait', () => {
     expect(headlineHeight(12_000).name).toBe("l'Everest");
+  });
+});
+
+describe('ouverture d’une période', () => {
+  const today = new Date(2027, 0, 1);
+  it('année encore vide : la dernière année remplie, sinon aujourd’hui', () => {
+    expect(openingDay('2026-11-20', today)).toEqual(new Date(2026, 10, 20));
+    expect(openingDay('2027-01-01', today)).toBe(today);
+    expect(openingDay(undefined, today)).toBe(today);
   });
 });

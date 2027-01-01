@@ -1,5 +1,6 @@
 import { Activity, CorosData, Cycle, Goal, PlanKind, PlanSession, PlannedCalendar, PlannedSession, TrainingPlan } from './models';
 import type { GoalEvaluation } from './goals';
+import { PAIN_AT } from './feeling';
 import { SessionType } from './science';
 import { sessionKey } from '../../engine/plan/links';
 import { addDays, isoDay, parseDay, startOfWeek } from './stats';
@@ -107,9 +108,11 @@ export const cycleLastDay = (c: Cycle) => isoDay(addDays(parseDay(c.start), c.we
 
 /**
  * Une course prend le relais d'un cycle : la première séance d'un plan de course (hors test du cycle) tombée pendant le cycle
- * marque sa fin ; les séances du cycle à partir de ce jour sont ignorées. Null si aucun relais.
+ * marque sa fin ; les séances du cycle à partir de ce jour sont ignorées. Null si aucun relais ; jamais pour un cycle
+ * « Reprendre », qui passe avant le plan de course.
  */
 export function cycleRelay(c: Cycle, goals: Goal[]): { date: string; goal: Goal } | null {
+  if (c.focus === 'restart') return null;
   const last = cycleLastDay(c);
   let best: { date: string; goal: Goal } | null = null;
   for (const g of goals) {
@@ -126,14 +129,33 @@ export function cycleSessions(c: Cycle, goals: Goal[]): PlanSession[] {
   return (c.plan?.sessions ?? []).filter((s) => !relay || s.date < relay.date);
 }
 
+/** Cycle « Reprendre » qui couvre ce jour : les séances d'un plan de course y sont ignorées */
+const restartAt = (date: string, cycles: Cycle[]) => cycles.find((c) => c.focus === 'restart' && date >= c.start && date <= cycleLastDay(c));
+
+/** Plan d'une course, les cycles « Reprendre » prenant la place de ses séances */
+function withRestart(sessions: PlanSession[], goals: Goal[], cycles: Cycle[]): PlanSession[] {
+  const restarts = cycles.filter((c) => c.focus === 'restart');
+  if (!restarts.length || !sessions.length) return sessions;
+  const from = sessions[0].date;
+  return [...sessions.filter((s) => !restartAt(s.date, restarts)), ...restarts.flatMap((c) => cycleSessions(c, goals)).filter((s) => s.date >= from)]
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Calendrier COROS sans les séances de plan de course tombées dans un cycle « Reprendre » */
+function corosOutside(planned: PlannedCalendar | null | undefined, goals: Goal[], cycles: Cycle[]): PlannedCalendar | null | undefined {
+  if (!planned?.sessions || !cycles.some((c) => c.focus === 'restart')) return planned;
+  const race = new Set(goals.flatMap((g) => g.plan?.sessions ?? []).map((s) => sessionKey(s.date, s.name)));
+  return { ...planned, sessions: planned.sessions.filter((s) => !restartAt(s.date, cycles) || !(s.fromPlan || race.has(sessionKey(s.date, s.name)))) };
+}
+
 /**
  * Plan importé qui vaut pour un objectif : le sien, sinon celui de l'objectif principal qu'il prépare, sinon celui de son
  * cycle (test de fin de cycle) ; à défaut, les séances des cycles (avant la course, filtrées par goalCalendar).
  */
 export function planOf(goal: Goal, goals: Goal[], cycles: Cycle[] = []): PlanSession[] {
-  if (goal.plan?.sessions.length) return goal.plan.sessions;
+  if (goal.plan?.sessions.length) return withRestart(goal.plan.sessions, goals, cycles);
   const main = goal.parent ? goals.find((g) => g.id === goal.parent) : null;
-  if (main?.plan?.sessions.length) return main.plan.sessions;
+  if (main?.plan?.sessions.length) return withRestart(main.plan.sessions, goals, cycles);
   const own = goal.cycle ? cycles.find((c) => c.id === goal.cycle) : null;
   if (own) return cycleSessions(own, goals);
   return cycles.flatMap((c) => cycleSessions(c, goals));
@@ -141,7 +163,7 @@ export function planOf(goal: Goal, goals: Goal[], cycles: Cycle[] = []): PlanSes
 
 /** Calendrier projeté pour un objectif (indice de préparation) */
 export function goalPlanned(goal: Goal, goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedCalendar | null {
-  return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref);
+  return mergeCalendars(corosOutside(planned, goals, cycles), planOf(goal, goals, cycles), rates, ref);
 }
 
 /** Séances de plan de chaque objectif et cycle, sans doublon (même jour, même nom) ; `past` : aussi ceux déjà terminés */
@@ -155,7 +177,7 @@ function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: b
     }
   };
   // Les objectifs les plus proches d'abord : à jour égal, le plan du plus proche l'emporte
-  for (const g of [...goals].filter((g) => past || g.date >= today).sort((a, b) => a.date.localeCompare(b.date))) add(g.plan?.sessions ?? []);
+  for (const g of [...goals].filter((g) => past || g.date >= today).sort((a, b) => a.date.localeCompare(b.date))) add((g.plan?.sessions ?? []).filter((s) => (restartAt(s.date, cycles)?.id ?? g.cycle) === g.cycle));
   for (const c of cycles) if (past || cycleLastDay(c) >= today) add(cycleSessions(c, goals));
   imported.sort((a, b) => a.date.localeCompare(b.date));
   return imported;
@@ -167,7 +189,7 @@ function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: b
  */
 export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedSession[] {
   const imported = importedSessions(goals, cycles, isoDay(ref), false);
-  return mergeCalendars(planned, imported, rates, ref, { strength: true })?.sessions ?? [];
+  return mergeCalendars(corosOutside(planned, goals, cycles), imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /**
@@ -193,7 +215,7 @@ export function planCalendar(data: Pick<CorosData, 'goals' | 'planned' | 'cycles
     coros = { ...p, sessions, from: first && first < p.from ? first : p.from, fetchedAt: fresh ? p.fetchedAt : ref.toISOString() };
   }
   const imported = importedSessions(data.goals ?? [], data.cycles ?? [], today, true);
-  return mergeCalendars(coros, imported, rates, ref, { strength: true })?.sessions ?? [];
+  return mergeCalendars(corosOutside(coros, data.goals ?? [], data.cycles ?? []), imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /** Semaines d'un plan (lundi), avec volume et nombre de séances, pour la liste de la fiche */
@@ -245,40 +267,70 @@ export function currentWeekly(acts: Activity[], ref: Date): number {
   return acts.filter((a) => a.date > since && a.date <= isoDay(ref)).reduce((s, a) => s + a.distanceKm, 0) / 6;
 }
 
+/** Séances de course par semaine, sur les 6 dernières semaines */
+export function currentSessions(acts: Activity[], ref: Date): number {
+  const since = isoDay(addDays(ref, -42));
+  return Math.round(acts.filter((a) => a.date > since && a.date <= isoDay(ref)).length / 6);
+}
+
+/** Une gêne notée depuis moins de 60 jours compte encore dans les conseils */
+export const RECENT_PAIN_DAYS = 60;
+export const recentPains = (acts: Activity[], ref: Date): Activity[] => {
+  const since = isoDay(addDays(ref, -RECENT_PAIN_DAYS));
+  return acts.filter((a) => a.journal?.pain && a.date >= since && a.date <= isoDay(ref));
+};
+
+/** « Gêne notée au genou (le 3 déc., le 12 déc.) ; au mollet (le 20 déc.) » : préremplit l'assistant ; vide sans gêne récente */
+export function painSummary(acts: Activity[], ref: Date): string {
+  const by = new Map<string, string[]>();
+  for (const a of recentPains(acts, ref)) {
+    const where = PAIN_AT[a.journal!.pain!];
+    by.set(where, [...(by.get(where) ?? []), `le ${parseDay(a.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`]);
+  }
+  return by.size ? `Gêne notée ${[...by].map(([where, days]) => `${where} (${days.slice(-4).join(', ')})`).join(' ; ')}` : '';
+}
+
+/** Volume (km/sem) atteignable en `weeks` semaines : +10 % par semaine, deux fois le volume actuel au plus, depuis 5 km au moins */
+export const reachableVolume = (weekly: number, weeks: number) => Math.max(weekly, 5) * Math.min(2, Math.pow(1.1, weeks));
+
 /**
  * Volume conseillé au plus fort du plan : le repère de l'indice de préparation (1,7 × la distance sur route, 25 à 80 km ;
- * 0,75 × la distance en trail, 100 km au plus), sans dépasser +10 % par semaine depuis ton volume actuel jusqu'à l'affûtage.
+ * 0,75 × la distance en trail, 100 km au plus), sans dépasser ce que tu peux atteindre d'ici l'affûtage (`reachableVolume`).
  */
 export function recommendedVolume(goal: Goal, weekly: number, ref: Date): number {
   const target = goal.kind === 'trail' ? Math.min(100, 0.75 * goal.distanceKm) : Math.min(80, Math.max(25, 1.7 * goal.distanceKm));
   const taper = goal.kind === 'trail' || goal.distanceKm > 30 ? 14 : 10;
   const weeks = Math.max(0, Math.floor(((parseDay(goal.date).getTime() - ref.getTime()) / 86_400_000 - taper) / 7));
-  const reachable = Math.max(weekly, 15) * Math.pow(1.1, weeks);
-  return Math.max(Math.min(target, reachable), Math.min(weekly, target * 1.3));
+  return Math.max(Math.min(target, reachableVolume(weekly, weeks)), Math.min(weekly, target * 1.3));
 }
 
-/** Tranches de 20 km jusqu'au-delà du conseil et de ton volume actuel ; la dernière est « et plus » */
+/** Tranches de 20 km (10 km pour un petit volume) jusqu'au-delà du conseil et de ton volume actuel ; la dernière est « et plus » */
 export function volumeBands(recommended: number, weekly: number): VolumeBand[] {
-  const top = Math.min(160, Math.max(80, Math.ceil((Math.max(recommended, weekly) * 1.25) / 20) * 20));
+  const most = Math.max(recommended, weekly);
+  const step = most < 20 ? 10 : 20;
+  const top = step === 10 ? 40 : Math.min(160, Math.max(80, Math.ceil((most * 1.25) / 20) * 20));
   const out: VolumeBand[] = [];
-  for (let min = 0; min < top; min += 20) out.push({ min, max: min + 20 });
+  for (let min = 0; min < top; min += step) out.push({ min, max: min + step });
   out.push({ min: top, max: null });
   return out;
 }
 
 export const bandOf = (bands: VolumeBand[], km: number) => bands.findIndex((b) => km >= b.min && (b.max === null || km < b.max));
 
-/** Séances de course par semaine conseillées pour un volume au plus fort (km/semaine) */
-export function recommendedSessions(peakKm: number): number {
-  if (peakKm < 20) return 3;
-  if (peakKm < 40) return 4;
-  if (peakKm < 70) return 5;
-  if (peakKm < 100) return 6;
-  return 7;
+/** Séances de course par semaine conseillées : selon le volume au plus fort, une de plus qu'aujourd'hui au maximum, deux au moins */
+export function recommendedSessions(peakKm: number, current: number): number {
+  const byVolume = peakKm < 12 ? 2 : peakKm < 20 ? 3 : peakKm < 40 ? 4 : peakKm < 70 ? 5 : peakKm < 100 ? 6 : 7;
+  return Math.max(2, Math.min(byVolume, current + 1));
 }
 
-/** Mode ambitieux conseillé : chrono visé à moins d'une chance sur deux */
-export const ambitiousAdvised = (probability: number | null) => probability !== null && probability < 0.5;
+/** Volume (km/sem) sous lequel une séance dure de plus coûte plus qu'elle n'apporte */
+export const AMBITIOUS_MIN_KM = 30;
+
+/**
+ * Mode ambitieux conseillé : pour un cycle « vitesse » seulement, jamais après une gêne récente ni sous 30 km par semaine. De
+ * faibles chances ne le justifient pas : c'est le chrono qui est ambitieux, pas le corps qui encaisse plus.
+ */
+export const ambitiousAdvised = (speedCycle: boolean, weekly: number, pain: boolean) => speedCycle && weekly >= AMBITIOUS_MIN_KM && !pain;
 
 /** Ce à quoi un plan importé se rattache : un objectif (course) ou un cycle sans course */
 export interface PlanTarget {
@@ -294,7 +346,8 @@ export interface PlanTarget {
   goal?: Goal;
 }
 
-export const goalTarget = (e: GoalEvaluation): PlanTarget => ({ id: e.goal.id, name: e.goal.name, end: e.goal.date, endLabel: 'la course', plan: e.goal.plan, ev: e, goal: e.goal });
+/** `ev` null : pas encore de chrono probable (trop peu de sorties), le plan marche quand même */
+export const goalTarget = (goal: Goal, ev: GoalEvaluation | null): PlanTarget => ({ id: goal.id, name: goal.name, end: goal.date, endLabel: 'la course', plan: goal.plan, ...(ev ? { ev } : {}), goal });
 export const cycleTarget = (c: Cycle): PlanTarget => ({ id: c.id, name: c.name, end: cycleLastDay(c), endLabel: 'la fin du cycle', plan: c.plan, cycle: c });
 
 // ---------------------------------------------------------------------------

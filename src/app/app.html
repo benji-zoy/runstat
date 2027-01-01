@@ -60,6 +60,8 @@
   }
   @if (standalone()) {
     <router-outlet />
+  } @else if (me.needsConsent()) {
+    <app-consent />
   } @else if (error()) {
     <p class="card error">{{ error() }}</p>
   } @else if (welcome()) {
@@ -79,7 +81,7 @@
 </main>
 
 <footer class="muted">
-  @if (updatedAt() && !demo()) {
+  @if (updatedAt() && !demo() && data()?.activities?.length) {
     Données {{ sourceLabel() }} du {{ updatedAt() }} ·
   }
   Distances entre villes à vol d'oiseau · Équivalences approximatives · <a routerLink="/confidentialite">Confidentialité</a>

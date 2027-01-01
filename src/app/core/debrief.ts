@@ -9,8 +9,9 @@
 import { GoalEvaluation, chance, targetVerdict } from './goals';
 import { PlanBlock, passage, pacingProfile, segmentPaces } from './race-plan';
 import { Activity, Athlete, Goal } from './models';
-import { recoveryDays } from './plan-checks';
-import { goalKmEffort, heatPenalty, kmEffort, timeForVdot, vdot } from './science';
+import { raceRecovery } from './plan-checks';
+import { brokenRace } from './run-review';
+import { heatPenalty, kmEffort, timeForVdot, vdot } from './science';
 import { clock, pace } from './format';
 import { addDays, parseDay } from './stats';
 
@@ -183,9 +184,11 @@ export function raceDebrief(e: GoalEvaluation, a: Activity, athlete: Athlete, ac
   const prevEfforts = trail ? [] : before
     .map((x) => x.fit?.efforts[String(Math.round(D * 1000))] ?? x.fit?.efforts[String(Math.floor(D * 1000))] ?? null)
     .filter((x): x is number => !!x);
-  const refTimes = e.raceRefs.map((r) => r.activity.durationSec);
+  // Un temps ne se compare qu'à une distance voisine (± 15 %)
+  const refs = e.raceRefs.filter((r) => Math.abs(r.activity.distanceKm / D - 1) <= 0.15);
+  const refTimes = refs.map((r) => r.activity.durationSec);
   const previousBest = [...prevEfforts, ...(trail ? [] : refTimes)].reduce<number | null>((m, x) => (m === null || x < m ? x : m), null);
-  const prevRef = e.raceRefs[0]?.activity ?? null;
+  const prevRef = refs[0]?.activity ?? null;
 
   const v = vdot(D * 1000, official);
   const equivalents = trail ? [] : [
@@ -235,7 +238,9 @@ function analysisBlocks(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete): Pl
   if (d.halves) {
     const [h1, h2] = d.halves;
     const diff = h2 - h1;
-    paceItems.push(`Moitiés en ${clock(h1)} et ${clock(h2)} : ${Math.abs(diff) < 30 ? 'course quasi régulière' : diff > 0 ? 'deuxième moitié plus lente' : 'deuxième moitié plus rapide (negative split)'} (${signed(diff)}).`);
+    // En trail, le chrono des deux moitiés dit surtout le profil : le jugement (à la pente) est celui du bilan de la course
+    const verdict = goal.kind === 'trail' ? 'au chrono, dénivelé compris' : Math.abs(diff) < 30 ? 'course quasi régulière' : diff > 0 ? 'deuxième moitié plus lente' : 'deuxième moitié plus rapide (negative split)';
+    paceItems.push(`Moitiés en ${clock(h1)} et ${clock(h2)} : ${verdict} (${signed(diff)}).`);
   }
   if (d.thirds) {
     paceItems.push(`Par tiers : ${d.thirds.map((t) => pace(t)).join(' → ')} /km.`);
@@ -260,18 +265,20 @@ function analysisBlocks(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete): Pl
   const f = a.fit;
   if (a.avgHr) {
     const items: string[] = [];
+    const broken = brokenRace(a);
     items.push(`FC moyenne ${a.avgHr} bpm (${frNum((a.avgHr / athlete.hrMax) * 100)} % de ta FC max)${f?.maxHr ? `, max ${f.maxHr}` : ''}.`);
     if (f?.zones3 && f.lt) {
       const total = f.zones3.reduce((s, x) => s + x, 0);
       items.push(`${clock(f.zones3[2])} au-dessus de ton seuil (${f.lt[1]} bpm), soit ${frNum((f.zones3[2] / total) * 100)} % de la course${f.zones3[2] / total > 0.8 ? ' : un effort au seuil tenu de bout en bout' : ''}.`);
     }
     const ok = d.kms.filter((k) => k.hr && !k.hrDoubtful && k.km > 2 && k.dist >= 900);
-    if (ok.length >= 6) {
+    if (ok.length >= 6 && !broken.hr) {
       const h = ok.length >> 1;
       const drift = mean(ok.slice(h).map((k) => k.hr!)) - mean(ok.slice(0, h).map((k) => k.hr!));
-      items.push(`Dérive : ${drift >= 0 ? '+' : '−'}${frNum(Math.abs(drift), 1)} bpm de la première à la seconde moitié (hors 2 premiers km)${f?.decoupling != null ? `, découplage allure/FC ${frNum(f.decoupling, 1)} %${f.decoupling < 5 ? ' (faible : bonne endurance aérobie)' : ''}` : ''}.`);
+      items.push(`Dérive : ${drift >= 0 ? '+' : '−'}${frNum(Math.abs(drift), 1)} bpm de la première à la seconde moitié (hors 2 premiers km)${f?.decoupling != null ? `, découplage allure/FC ${frNum(f.decoupling, 1)} %${f.decoupling < 5 && !broken.power ? ' (faible : bonne endurance aérobie)' : ''}` : ''}.`);
     }
     const doubtful = d.kms.filter((k) => k.hrDoubtful);
+    if (broken.hr) items.push('Capteur cardio en panne sur une longue partie : la FC de cette course ne dit rien de ton endurance.');
     if (doubtful.length) items.push(`Capteur : FC aberrante au km ${doubtful.map((k) => k.km).join(', ')} (chute sans ralentissement), exclue de l'analyse.`);
     blocks.push({ title: 'Cardio', items });
   }
@@ -389,7 +396,7 @@ function lessons(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete, next: Goal
   // Foulée → entraînement
   const legs = d.blocks.find((b) => b.title === 'Foulée')?.items.some((i) => i.startsWith('Signature'));
   if (legs) {
-    out.push(`Pour repousser la fatigue des jambes : côtes et sprints en côte, renforcement (squats, fentes, mollets), pliométrie légère, et des fins de sortie longue à allure semi.`);
+    out.push(`Pour repousser la fatigue des jambes : côtes et sprints en côte, renforcement (squats, fentes, mollets), et des fins de sortie longue à allure semi.`);
   }
 
   // Niveau
@@ -399,8 +406,8 @@ function lessons(d: RaceDebrief, e: GoalEvaluation, athlete: Athlete, next: Goal
 
   // Récupération et suite
   const raceDay = parseDay(goal.date);
-  const recovery = recoveryDays(goal.kind === 'trail' ? goalKmEffort(goal) : goal.distanceKm);
-  const until = addDays(raceDay, recovery).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const { days: recovery, until: end } = raceRecovery(e.result!, goal);
+  const until = parseDay(end).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   let rec = `Récupération : pas de séance intense pendant environ ${recovery} jours, soit jusqu'à ${until} ; footings faciles dès que les jambes le permettent.`;
   if (next) {
     const days = Math.round((parseDay(next.date).getTime() - raceDay.getTime()) / 86_400_000);

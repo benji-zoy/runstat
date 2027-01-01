@@ -127,6 +127,15 @@ import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
           </div>
         </div>
         <div class="row">
+          <app-icon name="heart" />
+          <span><b>Pour le plaisir</b><small class="muted">Courir sans objectif : pas d’invitation à préparer une course ou un cycle, pas de jugement sur ton entraînement</small></span>
+          <div class="seg" role="group" aria-label="Pour le plaisir">
+            @for (o of [false, true]; track o) {
+              <button type="button" [class.active]="display.pleasure() === o" [attr.aria-pressed]="display.pleasure() === o" (click)="display.setPleasure(o)">{{ o ? 'Oui' : 'Non' }}</button>
+            }
+          </div>
+        </div>
+        <div class="row">
           <app-icon name="chart" />
           <span><b>Affichage</b><small class="muted">Dans Comprendre. Simple : la réponse et ses chiffres, l’analyse au bouton. Expert : tout est affiché, modèles compris</small></span>
           <div class="seg" role="group" aria-label="Affichage">

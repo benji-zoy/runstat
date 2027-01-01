@@ -1,4 +1,5 @@
 import { entrainementAnswer, formeAnswer, progresAnswer, progressOf, situerAnswer, viserAnswer } from './answers';
+import { readinessFor } from './health';
 import { Activity, Athlete, Health, RaceResult } from './models';
 import { SessionType } from './science';
 import { addDays, isoDay } from './stats';
@@ -46,6 +47,14 @@ describe('Suis-je en forme ?', () => {
     expect(a.facts[0]).toMatchObject({ label: 'Variabilité cardiaque' });
     expect(a.facts).toHaveLength(3);
   });
+  it('une note estimée basse ne dit pas « fatigué » quand VFC et cœur au repos sont normaux', () => {
+    const h = health(52);
+    const last = h.days[isoDay(today)]!;
+    Object.assign(last, { hrv: 42, rhr: 54, sleepMin: 240 });
+    expect(readinessFor(h, today)).toMatchObject({ estimated: true });
+    expect(readinessFor(h, today)!.score).toBeLessThan(50);
+    expect(ask({ health: h }).title).not.toContain('Fatigué');
+  });
 });
 
 describe('Est-ce que je progresse ?', () => {
@@ -57,7 +66,7 @@ describe('Est-ce que je progresse ?', () => {
   it('plus vite, moins vite ou pareil à cardio égal', () => {
     expect(ask(1).title).toBe('Oui, nettement');
     expect(ask(1).reason).toContain('plus vite');
-    expect(ask(-1)).toMatchObject({ title: 'Pas en ce moment', warning: true });
+    expect(ask(-1)).toMatchObject({ title: 'Un peu plus lent', warning: true });
     expect(ask(0).title).toBe('Tu te maintiens');
   });
   it('sans recul, le dit', () => {
@@ -84,7 +93,14 @@ describe('Est-ce que je m\'entraîne bien ?', () => {
   it('dosage des séances intenses', () => {
     expect(ask(0.05, 3).title).toBe('Oui, bon dosage');
     expect(ask(0.05, 8).title).toBe('Beaucoup d\'intensité');
-    expect(ask(0.05, 0).title).toBe('Il manque du rythme');
+    expect(ask(0.05, 0).title).toBe('Surtout de l\'endurance');
+  });
+  it('« Pour le plaisir » : les faits, sans verdict ni manque', () => {
+    const acts = every(3, 54);
+    const a = entrainementAnswer({ acts, types: easy(acts), today, lt1: 145, qualities: { overall: 0.3, goal: null }, pleasure: true });
+    expect(a).toMatchObject({ title: '18 sorties en 8 semaines', reason: '0 intense, 18 en endurance.' });
+    expect(a.warning).toBeUndefined();
+    expect(a.facts.map((f) => f.label)).toEqual(['Séances intenses']);
   });
   it('sans zones de FC, répond quand même sur le dosage', () => {
     expect(ask(null, 3)).toMatchObject({ known: true, title: 'Oui, bon dosage' });

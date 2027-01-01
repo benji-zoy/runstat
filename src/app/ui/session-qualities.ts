@@ -208,7 +208,9 @@ export class SessionQualitiesComponent {
           : it.level < 0.6 ? `Elle fait avancer ${THE[q]}, encore en retard pour cette course (${lvl} % du niveau visé)`
             : `Elle fait surtout avancer ${THE[q]} (${lvl} % du niveau visé)`;
     const share = r.c.share;
-    const kind = share >= KEY_SHARE ? 'key' as const : share >= USEFUL_SHARE ? 'useful' as const : 'keep' as const;
+    // Un footing peut couvrir une bonne part d'une petite semaine : il reste un footing, jamais une séance clé
+    const easy = ['easy', 'recovery'].includes(this.sci.types().get(a.id) ?? '');
+    const kind = share >= KEY_SHARE && !easy ? 'key' as const : share >= USEFUL_SHARE ? 'useful' as const : 'keep' as const;
     return {
       goal: r.goal.name,
       kind,

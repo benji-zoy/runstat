@@ -7,13 +7,15 @@ import { DataService } from '../core/data.service';
 import { commonYears, compareYear } from '../core/career';
 import { FFA_DISTANCE_LABELS } from '../core/ffa';
 import { myRunsOnCourse, traceCourse } from '../core/friend-traces';
-import { FriendWithCard, FriendsService } from '../core/friends.service';
+import { Athlete, FriendWithCard, FriendsService } from '../core/friends.service';
 import { clock, day, km, num } from '../core/format';
 import { REFERENCE_DISTANCES } from '../core/history';
 import { BRANCHES } from '../core/matrix';
 import { ProfileService } from '../core/profile.service';
 import { parseDay } from '../core/stats';
 import { ChartComponent } from '../ui/chart';
+import { CoachAccessComponent } from '../ui/coach-access';
+import { CoachFollowComponent } from '../ui/coach-follow';
 import { IconComponent } from '../ui/icon';
 import { ReactionBarComponent } from '../ui/reaction-bar';
 import { C, alpha } from '../ui/palette';
@@ -31,7 +33,7 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
 /** Club › un ami : sa carte face à la mienne (records, volume, profil), seulement ce qu'il ou elle partage */
 @Component({
   selector: 'app-friend',
-  imports: [RouterLink, ChartComponent, IconComponent, ReactionBarComponent],
+  imports: [RouterLink, ChartComponent, IconComponent, ReactionBarComponent, CoachAccessComponent, CoachFollowComponent],
   template: `
     <header class="page-head">
       <a class="back" routerLink="/club/amis"><app-icon name="back" />Amis</a>
@@ -43,6 +45,9 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
     @if (missing()) {
       <p class="card muted">Cette personne n’est pas (ou plus) dans tes amis.</p>
     } @else if (friend(); as f) {
+      @if (athlete(); as a) {
+        <app-coach-follow [athlete]="a" />
+      }
       @if (!f.card) {
         <p class="card muted">{{ f.name }} ne partage rien pour l’instant.</p>
       } @else {
@@ -140,6 +145,12 @@ const EFFORT_LABELS: Record<number, string> = { 1000: '1 km', 5000: '5 km', 1000
           }
         </section>
       }
+      @if (coachable()) {
+        <section class="card">
+          <h2>Mon accès coach</h2>
+          <app-coach-access [friendId]="friendId" [name]="f.name" />
+        </section>
+      }
     } @else {
       <p class="muted">Chargement…</p>
     }
@@ -173,6 +184,8 @@ export class FriendPage {
   private readonly router = inject(Router);
   protected friendId = '';
   protected readonly friend = signal<FriendWithCard | null>(null);
+  protected readonly athlete = signal<Athlete | null>(null);
+  protected readonly coachable = computed(() => !!this.friends.state()?.coach);
   protected readonly missing = signal(false);
   protected readonly traces = signal<TraceInfo[]>([]);
   protected readonly comparing = signal<string | null>(null);
@@ -286,6 +299,7 @@ export class FriendPage {
     const id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
     this.friendId = id;
     void this.friends.friendCard(id).then((f) => (f ? this.friend.set(f) : this.missing.set(true)));
+    void this.friends.athlete(id).then((a) => this.athlete.set(a));
     void this.friends.friendTraces(id).then((r) => r && this.traces.set(r.traces));
     this.store.loadRoutes();
   }

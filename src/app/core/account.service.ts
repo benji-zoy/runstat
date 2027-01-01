@@ -98,11 +98,11 @@ function assertionJson(c: PublicKeyCredential) {
 export function accountError(e: unknown): EntryError {
   if (e instanceof EntryError) return e;
   if (e instanceof WrongPassphrase) return new EntryError([e.message]);
-  if (e instanceof Rollback) return new EntryError([`Sauvegarde refusée : ${e.message}. Préviens le propriétaire du NAS.`]);
+  if (e instanceof Rollback) return new EntryError([`Sauvegarde refusée : ${e.message}. Si tu as recommencé ta sauvegarde sur un autre appareil, déconnecte-toi puis reconnecte-toi. Sinon, préviens la personne qui t’héberge.`]);
   if (e instanceof TamperedData) return new EntryError([`Sauvegarde illisible avec cette clé (${e.message})`]);
   if (e instanceof ApiError) return new EntryError([e.message]);
   if (e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return new EntryError(['Passkey annulée ou refusée']);
-  if (e instanceof TypeError) return new EntryError(['NAS injoignable (réseau, ou accès public pas encore ouvert)']);
+  if (e instanceof TypeError) return new EntryError(['Serveur injoignable (réseau, ou accès pas encore ouvert par la personne qui t’héberge)']);
   return new EntryError([(e as Error)?.message ?? 'erreur inconnue']);
 }
 
@@ -147,14 +147,14 @@ export class AccountService {
   }
 
   private client(nas = this.state()?.nas, token = () => this.state()?.token ?? null): PublicClient {
-    if (!nas) throw new EntryError(['Aucun NAS']);
+    if (!nas) throw new EntryError(['Aucun serveur']);
     return publicClient(nas, token);
   }
 
   /** Lien d'invitation : passkey créée sur cet appareil, compte ouvert */
   async join(nas: string, code: string): Promise<void> {
     const origin = nasOrigin(nas);
-    if (!origin) throw new EntryError(['Adresse du NAS invalide']);
+    if (!origin) throw new EntryError(['Adresse du serveur invalide']);
     const api = this.client(origin, () => null);
     const options = await api.json<Record<string, any>>('POST', '/auth/invitation/options', { code });
     const credential = (await navigator.credentials.create({ publicKey: creationOptions(options) })) as PublicKeyCredential;
@@ -166,7 +166,7 @@ export class AccountService {
   /** Autre appareil : passkey (synchronisée par le trousseau du téléphone ou de l'ordinateur) */
   async login(nas: string): Promise<void> {
     const origin = nasOrigin(nas);
-    if (!origin) throw new EntryError(['Adresse du NAS invalide']);
+    if (!origin) throw new EntryError(['Adresse du serveur invalide']);
     const api = this.client(origin, () => null);
     const options = await api.json<Record<string, any>>('POST', '/auth/login/options');
     const credential = (await navigator.credentials.get({ publicKey: requestOptions(options) })) as PublicKeyCredential;
@@ -178,7 +178,7 @@ export class AccountService {
   /** Lien de connexion (appareil sans passkey), émis depuis un appareil déjà connecté */
   async redeemLink(nas: string, code: string): Promise<void> {
     const origin = nasOrigin(nas);
-    if (!origin) throw new EntryError(['Adresse du NAS invalide']);
+    if (!origin) throw new EntryError(['Adresse du serveur invalide']);
     const name = deviceName();
     const r = await this.client(origin, () => null).json<{ token: string; user: { id: string; name: string } }>('POST', '/auth/link', { code, label: name });
     await this.save({ nas: origin, token: r.token, user: r.user, device: { id: b64url(crypto.getRandomValues(new Uint8Array(9))), name } });
@@ -196,33 +196,66 @@ export class AccountService {
     const header: BackupHeader = { v: 1, wraps: [await wrapKey(dataKey, passphrase, 'passphrase'), ...(code ? [await wrapKey(dataKey, code, 'recovery')] : [])] };
     const keys = await workKeys(dataKey);
     await this.save({ ...this.state()!, keys });
-    await this.sync(header);
+    try {
+      await this.sync(header);
+    } catch (e) {
+      // Aucune sauvegarde écrite : oublier la clé, pour reprendre à la phrase de passe
+      await this.save({ ...this.state()!, keys: undefined });
+      throw e;
+    }
     return code;
+  }
+
+  /** Inscription interrompue : compte ouvert (session) mais aucune sauvegarde encore. Faux si le serveur ne répond pas */
+  async needsSetup(): Promise<boolean> {
+    await this.loaded;
+    const s = this.state();
+    if (!s?.token || s.keys) return false;
+    return this.hasBackup().then((has) => !has, () => false);
+  }
+
+  /**
+   * Ni phrase ni code : la sauvegarde illisible est supprimée (gardée 30 jours par le serveur, passkey redemandée), puis ce
+   * compte repart d'une phrase neuve. Les données de cet appareil ne bougent pas.
+   */
+  async resetBackup(): Promise<void> {
+    const api = this.client();
+    try {
+      await api.json('DELETE', '/backup');
+    } catch (e) {
+      if (!(e instanceof ApiError && e.body['stepUp'])) throw e;
+      await this.stepUp();
+      await api.json('DELETE', '/backup');
+    }
+    clearTimeout(this.timer);
+    await this.save({ ...this.state()!, keys: undefined, lastSync: undefined });
+    // Les versions déjà vues feraient refuser la sauvegarde neuve
+    await (await this.local.raw()).remove(INDEX_FILE).catch(() => undefined);
   }
 
   /** Appareil connecté à un compte qui a déjà une sauvegarde : phrase de passe (ou code de secours), puis restauration */
   async unlock(secret: string, kind: 'passphrase' | 'recovery' = 'passphrase'): Promise<SyncResult> {
     const remote = await this.client().backup.getManifest();
-    if (!remote) throw new EntryError(['Aucune sauvegarde sur le NAS']);
+    if (!remote) throw new EntryError(['Aucune sauvegarde sur le serveur']);
     const dataKey = await unwrapKey(remote.header.wraps, kind === 'recovery' ? normalizeRecovery(secret) : secret, kind);
     await this.save({ ...this.state()!, keys: await workKeys(dataKey) });
     return this.sync();
   }
 
-  /** Nouvelle phrase de passe : la clé de données est seulement ré-enveloppée (le code de secours reste valable) */
-  async changePassphrase(current: string, next: string): Promise<void> {
+  /** Nouvelle phrase de passe, avec l'ancienne ou le code de secours : la clé est seulement ré-enveloppée (le code reste valable) */
+  async changePassphrase(current: string, next: string, kind: 'passphrase' | 'recovery' = 'passphrase'): Promise<void> {
     const remote = await this.client().backup.getManifest();
-    if (!remote) throw new EntryError(['Aucune sauvegarde sur le NAS']);
-    const dataKey = await unwrapKey(remote.header.wraps, current);
+    if (!remote) throw new EntryError(['Aucune sauvegarde sur le serveur']);
+    const dataKey = await unwrapKey(remote.header.wraps, kind === 'recovery' ? normalizeRecovery(current) : current, kind);
     const header: BackupHeader = { v: 1, wraps: [await wrapKey(dataKey, next, 'passphrase'), ...remote.header.wraps.filter((w) => w.kind === 'recovery')] };
     await this.sync(header);
   }
 
   /** Nouveau code de secours (l'ancien ne vaut plus rien) */
-  async newRecoveryCode(passphrase: string): Promise<string> {
+  async newRecoveryCode(secret: string, kind: 'passphrase' | 'recovery' = 'passphrase'): Promise<string> {
     const remote = await this.client().backup.getManifest();
-    if (!remote) throw new EntryError(['Aucune sauvegarde sur le NAS']);
-    const dataKey = await unwrapKey(remote.header.wraps, passphrase);
+    if (!remote) throw new EntryError(['Aucune sauvegarde sur le serveur']);
+    const dataKey = await unwrapKey(remote.header.wraps, kind === 'recovery' ? normalizeRecovery(secret) : secret, kind);
     const code = recoveryCode();
     const header: BackupHeader = { v: 1, wraps: [...remote.header.wraps.filter((w) => w.kind === 'passphrase'), await wrapKey(dataKey, code, 'recovery')] };
     await this.sync(header);
@@ -320,7 +353,7 @@ export class AccountService {
   /** `fetch` du client Garmin : la Personal API refuse le CORS, tout passe par le relais du NAS, session de ce compte */
   garminFetch(): Fetch {
     const nas = this.state()?.nas;
-    if (!nas) throw new EntryError(['Garmin passe par le NAS qui t’héberge : ouvre d’abord ton compte (invitation)']);
+    if (!nas) throw new EntryError(['Garmin passe par le serveur de la personne qui t’héberge : ouvre d’abord ton compte (invitation)']);
     return garminRelayFetch(nas, () => this.state()?.token ?? null);
   }
 

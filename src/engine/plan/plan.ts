@@ -162,6 +162,9 @@ export function parseSteps(text: string): StepPart[] | null {
   return parts.length ? parts : null;
 }
 
+/** Étape en zone 1 ou 2 : dans une répétition, course et marche alternées, pas du fractionné */
+export const isEasy = (s: Step) => s.intensity?.type === 'zone' && s.intensity.zone <= 2;
+
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
 /** « 8 min », « 1 min 30 », « 30 s », « 1000 m », « 5 km » */

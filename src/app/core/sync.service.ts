@@ -85,7 +85,7 @@ const SOURCES = {
   garminHealth: 'Garmin santé',
 } as const;
 type SourceKey = keyof typeof SOURCES;
-/** Commande de ré-autorisation : la santé COROS ou Garmin partage les jetons ou la clé de sa source */
+/** La santé COROS ou Garmin partage les jetons ou la clé de sa source */
 const AUTH: Record<SourceKey, string> = {
   coros: 'coros',
   strava: 'strava',
@@ -167,14 +167,11 @@ export class SyncService {
     const out: string[] = [];
     for (const key of this.active()) {
       const src = s[key];
-      if (src?.reauthSince && AUTH[key] === 'garmin') out.push(`${SOURCES[key]} : clé refusée ou expirée (Réglages › Garmin : nouvelle clé)`);
-      else if (src?.reauthSince)
-        out.push(
-          `${SOURCES[key]} : ré-autorisation nécessaire (${key === 'strava' || LOCAL_MODE ? `Réglages › Connecter ${SOURCES[AUTH[key] as SourceKey]}` : `npm run auth -- ${AUTH[key]}`})`,
-        );
-      else if (src?.lastError) out.push(`${SOURCES[key]} : ${src.lastError}`);
+      if (src?.reauthSince && AUTH[key] === 'garmin') out.push('Ta clé Garmin a expiré ou Garmin la refuse : crées-en une autre (Réglages › Sources).');
+      else if (src?.reauthSince) out.push(`${SOURCES[key]} demande une nouvelle connexion (Réglages › Sources).`);
+      else if (src?.lastError) out.push(`${SOURCES[key]} : la synchro échoue (${src.lastError.replace(/\.$/, '')}). Réessaie plus tard.`);
     }
-    if (s.lastBuildError) out.push(`Reconstruction : ${s.lastBuildError}`);
+    if (s.lastBuildError) out.push(`Le calcul a échoué : ${s.lastBuildError}`);
     if (s.lastImportError) out.push(`Archive Strava : ${s.lastImportError}`);
     return out;
   });
@@ -248,7 +245,7 @@ export class SyncService {
     if (LOCAL_MODE) {
       try {
         const text = await this.device.syncNow();
-        this.say(this.problems().length ? 'Synchro terminée avec des erreurs' : text);
+        this.say(this.problems()[0] ?? text, 8000);
       } catch (e) {
         this.say(`Synchro impossible (${(e as Error).message})`, 8000);
       }
@@ -357,7 +354,7 @@ export class SyncService {
         return;
       }
       await this.store.reload();
-      if (!quiet) this.say(this.problems().length ? 'Synchro terminée avec des erreurs' : 'Données à jour');
+      if (!quiet) this.say(this.problems()[0] ?? 'Données à jour', 8000);
     } finally {
       this.polling = false;
     }

@@ -2,7 +2,7 @@ import { Activity, Athlete, Goal } from './models';
 import {
   chance, consensus, csTime, daySd, freshnessPct, goalContext, normalCdf, raceCategory, trailModels, TRAIL_EXPONENT, trailExponent, trailTime,
   evaluateGoal, ultraModel, targetVerdict, readinessVerdict, oddsWords, projectedTsb, goalCalendar,
-  planFollow, PlanFollow, goalResult, confidenceNote, confidencePhrase, confidenceText, evaluateWhatIf, goalAim, plannedKmPerWeek,
+  planFollow, PlanFollow, goalResult, confidenceNote, confidencePhrase, confidenceText, evaluateWhatIf, goalAim, planGap, plannedKmPerWeek,
 } from './goals';
 import { PlannedCalendar, PlannedSession } from './models';
 import { classifyAll, kmEffortOf } from './science';
@@ -270,10 +270,10 @@ describe('calendrier des séances prévues', () => {
     // une seule sortie longue prévue (2 h 30), moins que le repère de l'ultra
     expect(longest(without).projected).toBe(longest(without).score);
     expect(longest(without).reachable).toBeGreaterThan(longest(without).score);
-    expect(longest(without).leverLabel).toMatch(/^Des sorties longues : ≈ \d+ min par semaine au-delà de 1 h 15$/);
+    expect(longest(without).leverLabel).toBe('Allonger ta sortie longue, jusqu\'à 3 h 15 au plus');
     expect(longest(withPlan).projected).toBeLessThan(1);
     expect(longest(withPlan).planned).toMatch(/min\/sem au 15 nov\. \(75 min prévues\)$/);
-    expect(longest(withPlan).advice).toMatch(/^Ton calendrier mène à ≈ \d+ min par semaine, pour \d+ min visées/);
+    expect(longest(withPlan).advice).toMatch(/^Ton calendrier mène à ≈ \d+ min par semaine, pour \d+ min à viser/);
     // Course de jour (pas d'heure de départ, ≈ 7 h) : pas de critère « Sorties de nuit »
     expect(withPlan.readiness.find((r) => r.label === 'Sorties de nuit')).toBeUndefined();
     // Ultra : pas de VO₂max ni de spécifique, montée et descente, la base reste dans le volume
@@ -311,7 +311,12 @@ describe('calendrier des séances prévues', () => {
     expect(planFollow(null, today)).toBeNull();
     expect(planFollow(match(day(10), 3, 3), today)).toBeNull();
     expect(planFollow(match(day(30), 0, 0), today)).toBeNull();
-    expect(planFollow(match(day(30), 3, 4), today)).toEqual({ done: 3, due: 4, factor: 0.75 });
+    // Une absence isolée ne pèse presque pas, deux pèsent ; passer une séance exprès compte moitié moins
+    expect(planFollow(match(day(30), 3, 4), today)).toEqual({ done: 3, due: 4, factor: 0.99 });
+    expect(planFollow(match(day(30), 2, 4), today)!.factor).toBeCloseTo(0.74, 6);
+    const skips = match(day(30), 2, 4);
+    skips.sessions.push(...[day(3), day(9)].map((date) => ({ date, isKey: true, state: 'skipped' })));
+    expect(planFollow(skips, today)!.factor).toBe(0.99);
     expect(planFollow(match(day(30), 1, 5), today)!.factor).toBe(0.6);
     expect(planFollow(match(day(30), 4, 4), today)!.factor).toBe(1);
   });
@@ -457,6 +462,73 @@ describe('confiance projetée au jour J', () => {
         expect(sim({ follow: 0.6 }).predicted).toBeGreaterThan(e.predicted);
       }
     }
+  });
+
+  it('une seule séance clé manquée coûte 2 points au plus ; « Monter vers » et « Et si… ? » disent le même gain', () => {
+    const today = new Date(2026, 11, 20);
+    const acts = base.filter((a) => a.date <= iso(today));
+    const sessions: PlannedSession[] = [];
+    for (let i = 1; i < 56; i++) {
+      if (i % 7 !== 3) sessions.push({ date: iso(day('2026-12-20T12:00:00', i)), name: i % 7 === 5 ? 'Seuil 3 × 10 min' : 'Footing', distanceKm: 11, durationSec: 3300, load: 70 });
+    }
+    const cal: PlannedCalendar = { source: 'import', fetchedAt: today.toISOString(), from: iso(today), to: race, sessions };
+    const types = classifyAll(acts, ath);
+    const at = (factor: number) => evaluateGoal(semi, goalContext(semi, acts, types, ath, today, {}, null, cal, { done: 7, due: 8, factor }), today, acts)!;
+    expect(at(1).index - at(0.99).index).toBeLessThanOrEqual(2);
+    expect(at(1).index - at(0.6).index).toBeGreaterThan(at(1).index - at(0.99).index);
+
+    const marathon: Goal = { ...semi, distanceKm: 42.195, targetSec: 12600 };
+    const few = acts.filter((_, i) => i % 2 === 0 || acts[i].name);
+    const ctx = goalContext(marathon, few, classifyAll(few, ath), ath, today, {}, null);
+    const e = evaluateGoal(marathon, ctx, today, few)!;
+    const up = e.levers.find((l) => l.label.startsWith('Monter vers'))!;
+    const mean = Number(up.detail.match(/≈ (\d+) km\/sem en moyenne/)![1]);
+    expect(evaluateWhatIf(marathon, ctx, today, e, { kmPerWeek: mean })!.index - e.index).toBe(up.gain);
+  });
+
+  it('petit volume : ni VMA, ni sauts, ni sortie longue hors d’atteinte ; plan B à l’allure de son chrono', () => {
+    const today = new Date(2026, 11, 20);
+    // Deux footings de 30 min par semaine, et une gêne
+    const few: Activity[] = [];
+    for (let n = 90; n > 0; n -= 3) few.push(run(iso(day('2026-12-20T12:00:00', -n)), 4, 1800, { avgHr: 150 }));
+    few.push(run('2026-12-13', 5, 1750, { name: '5 km du Lac', avgHr: 180, journal: { pain: 'knee' } }));
+    const ten: Goal = { id: 't', name: '10 km du Lac', date: '2027-02-14', distanceKm: 10, kind: 'road', targetSec: 3000 };
+    const e = evaluateGoal(ten, goalContext(ten, few, classifyAll(few, ath), ath, today, {}, null), today, few)!;
+    const said = [...e.levers.flatMap((l) => [l.label, l.detail]), ...e.advice].join(' ');
+    expect(said).not.toMatch(/VMA|pliom|1 h 15/);
+    expect(said).toContain('sans sauts');
+    expect(said).not.toMatch(/ 0 km\/sem/);
+    const [, time, pace] = e.advice.find((a) => a.startsWith('Plan B'))!.match(/: ([\d:]+) \(([\d:]+) \/km/)!;
+    const sec = (t: string) => t.split(':').reduce((m, x) => m * 60 + Number(x), 0);
+    expect(Math.abs(sec(time) / 10 - sec(pace))).toBeLessThan(1);
+  });
+
+  it('finir un 5 km : jugé sur la durée courue d’affilée, ni seuil ni VO₂max ; la marche ne compte pas', () => {
+    const today = new Date(2026, 2, 2);
+    const day = (n: number) => new Date(Date.UTC(2026, 2, 2 + n)).toISOString().slice(0, 10);
+    const past = (min: number) => Array.from({ length: 24 }, (_, i) => run(day(-1 - Math.floor(i * 3.5)), min / 7.5, min * 60, { trainingLoad: 25 }));
+    const finish: Goal = { id: '5-km-du-lac', name: '5 km du Lac', date: day(42), distanceKm: 5, kind: 'road' };
+    const plan = (min: number, steps: string): PlannedCalendar => ({ source: 'coros', fetchedAt: day(0) + 'T08:00:00Z', from: day(0), to: finish.date,
+      sessions: [3, 10, 17, 24, 31, 36].map((n) => ({ date: day(n), name: 'Footing', kind: 'easy', distanceKm: min / 7.5, durationSec: min * 60, load: null, steps })) });
+    const at = (min: number, calendar: PlannedCalendar | null = null) => {
+      const acts = [run(day(-95), 5, 2250, { name: '5 km de la Forêt 2025', avgHr: 175 }), ...past(min).reverse()];
+      return evaluateGoal(finish, goalContext(finish, acts, classifyAll(acts, ath), ath, today, {}, null, calendar), today, acts)!;
+    };
+    const fit = at(30);
+    expect(fit.readiness.map((i) => i.label)).toEqual(['Courir assez longtemps', 'Régularité']);
+    expect(fit.verdict.label).toBe('Prêt');
+    expect(at(12).index).toBeLessThan(60);
+    expect(at(12, plan(30, "30' Z2")).index).toBeGreaterThan(at(12).index + 15);
+    expect(at(12, plan(30, "10×(2' Z2 / 1' Z1)")).index).toBe(at(12).index);
+  });
+
+  it('dit quand le plan n’apporte rien, et ce qui lui manque', () => {
+    const item = (label: string, weight: number, projected: number, reachable: number) => ({ label, weight, projected, reachable }) as never;
+    const e = { index: 42, probability: 0.42, withoutPlan: { index: 43, probability: 0.43, predicted: 1 }, readiness: [item('Volume', 25, 0.5, 0.9), item('Seuil', 20, 0.4, 0.8), item('Régularité', 15, 1, 1)] };
+    expect(planGap(e)).toBe('Ce plan ne change presque rien à ta confiance (42 %, et 43 % sans lui). Ce qui lui manque surtout : volume et seuil.');
+    expect(planGap({ ...e, index: 50 })).toBeNull();
+    expect(planGap({ ...e, withoutPlan: null })).toBeNull();
+    expect(planGap({ ...e, index: 95, probability: null, withoutPlan: { index: 95, probability: null, predicted: 1 } })).toBeNull();
   });
 
   describe('allure à venir par composition des séances', () => {

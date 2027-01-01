@@ -271,7 +271,7 @@ export interface Cycle {
 export interface GoalCourse {
   stepKm: number;
   ele: number[];
-  waypoints?: { name: string; km: number }[];
+  waypoints?: { name: string; km: number; /** Barrière : temps maximal depuis le départ */ cutoffSec?: number }[];
   /** Nom du fichier importé */
   file?: string;
 }
@@ -304,8 +304,12 @@ export interface CorosData {
   runnerCards?: RunnerCard[];
   /** Prévision heure par heure des prochains jours (weather/week.json), pour les séances du plan */
   weekForecast?: WeekForecast;
+  /** Arrêts déclarés (pause.json) */
+  pauses?: Pause[];
   /** Paires de chaussures (shoes.json) */
   shoes?: Shoe[];
+  /** Noms donnés aux parcours habituels, par identifiant de sortie (course-names.json) */
+  courseNames?: Record<string, string>;
   /** Cycles d'entraînement sans course (cycles.json) */
   cycles?: Cycle[];
 }
@@ -328,7 +332,7 @@ export interface PlannedSession {
 
 import type { PlanLinksFile } from '../../engine/plan/links';
 import type { WeekForecast } from '../../engine/week-forecast';
-import type { RunNote, Shoe } from '../../engine/journal';
+import type { Pause, RunNote, Shoe } from '../../engine/journal';
 import type { RunnerCard } from '../../engine/runner-card';
 
 export interface PlannedCalendar {

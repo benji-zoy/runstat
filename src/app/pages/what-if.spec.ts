@@ -23,7 +23,7 @@ describe('boutons de « Et si… ? »', () => {
     plannedPrep: {}, projection: { scenario: 'plan', aheadKmPerWeek: 40, follow: 1 },
   };
 
-  function render() {
+  function render(pauseText: string | null = null) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -31,7 +31,7 @@ describe('boutons de « Et si… ? »', () => {
         { provide: DataService, useValue: { data: signal(null) } },
         { provide: EntriesService, useValue: { available: signal(true), saving: signal(false) } },
         // Sans entrées de calcul, l'évaluation reste celle de départ : seuls les boutons sont testés
-        { provide: ScienceService, useValue: { asOf: () => new Date(2027, 0, 6), evaluation: () => signal(evaluation), goalInputs: () => null } },
+        { provide: ScienceService, useValue: { asOf: () => new Date(2027, 0, 6), evaluation: () => signal(evaluation), goalInputs: () => null, pause: () => pauseText, pauseText: () => pauseText } },
       ],
     });
     const f = TestBed.createComponent(WhatIfPage);
@@ -46,6 +46,13 @@ describe('boutons de « Et si… ? »', () => {
     const actions = () => [...el.querySelectorAll('.actions .btn')].map((b) => b.textContent!.trim());
     return { el, move, actions };
   }
+
+  it('pendant une blessure : ni chances ni réglage, la pause à la place', () => {
+    const { el } = render('En pause depuis le 2 janvier');
+    expect(el.textContent).toContain('En pause depuis le 2 janvier');
+    expect(el.textContent).not.toContain('%');
+    expect(el.querySelector('input')).toBeNull();
+  });
 
   it('le chrono bougé se garde, le volume bougé mène au plan, l’assiduité ne propose rien', () => {
     const { el, move, actions } = render();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimelinePoint } from '../fit/timeline';
-import { InvalidTrace, MAX_TRACE_BYTES, maskTimeline, shareableTimeline, traceInfo, validateTrace } from './trace';
+import { InvalidTrace, MAX_TRACE_BYTES, maskTimeline, sharedDistanceKm, shareableTimeline, traceInfo, validateTrace } from './trace';
 
 const line = (n: number, hr: number | null = 150): TimelinePoint[] =>
   Array.from({ length: n }, (_, i) => [i * 10, i * 3, 45.1 + i * 0.00009, 5.7 + i * 0.00005, 200 + (i % 7), hr]);
@@ -57,6 +57,13 @@ describe('tracé partagé', () => {
     expect(m[0][2]).toBe(tl[20][2]);
     // Plafonné à 2 000 m : sur 1 km de tracé, rien ne reste, donc rien n'est partagé
     expect(maskTimeline(line(100), { kind: 'ends', startM: 9999, endM: 0 })).toBeNull();
+  });
+
+  it('distance publiée : la partie visible seulement quand un masque est appliqué', () => {
+    const mask = { kind: 'ends', startM: 200, endM: 300 } as const;
+    const m = maskTimeline(line(200), mask)!;
+    expect(sharedDistanceKm(9.9, mask, m)).toBe(m.at(-1)![0] / 1000);
+    expect(sharedDistanceKm(9.9, { kind: 'none' }, m)).toBe(9.9);
   });
 
   it('maskTimeline : zone autour d’un point, au début et à la fin seulement', () => {

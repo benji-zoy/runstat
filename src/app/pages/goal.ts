@@ -20,10 +20,12 @@ import { IconComponent } from '../ui/icon';
 import { AiExportDialogComponent } from '../ui/forms/ai-export-dialog';
 import { MotionService } from '../ui/motion';
 import { TrainingPlanComponent } from '../sections/training-plan';
-import { goalTarget } from '../core/plan';
-import { raceRunning } from '../core/race-day';
+import { goalTarget, toPlanned } from '../core/plan';
+import { loadRace, raceRunning } from '../core/race-day';
+import { RaceSplitsComponent } from '../ui/race-splits';
 import { PaceBandComponent } from '../ui/pace-band';
 import { PlanReviewComponent } from '../ui/plan-review';
+import { PlanAlertsComponent } from '../ui/plan-alerts';
 
 type Part = GoalPart | 'confiance' | 'bilan';
 
@@ -45,7 +47,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
  */
 @Component({
   selector: 'app-goal',
-  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent],
+  imports: [RouterLink, NgTemplateOutlet, RaceResultComponent, GoalCardComponent, RaceDebriefComponent, ConfidenceHistoryComponent, GoalFormComponent, DebriefFormComponent, IconComponent, AiExportDialogComponent, TrainingPlanComponent, PlanReviewComponent, PaceBandComponent, RaceSplitsComponent, PlanAlertsComponent],
   template: `
     @if (archived()) {
       <a class="back" routerLink="/journal" [queryParams]="{ section: 'courses' }"><app-icon name="back" />Courses passées</a>
@@ -78,17 +80,18 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             }
             @if (g.targetSec) {
               · objectif {{ clock(g.targetSec) }}
-            } @else if (g.cutoffSec) {
+            }
+            @if (g.cutoffSec) {
               · barrière horaire {{ clock(g.cutoffSec) }}
             }
       </ng-template>
 
       <div class="row-actions">
-        @if (!e.result && (!archived() || raceRunning(g.id))) {
+        @if ((!e.result && (!archived() || raceRunning(g.id))) || loadRace(g.id)) {
           <a class="btn small" [routerLink]="['/courses', g.id, 'jour-j']"><app-icon name="flag" />Jour de course</a>
         }
         @if (!archived()) {
-          <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a>
+          @if (!pause()) { <a class="btn small" [routerLink]="['/courses', g.id, 'et-si']"><app-icon name="trend" />Et si… ?</a> }
           <button type="button" class="btn small" (click)="aiDialog.open({ goal: e }, 'goal')"><app-icon name="chat" />En discuter avec une IA</button>
           <button type="button" class="btn small" (click)="open('preparation')"><app-icon name="list" />Plan d'entraînement</button>
         } @else if (debrief()) {
@@ -104,7 +107,18 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
         }
       </div>
 
-      @if (!archived()) {
+      @if (pause()) {
+        <section class="card">
+          <h2>{{ sci.pauseText() }}</h2>
+          <p>La confiance reprendra avec toi. Tes séances de la pause ne comptent pas comme manquées.</p>
+        </section>
+      } @else if (!archived()) {
+        @if (risky().length) {
+          <div class="risky">
+            <p>Ce plan risque de te blesser ou de t'épuiser : la confiance ci-dessous suppose que tu le tiennes en entier.</p>
+            <app-plan-alerts [checks]="risky()" />
+          </div>
+        }
         <app-goal-card [ev]="e" part="chrono" [framed]="true" />
       }
 
@@ -123,6 +137,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
         <h2>{{ currentTitle() }}</h2>
         @switch (part()) {
           @case ('bilan') {
+            <app-race-splits [goalId]="g.id" />
             @if (debrief(); as d) {
               @if (d.activity.fit && d.activity.sportType !== 101) {
                 <a class="btn small compare" [routerLink]="['/comparer', d.activity.id]" [queryParams]="{ objectif: g.id }">
@@ -143,13 +158,27 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
             @if (part() === 'preparation' && !archived()) {
               <app-training-plan [target]="planTarget()!" />
             }
-            <app-goal-card [ev]="e" [part]="cardPart()" />
             @if (part() === 'strategie' && !archived()) {
               <app-pace-band [ev]="e" />
             }
+            @if (!pause() || part() !== 'preparation') { <app-goal-card [ev]="e" [part]="cardPart()" /> }
           }
         }
       </section>
+    } @else if (unrated(); as t) {
+      <header class="page-head vt-hero">
+        <div>
+          <h1>{{ t.name }}</h1>
+          <p class="lede">{{ raceDay(t.end) }} · {{ num(t.goal!.distanceKm, t.goal!.distanceKm % 1 ? 1 : 0) }} km</p>
+        </div>
+      </header>
+      @if (entries.available()) {
+        <div class="card missing">
+          <p>Pas encore de chrono probable : il faut quelques sorties de plus. Le plan, lui, peut déjà se faire.</p>
+          <button type="button" class="btn small" (click)="goalForm.open(t.goal)"><app-icon name="edit" />Modifier l'objectif</button>
+        </div>
+      }
+      <section class="card"><app-training-plan [target]="t" /></section>
     } @else {
       <div class="card missing">
         <p>Cette course n'existe pas (ou plus) dans tes objectifs.</p>
@@ -159,6 +188,8 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   `,
   styles: `
     :host { display: grid; gap: 1.1rem; }
+    .risky { display: grid; gap: 0.5rem; }
+    .risky p { margin: 0; font-weight: 600; }
     .compare { justify-self: start; margin-bottom: 0.9rem; }
     a.btn { text-decoration: none; }
     .back {
@@ -193,6 +224,7 @@ const LEGACY_PARTS: Record<string, Part> = { references: 'origine', modeles: 'or
   `,
 })
 export class GoalPage {
+  protected readonly loadRace = loadRace;
   protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
   private readonly router = inject(Router);
@@ -206,13 +238,19 @@ export class GoalPage {
 
   protected readonly clock = clock;
   protected readonly num = num;
+  protected raceDay = (iso: string) => parseDay(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   protected readonly raceRunning = raceRunning;
 
   protected readonly ev = computed(() => this.sci.evaluation(this.params()?.get('id') ?? '')());
-  private readonly pageTitle = usePageTitle(() => this.ev()?.goal.name);
+  private readonly pageTitle = usePageTitle(() => this.ev()?.goal.name ?? this.unrated()?.name);
   protected readonly planTarget = computed(() => {
     const e = this.ev();
-    return e ? goalTarget(e) : null;
+    return e ? goalTarget(e.goal, e) : null;
+  });
+  /** Course à venir sans chrono probable (trop peu de sorties connues) : son plan, rien d'inventé */
+  protected readonly unrated = computed(() => {
+    const g = this.ev() ? null : this.sci.unratedGoals().find((x) => x.id === this.params()?.get('id'));
+    return g ? goalTarget(g, null) : null;
   });
 
   constructor() {
@@ -242,6 +280,14 @@ export class GoalPage {
       ? { goal: e.goal, debrief: d, review: this.sci.raceReview(d.activity)?.review ?? null, prep: this.prepReview(), conditions: this.sci.conditions(d.activity) }
       : null;
   });
+
+  /** Alertes graves du plan importé pour cette course : à lire avant la confiance */
+  protected readonly risky = computed(() => {
+    const g = this.ev()?.goal;
+    return g?.plan ? this.sci.planAlerts(g.plan.sessions.map((s) => toPlanned(s, this.sci.loadRates())), g).filter((c) => c.level === 'serious') : [];
+  });
+  /** Blessure en cours : ni confiance, ni chrono probable, ni leviers */
+  protected readonly pause = computed(() => (this.archived() ? null : this.sci.pause()));
 
   protected readonly tiles = computed<PartTile[]>(() => {
     const e = this.ev();
@@ -299,7 +345,9 @@ export class GoalPage {
         note: e.levers.length ? e.levers[0].label : e.advice[0],
       });
     }
-    return out;
+    return this.pause()
+      ? out.filter((t) => t.id === 'strategie' || t.id === 'preparation').map((t) => (t.id === 'preparation' ? { ...t, value: 'En pause', note: 'ton plan t’attend' } : t))
+      : out;
   });
 
   protected readonly part = computed<Part>(() => {

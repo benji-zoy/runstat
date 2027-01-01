@@ -43,8 +43,8 @@ export interface MatchRun {
   blocks?: (number | null)[][] | null;
 }
 
-/** `unsynced` : la synchro s'est arrêtée avant qu'on puisse savoir (ni faite, ni manquée) */
-export type SessionState = 'done' | 'adapted' | 'upcoming' | 'late' | 'missed' | 'skipped' | 'unsynced';
+/** `paused` : tombée pendant une blessure déclarée, ni faite, ni manquée ; `unsynced` : la synchro s'est arrêtée avant qu'on puisse savoir (ni faite, ni manquée) */
+export type SessionState = 'done' | 'adapted' | 'upcoming' | 'late' | 'missed' | 'skipped' | 'unsynced' | 'paused';
 export type Confidence = 'sure' | 'doubt';
 export type CompletionColor = 'green' | 'yellow' | 'orange';
 
@@ -431,8 +431,9 @@ export function completion(s: MatchSession, runs: MatchRun[], hrMax?: number, ro
  * Les liens manuels passent d'abord ; les semaines sont traitées dans l'ordre, une sortie ne sert qu'une fois.
  * `known` : jour jusqu'où les données sont connues (synchro en panne) ; tout est jugé à ce jour-là, et une séance passée depuis,
  * ou encore rattrapable dans sa semaine à ce moment, est `unsynced` : elle ne compte ni comme faite ni comme manquée.
+ * `injuries` : jours d'arrêt pour blessure ; une séance sans sortie y est `paused`, à venir comprises tant que la pause dure, quoi qu'on ait déclaré avant.
  */
-export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string, hrMax?: number, known = today): PlanMatch {
+export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links: PlanLink[], today: string, hrMax?: number, known = today, injuries: readonly { since: string; until?: string }[] = []): PlanMatch {
   const tDay = dayNum(known);
   const now = dayNum(today);
   const sessions = [...sessionsIn].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
@@ -538,9 +539,10 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
     const l = manual.get(i);
     const base = { key: keys[i], date: s.date, name: s.name, kind, isKey: KEY_KINDS.has(kind) };
     const sunday = mondayOf(s.date) + 6;
+    const paused = injuries.some((p) => s.date >= p.since && (!p.until || s.date <= p.until));
     if (!isMatchable(kind)) {
       const done = !!l?.done;
-      return { ...base, state: done ? 'done' : dayNum(s.date) >= now ? 'upcoming' : dayNum(s.date) >= tDay ? 'unsynced' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };
+      return { ...base, state: done ? 'done' : paused ? 'paused' : dayNum(s.date) >= now ? 'upcoming' : dayNum(s.date) >= tDay ? 'unsynced' : 'missed', runs: [], origin: done ? 'manual' : null, confidence: null, score: null, moved: false, completion: null };
     }
     if (slot) {
       const c = completion(s, slot.runs, hrMax, l?.blocks);
@@ -555,7 +557,7 @@ export function matchPlan(sessionsIn: MatchSession[], runsIn: MatchRun[], links:
         completion: c,
       };
     }
-    const state: SessionState = l?.skipped ? 'skipped' : l?.missed ? 'missed' : dayNum(s.date) >= now ? 'upcoming' : sunday >= tDay ? (now > tDay ? 'unsynced' : 'late') : 'missed';
+    const state: SessionState = paused ? 'paused' : l?.skipped ? 'skipped' : l?.missed ? 'missed' : dayNum(s.date) >= now ? 'upcoming' : sunday >= tDay ? (now > tDay ? 'unsynced' : 'late') : 'missed';
     return { ...base, state, runs: [], origin: l ? 'manual' : null, confidence: null, score: null, moved: false, completion: null, ...(l?.reason ? { reason: l.reason } : {}) };
   });
 
@@ -581,9 +583,9 @@ function ratio(list: SessionMatch[]): Ratio {
 }
 
 function adherence(all: SessionMatch[], tDay: number): Adherence {
-  const running = all.filter((m) => isMatchable(m.kind));
+  const running = all.filter((m) => isMatchable(m.kind) && m.state !== 'paused');
   const recent = running.filter((m) => dayNum(m.date) > tDay - 28);
-  const strength = all.filter((m) => !isMatchable(m.kind) && dayNum(m.date) <= tDay);
+  const strength = all.filter((m) => !isMatchable(m.kind) && m.state !== 'paused' && dayNum(m.date) <= tDay);
 
   // Série : semaines complètes d'affilée (séances clés faites, 80 % des autres), de la plus récente à la plus ancienne
   const weeks = new Map<number, SessionMatch[]>();

@@ -7,7 +7,7 @@ import { isoDay, parseDay } from './stats';
 
 /** Ce que dit l'écran Aujourd'hui selon le moment : fonctions pures autour des calculs existants. */
 
-export type Moment = 'stale' | 'before' | 'after' | 'sunday';
+export type Moment = 'stale' | 'before' | 'after' | 'sunday' | 'paused' | 'stopped';
 
 export interface MomentInput {
   /** Données en retard (ScienceService.frozen) */
@@ -21,11 +21,16 @@ export interface MomentInput {
   left: boolean;
   /** La semaine a des séances de course prévues */
   planned: boolean;
+  /** Blessure en cours ; longue absence pas encore expliquée (core/pause.ts) */
+  paused?: boolean;
+  stopped?: boolean;
 }
 
 /** Une course faite le dimanche garde son verdict : le bilan de la semaine attend dans Plan */
 export function momentOf(i: MomentInput): Moment {
+  if (i.paused) return 'paused';
   if (i.frozen) return 'stale';
+  if (i.stopped) return 'stopped';
   if (i.sunday && !i.left && i.planned && !i.race) return 'sunday';
   return i.ran && (i.linked || !i.left) ? 'after' : 'before';
 }
@@ -127,4 +132,11 @@ export function isoWeek(d: Date): number {
   t.setUTCDate(t.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
   return Math.ceil(((t.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+}
+
+/** « Il y a un an » : la sortie la plus proche du même jour de l'année d'avant, à 3 jours près (à égalité, la plus longue) */
+export function yearAgo<T extends { date: string; distanceKm: number }>(acts: readonly T[], today: Date): T | null {
+  const day = Date.UTC(today.getFullYear() - 1, today.getMonth(), today.getDate());
+  const off = (a: T) => Math.abs(Date.parse(a.date.slice(0, 10)) - day) / 86_400_000;
+  return acts.filter((a) => off(a) <= 3).sort((a, b) => off(a) - off(b) || b.distanceKm - a.distanceKm)[0] ?? null;
 }

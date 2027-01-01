@@ -275,3 +275,14 @@ describe('synchro entre appareils', () => {
     expect(await stranger.keys()).toEqual([]);
   });
 });
+
+describe('phrase retapée', () => {
+  it('majuscules, accents et espaces tolérés, sans casser une phrase saisie telle quelle', async () => {
+    const key = newDataKey();
+    const plain = [await wrapKey(key, 'abeille ecureuil lac', 'passphrase')];
+    expect(await unwrapKey(plain, '  Abeille  Écureuil lac ')).toEqual(key);
+    const own = [await wrapKey(key, 'Mon Été À Vélo', 'passphrase')];
+    expect(await unwrapKey(own, 'Mon Été À Vélo')).toEqual(key);
+    await expect(unwrapKey(own, 'autre chose')).rejects.toBeInstanceOf(WrongPassphrase);
+  });
+});

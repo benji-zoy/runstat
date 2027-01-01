@@ -11,10 +11,13 @@
 //   GET    /friends/<id>/traces → index des siens ; GET /friends/<id>/traces/<tracé> → un tracé
 //   GET|POST /challenges ; DELETE /challenges/<id> ; POST|DELETE /challenges/<id>/join → défis du compte et de ses amis
 //   GET|PUT /reactions { to, item, kind|null } → encouragements donnés et reçus
+//   PUT|DELETE /coach/<id> { health } → j'ouvre (ou retire) à cet ami un accès coach ; PUT /coach-data → mon suivi
+//   GET    /athletes            → les amis qui m'ont ouvert un accès, avec leur suivi ; GET /friends/<id>/coach → un seul
 //   GET    /export                  → tout ce que le serveur garde de moi pour le Club (portabilité)
 //   GET    /cards                   → cartes de mes amis ; GET /friends/<id>/card → celle d'un ami
 // Un compte qui n'est pas ami ne lit rien : 404 comme pour un compte inconnu.
 import { InvalidCard, MAX_CARD_BYTES, normalizeFriendCode, validateCard, validateShare } from '#engine/social/card.ts';
+import { InvalidCoach, validateCoachCard, withoutCoachHealth } from '#engine/social/coach.ts';
 import { ITEM, InvalidChallenge, REACTIONS, validateChallenge } from '#engine/social/challenge.ts';
 import { InvalidTrace, MAX_TRACE_BYTES, validateTrace } from '#engine/social/trace.ts';
 import { SocialError, SocialStore } from './social-store.mjs';
@@ -50,12 +53,25 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
       me: { id: user.id, name: user.name, code: store.code(user.id) },
       share: store.share(user.id),
       card: card ? { updatedAt: card.updatedAt } : null,
+      coach: {
+        granted: Object.fromEntries(Object.entries(store.coachGrants(user.id)).filter(([id]) => userOf(id) && store.areFriends(user.id, id)).map(([id, g]) => [id, { health: g.health }])),
+        athletes: store.coachAthletes(user.id).filter(userOf),
+        updatedAt: store.coachCard(user.id)?.updatedAt ?? null,
+      },
       friends: links
         .filter((l) => l.status === 'friends')
         .map((l) => person(other(l), { since: new Date(l.at).toISOString(), updatedAt: store.card(other(l))?.updatedAt ?? null })),
       incoming: links.filter((l) => l.status === 'pending' && l.from !== user.id).map((l) => person(other(l), { at: new Date(l.at).toISOString() })),
       outgoing: links.filter((l) => l.status === 'pending' && l.from === user.id).map((l) => person(other(l), { at: new Date(l.at).toISOString() })),
     };
+  }
+
+  /** Suivi d'un athlète tel que ce coach le lit ; null sans accord (ou plus amis) */
+  function athleteFor(coachId, athlete) {
+    const grant = userOf(athlete) && store.areFriends(coachId, athlete) ? store.coachGrants(athlete)[coachId] : null;
+    if (!grant) return null;
+    const card = store.coachCard(athlete);
+    return person(athlete, { health: grant.health, card: card && !grant.health ? withoutCoachHealth(card) : card });
   }
 
   /** Défis que je vois : les miens et ceux de mes amis, avec le nom du créateur et des participants */
@@ -88,6 +104,11 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
       me: s.me,
       share: s.share,
       card: store.card(user.id),
+      coach: {
+        access: Object.entries(store.coachGrants(user.id)).map(([id, g]) => ({ id, name: userOf(id)?.name ?? id, health: g.health, at: new Date(g.at).toISOString() })),
+        data: store.coachCard(user.id),
+        athletes: s.coach.athletes.map((id) => person(id)),
+      },
       friends: s.friends.map(({ id, name, since }) => ({ id, name, since })),
       requestsReceived: s.incoming.map(({ id, name, at }) => ({ id, name, at })),
       requestsSent: s.outgoing.map(({ id, name, at }) => ({ id, name, at })),
@@ -167,6 +188,34 @@ export function createSocial({ usersDir, accounts, now = Date.now }) {
     if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/card$`).exec(sub))) {
       if (!userOf(p[1]) || !store.areFriends(user.id, p[1])) throw new SocialError(404, 'introuvable');
       return { status: 200, body: person(p[1], { card: store.card(p[1]) }) };
+    }
+    if (m === 'PUT' && (p = new RegExp(`^/coach/${ID}$`).exec(sub))) {
+      if (!userOf(p[1]) || !store.areFriends(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      const body = await readJson();
+      store.grantCoach(user.id, p[1], body?.health === true);
+      return { status: 200, body: state(user) };
+    }
+    if (m === 'DELETE' && (p = new RegExp(`^/coach/${ID}$`).exec(sub))) {
+      if (!store.revokeCoach(user.id, p[1])) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: state(user) };
+    }
+    if (m === 'PUT' && sub === '/coach-data') {
+      let card;
+      try {
+        card = validateCoachCard(await readJson());
+      } catch (e) {
+        if (e instanceof InvalidCoach) throw new SocialError(400, e.message);
+        throw e;
+      }
+      return { status: 200, body: { updatedAt: store.putCoachCard(user.id, card).updatedAt } };
+    }
+    if (m === 'GET' && sub === '/athletes') {
+      return { status: 200, body: store.coachAthletes(user.id).map((id) => athleteFor(user.id, id)).filter(Boolean) };
+    }
+    if (m === 'GET' && (p = new RegExp(`^/friends/${ID}/coach$`).exec(sub))) {
+      const athlete = athleteFor(user.id, p[1]);
+      if (!athlete) throw new SocialError(404, 'introuvable');
+      return { status: 200, body: athlete };
     }
     if (m === 'GET' && sub === '/challenges') return { status: 200, body: challengesOf(user) };
     if (m === 'POST' && sub === '/challenges') {

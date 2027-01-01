@@ -125,7 +125,9 @@ export class TopicPage {
 
   protected readonly question = computed(() => questionById(this.params()?.get('sujet')) ?? null);
   /** Sans source de santé, pas de sous-onglet Récupération */
-  protected readonly topics = computed(() => (this.question()?.topics ?? []).filter((t) => !t.health || !!this.store.data()?.health));
+  protected readonly topics = computed(() => (this.question()?.topics ?? []).filter((t) => (!t.health || !!this.store.data()?.health)
+    // « Pour le plaisir » : le sous-onglet qui mesure ce qui manque ne s'ouvre que demandé (inventaire)
+    && !(t.id === 'qualites' && this.display.pleasure() && this.query()?.get('section') !== t.id)));
   /** Sous-onglet ouvert (même règle que `SubTabsComponent` : le premier par défaut), ou le souvenir */
   protected readonly topic = computed(() =>
     souvenirById(this.params()?.get('sujet')) ?? this.topics().find((t) => t.id === this.query()?.get('section')) ?? this.topics()[0] ?? null,

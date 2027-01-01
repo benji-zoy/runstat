@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { DATE_RESULT, InvalidEntry, validateAthlete, validateCycles, validateGoals, validateResult, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources } from '../../engine/entries';
+import { DATE_RESULT, InvalidEntry, validateAthlete, validateCourseNames, validateCycles, validateGoals, validatePauses, validateResult, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources } from '../../engine/entries';
 import { fileKey } from '../../engine/sources';
 import { IndexedDbStore, indexedDbStorage } from '../../engine/storage/indexeddb';
 import { ZipInput, exportEntries, zipStream } from '../../engine/archive/zip-writer';
@@ -109,6 +109,8 @@ export class LocalService {
         await raw.write('plan-links.json', JSON.stringify((saved = validatePlanLinks(body)), null, 2));
         this.onRebuilt?.(); // pas de reconstruction : seulement la sauvegarde chiffrée à planifier
       } else if (route === 'runner-cards') await raw.write('runner-cards.json', JSON.stringify((saved = validateRunnerCards(body)), null, 2));
+      else if (route === 'pause') await raw.write('pause.json', JSON.stringify((saved = validatePauses(body)), null, 2));
+      else if (route === 'course-names') await raw.write('course-names.json', JSON.stringify((saved = validateCourseNames(body)), null, 2));
       else if (route === 'shoes') await raw.write('shoes.json', JSON.stringify((saved = validateShoes(body)), null, 2));
       else if (route.startsWith('run-notes/')) {
         const id = decodeURIComponent(route.slice('run-notes/'.length));

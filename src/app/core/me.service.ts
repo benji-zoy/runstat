@@ -14,6 +14,8 @@ export interface Me {
   admin: boolean;
   /** Zone d'écoute : « lan » = réseau local sans authentification, « tailnet » = adresse Tailscale */
   zone?: 'lan' | 'tailnet';
+  /** Proche hébergé seulement : date de son accord, null tant qu'il ne l'a pas donné */
+  consent?: string | null;
 }
 
 /** Compte de l'instance (users.json) : gestion par le propriétaire */
@@ -36,6 +38,9 @@ export class MeService {
   readonly admin = computed(() => this.me()?.admin ?? false);
   /** Secrets, connexions, export et import d'archive refusés par le réseau local d'une instance à plusieurs comptes */
   readonly lanLocked = computed(() => !!this.me()?.multi && this.me()?.zone === 'lan');
+
+  /** Proche hébergé qui n'a pas encore accepté que le propriétaire du NAS puisse lire ses données */
+  readonly needsConsent = computed(() => this.me()?.consent === null);
 
   constructor() {
     void this.refresh();
@@ -72,6 +77,11 @@ export class MeService {
   /** Passkeys, sessions et liens du compte révoqués, puis nouveau lien d'invitation */
   reset(id: string): Promise<{ link: string | null; expiresAt?: string }> {
     return this.post(`api/admin/users/${encodeURIComponent(id)}/reset`, {});
+  }
+
+  async accept(): Promise<void> {
+    await this.post('api/me/consent', {});
+    await this.refresh();
   }
 
   /** Nom affiché de son propre compte (users.json) */

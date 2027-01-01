@@ -2,8 +2,11 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ChartConfiguration } from 'chart.js';
-import { MIN_TREND_PASSES, bestPass, courseTrend, passOf } from '../core/my-courses';
+import { MIN_TREND_PASSES, bestPass, courseName, courseTrend, passOf } from '../core/my-courses';
 import { MyCoursesService } from '../core/my-courses.service';
+import { DataService } from '../core/data.service';
+import { EntriesService } from '../core/entries.service';
+import { errorList } from '../ui/forms/form-dialog';
 import { clock, day, num, pace } from '../core/format';
 import { Activity } from '../core/models';
 import { SESSION_TYPES } from '../core/science';
@@ -29,9 +32,21 @@ const SHOWN = 10;
     <a class="back" routerLink="/parcours"><app-icon name="back" />Mes parcours</a>
     @if (course(); as c) {
       <header class="page-head">
-        <h1>Parcours de {{ num(c.distanceKm, 1) }} km</h1>
-        <p class="lede">{{ c.elevGain === null ? '' : num(c.elevGain) + ' m D+ · ' }}{{ c.passes.length }} passages depuis le {{ date(c.passes[0]) }}</p>
+        <h1>{{ name() ?? 'Parcours de ' + num(c.distanceKm, 1) + ' km' }}</h1>
+        <p class="lede">{{ name() ? num(c.distanceKm, 1) + ' km · ' : '' }}{{ c.elevGain === null ? '' : num(c.elevGain) + ' m D+ · ' }}{{ c.passes.length }} passages depuis le {{ date(c.passes[0]) }}</p>
       </header>
+      @if (entries.available()) {
+        @if (naming()) {
+          <form class="rename" (submit)="$event.preventDefault(); rename(input.value)">
+            <input #input type="text" maxlength="60" aria-label="Nom de la boucle" [value]="name() ?? ''" />
+            <button type="submit" class="btn primary" [disabled]="entries.saving()">Enregistrer</button>
+            <button type="button" class="btn" (click)="naming.set(false)">Annuler</button>
+            @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+          </form>
+        } @else {
+          <button type="button" class="btn" (click)="naming.set(true)"><app-icon name="edit" />{{ name() ? 'Renommer la boucle' : 'Nommer cette boucle' }}</button>
+        }
+      }
       <app-route-map [tracks]="[c.route]" />
 
       <div class="marks">
@@ -95,6 +110,10 @@ const SHOWN = 10;
     :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
     .back { justify-self: start; display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin: 1rem 0 -1rem; color: var(--accent-text); font-weight: 600; text-decoration: none; }
     app-route-map { --map-h: 220px; }
+    h1 { overflow-wrap: anywhere; }
+    .rename { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .rename input { flex: 1 1 12rem; min-width: 0; min-height: 44px; }
+    .error { flex-basis: 100%; margin: 0; color: var(--bad); font-size: var(--fs-s); }
     h2 { margin: 0; font-size: var(--fs-l); }
     section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
     section p { margin: 0; }
@@ -128,6 +147,23 @@ export class MyCoursePage {
   protected paceOf = (a: Activity) => pace(a.durationSec / a.distanceKm);
 
   protected readonly course = computed(() => passOf(this.courses() ?? [], this.params()?.get('id') ?? '')?.course ?? null);
+  protected readonly entries = inject(EntriesService);
+  private readonly store = inject(DataService);
+  protected readonly naming = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly name = computed(() => {
+    const c = this.course();
+    return c && courseName(c, this.store.data()?.courseNames);
+  });
+  protected async rename(value: string): Promise<void> {
+    this.error.set(null);
+    try {
+      await this.entries.saveCourseName(this.course()!.passes.map((p) => p.id), value);
+      this.naming.set(false);
+    } catch (e) {
+      this.error.set(errorList(e)[0]);
+    }
+  }
   protected readonly marks = computed(() => {
     const c = this.course();
     return c ? [{ label: 'Meilleur passage', run: bestPass(c) }, { label: 'Dernier passage', run: c.passes.at(-1)! }] : [];

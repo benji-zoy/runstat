@@ -29,11 +29,11 @@ const MASK_KEY = 'runstat-masque-trace';
         </span>
         @if (shared()) {
           <button type="button" class="btn small" (click)="toggle()" [disabled]="friends.loading()"><app-icon name="close" />Ne plus partager</button>
-        } @else {
-          <button type="button" class="btn small" (click)="toggle()" [disabled]="friends.loading()"><app-icon name="users" />Partager avec mes amis</button>
+        } @else if (!choosing()) {
+          <button type="button" class="btn small" (click)="choosing.set(true)"><app-icon name="users" />Partager avec mes amis</button>
         }
       </div>
-      @if (!shared()) {
+      @if (!shared() && choosing()) {
         <fieldset class="mask">
           <legend>Cacher le début et la fin</legend>
           <label><input type="radio" name="mask" [checked]="kind() === 'none'" (change)="setKind('none')" /> Non, tracé entier</label>
@@ -59,6 +59,10 @@ const MASK_KEY = 'runstat-masque-trace';
             <p class="muted small">Le tracé partagé est plus court de ce qui est caché : la comparaison avec un ami demande qu’il suive la même partie du parcours.</p>
           }
         </fieldset>
+        <div class="confirm">
+          <button type="button" class="btn small primary" (click)="toggle()" [disabled]="friends.loading()"><app-icon name="users" />Partager</button>
+          <button type="button" class="btn small" (click)="choosing.set(false)">Annuler</button>
+        </div>
       }
       @if (friends.error(); as e) {
         <p class="error small" role="alert">{{ e }}</p>
@@ -79,6 +83,7 @@ const MASK_KEY = 'runstat-masque-trace';
     .mask .row { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; padding-left: 1.4rem; }
     .mask input[type='number'] { width: 5.5rem; }
     .mask p { margin: 0; }
+    .confirm { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
   `,
 })
 export class ShareTraceComponent {
@@ -93,6 +98,8 @@ export class ShareTraceComponent {
     if (!this.friends.available() || !a.fit || a.sportType === 101) return null;
     return declaredRace(a, this.store.data()?.goals ?? [], this.store.activities());
   });
+  /** Le masque se choisit au moment de partager */
+  protected readonly choosing = signal(false);
   protected readonly shared = computed(() => {
     const id = this.id();
     return !!id && !!this.friends.traces()?.some((t) => t.id === id);
@@ -110,6 +117,7 @@ export class ShareTraceComponent {
     effect(() => {
       const a = this.activity();
       this.id.set(null);
+      this.choosing.set(false);
       void traceIdOf(a.id).then((id) => this.activity().id === a.id && this.id.set(id));
     });
     effect(() => {
@@ -170,6 +178,6 @@ export class ShareTraceComponent {
     this.friends.error.set(null);
     if (this.shared()) await this.friends.unshareTrace(id);
     else if (this.kind() === 'zone' && !this.zone()) this.friends.error.set('Définis d’abord le point à cacher, ou choisis une autre option.');
-    else await this.friends.shareTrace(this.activity(), race, this.mask());
+    else if (await this.friends.shareTrace(this.activity(), race, this.mask())) this.choosing.set(false);
   }
 }

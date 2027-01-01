@@ -1,8 +1,8 @@
 import { Injectable, Signal, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { PeriodService } from './period.service';
-import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, kmEffort, personalExponentFromRaces, raceDistance, references } from './science';
-import { Doses, QualityContext, SessionQualities, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
+import { SessionType, bestEfforts, classifyAll, criticalSpeed, goalKmEffort, personalExponentFromRaces, raceDistance, references } from './science';
+import { Doses, QualityContext, SessionQualities, intenseEfforts, plannedQualities, sessionQualities, speedOfPace, strengthDose, typicalRates } from './qualities';
 import { PlanReview, planReview } from './plan-review';
 import { type PlanLink, sessionKey } from '../../engine/plan/links';
 import type { PlanSession } from '../../engine/plan/plan';
@@ -10,14 +10,14 @@ import { GoalContext, GoalEvaluation, consensus, evaluateGoal, goalContext, goal
 import { RaceReview, RunReview, SessionPurpose, previousHardOf, raceReview, runReview, sessionPurpose } from './run-review';
 import { ffaGrade } from './ffa';
 import { worldPct } from './friend-card';
-import { recoveryDays } from './plan-checks';
+import { LoadCheck, loadChecks, raceRecovery } from './plan-checks';
 import { predictionPoint } from './history';
 import { DatedDoses, QualityReport, RaceContribution, qualityReport, raceContribution, raceDemand } from './quality-load';
 import { paceTable } from './training-mix';
 import { RaceDebrief, raceDebrief } from './debrief';
 import { runnerMatrix } from './matrix';
 import { Activity, Athlete, Cycle, Goal, PlannedSession, TrainingPlan } from './models';
-import { goalPlanned, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
+import { PlanTarget, cycleTarget, goalPlanned, goalTarget, loadRates, planCalendar, planOf, upcomingPlanned } from './plan';
 import { MatchRun, PlanMatch, SessionState, kindOf, matchPlan } from '../../engine/plan/match';
 import { addDays, isoDay, parseDay } from './stats';
 import { CycleState, CycleTracking, FOCUS, cycleState, cycleTest, cycleTracking } from './cycle';
@@ -25,6 +25,8 @@ import { CycleBilan } from './ai/exports';
 import { ConditionsReport, conditionsCost, personalCoefficients } from './conditions';
 import { isFrozen, knownUntil } from './freshness';
 import { DayLight, dayLight } from './light';
+import type { PlanKind } from '../../engine/plan/plan';
+import { activePause, comeback, injuriesOf, unexplainedStop } from './pause';
 import { SyncService } from './sync.service';
 import { ShoeHint, recommendShoe } from './shoes';
 import { SessionWeather, sessionWeather } from './session-weather';
@@ -55,7 +57,7 @@ export class ScienceService {
   /** Jour auquel la forme et la confiance sont calculées : aujourd'hui, sauf données en retard */
   readonly asOf = computed(() => (this.frozen() ? parseDay(this.known()) : this.today));
 
-  readonly athlete = computed(() => this.store.data()?.athlete ?? DEFAULT_ATHLETE);
+  readonly athlete = computed<Athlete>(() => ({ ...DEFAULT_ATHLETE, ...this.store.data()?.athlete }));
   /** Sources de l'instance et ce qu'elles fournissent (core/sources.ts) */
   readonly sources = computed(() => sourcesOf(this.store.data()));
   readonly caps = computed(() => CAPABILITIES[this.sources().activities]);
@@ -127,6 +129,21 @@ export class ScienceService {
     return upcomingPlanned(d?.goals ?? [], d?.planned, this.loadRates(), this.today, d?.cycles ?? []);
   });
 
+  /**
+   * Le plan pousse-t-il à la surcharge (core/plan-checks.ts) ? Séances à venir seulement ; `race` : course préparée (affûtage).
+   * Sans allure au seuil connue, celle que donne le niveau actuel sur cette course (vitesse tenue une heure, Riegel).
+   */
+  planAlerts(sessions: PlannedSession[], race: Goal | null = null): LoadCheck[] {
+    const base = race && this.evaluation(race.id)()?.base;
+    return loadChecks({
+      sessions, race, today: isoDay(this.today), acts: this.store.activities(), types: this.types(), goals: this.store.data()?.goals ?? [],
+      thresholdSpeed: this.qualityBase().thresholdSpeed ?? (base && race.kind === 'road' ? (race.distanceKm * 1000 * Math.pow(3600 / base, 1 / 1.06)) / 3600 : null),
+    });
+  }
+
+  /** Alertes du plan en cours (rien pendant une blessure) : toutes les séances à venir, pour la prochaine course qui a un plan */
+  readonly upcomingAlerts = computed(() => this.pause() ? [] : this.planAlerts(this.upcomingPlanned(), this.firstUpcoming((g) => !!g.plan?.sessions.length && !g.cycle)?.goal ?? null));
+
   /** Paire conseillée pour une séance prévue (core/shoes.ts) */
   shoeFor(s: PlannedSession): ShoeHint | null {
     const d = this.store.data();
@@ -172,24 +189,42 @@ export class ScienceService {
   readonly planMatch = computed<PlanMatch | null>(() => this.matchWith(this.store.data()?.planLinks?.links ?? []));
   private matchWith(links: PlanLink[]): PlanMatch | null {
     const cal = this.planCalendar();
-    return cal.length ? matchPlan(cal, this.matchRuns(), links, isoDay(this.today), this.athlete().hrMax, isoDay(this.asOf())) : null;
+    return cal.length ? matchPlan(cal, this.matchRuns(), links, isoDay(this.today), this.athlete().hrMax, isoDay(this.asOf()), injuriesOf(this.store.data()?.pauses ?? [])) : null;
   }
   /** État de chaque séance, par clé */
   readonly planStates = computed(() => new Map<string, SessionState>((this.planMatch()?.sessions ?? []).map((m) => [m.key, m.state])));
 
-  /** Feu du jour (core/light.ts), pour la première séance prévue aujourd'hui ; null sans données, ou données en retard */
+  /** Blessure déclarée en cours (core/pause.ts) */
+  readonly pause = computed(() => activePause(this.store.data()?.pauses ?? []));
+  /** « En pause depuis le 12 mars », à la place de toute confiance ; null sans blessure en cours */
+  readonly pauseText = computed(() => {
+    const p = this.pause();
+    return p && `En pause depuis le ${parseDay(p.since).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+  });
+  /** Jours sans courir pas encore expliqués : Aujourd'hui pose la question ; null si les données sont en retard */
+  readonly unexplainedStop = computed(() => (this.frozen() ? null : unexplainedStop(this.store.activities(), this.store.data()?.pauses ?? [], this.today)));
+  /** Reprise après un arrêt : pas de séance dure proposée */
+  readonly comeback = computed(() => comeback(this.store.activities(), this.store.data()?.pauses ?? [], this.asOf()));
+
+  /** Feu du jour (core/light.ts), pour la première séance prévue aujourd'hui ; null sans données, données en retard ou en pause */
   readonly light = computed<DayLight | null>(() => {
-    if (this.frozen()) return null;
     const today = isoDay(this.today);
     const kinds = this.upcomingPlanned().filter((s) => s.date === today).map(kindOf);
+    return this.lightFor(kinds.find((k) => k !== 'strength') ?? kinds[0] ?? null);
+  });
+
+  /** Le même feu, pour une séance de cette nature */
+  lightFor(kind: PlanKind | null): DayLight | null {
+    if (this.frozen() || this.pause()) return null;
     return dayLight({
       today: this.today,
-      kind: kinds.find((k) => k !== 'strength') ?? kinds[0] ?? null,
+      kind,
+      pauses: this.store.data()?.pauses,
       health: this.store.data()?.health ?? null,
       acts: this.store.activities(),
       types: this.types(),
     });
-  });
+  }
 
   /**
    * Évaluation d'un objectif ; `plan` remplace le plan importé (aperçu d'un import avant de l'enregistrer), `d` les objectifs,
@@ -261,6 +296,14 @@ export class ScienceService {
 
   /** Objectifs à venir et terminés (sous-onglet Archives : dès que le résultat est synchronisé) */
   readonly upcomingGoals = computed(() => this.goals().filter((e) => !isArchived(e)));
+  /** Courses à venir sans chrono probable (trop peu de sorties connues) : absentes de `goals()` */
+  readonly unratedGoals = computed(() => (this.store.data()?.goals ?? [])
+    .filter((g) => g.date >= isoDay(this.today) && !this.evaluation(g.id)()).sort((a, b) => a.date.localeCompare(b.date)));
+  /** Tout ce qui peut porter un plan : objectifs, évalués ou non, puis cycles */
+  readonly planTargets = computed<PlanTarget[]>(() => [
+    ...(this.store.data()?.goals ?? []).map((g) => goalTarget(g, this.evaluation(g.id)())),
+    ...this.cycles().map(cycleTarget),
+  ]);
   readonly archivedGoals = computed(() => this.goals().filter(isArchived));
 
   /** Bilan d'un objectif terminé (sans évaluer les autres) ; null si l'objectif n'est pas terminé */
@@ -319,12 +362,13 @@ export class ScienceService {
   private readonly qualityBase = computed(() => {
     const ath = this.athlete();
     const coros = speedOfPace(this.store.data()?.fitness?.thresholdPace);
-    const cs = this.criticalSpeed()?.cs ?? null;
+    const lt2 = ath.lt2Hr ?? Math.round(0.89 * ath.hrMax);
+    const cs = intenseEfforts(this.recentEfforts(), this.types(), lt2) ? this.criticalSpeed()?.cs ?? null : null;
     return {
       thresholdSpeed: coros ?? cs,
       thresholdSource: coros ? 'coros' : cs ? 'cs' : null,
       lt1: ath.lt1Hr ?? Math.round(0.8 * ath.hrMax),
-      lt2: ath.lt2Hr ?? Math.round(0.89 * ath.hrMax),
+      lt2,
     } satisfies Omit<QualityContext, 'goal'>;
   });
 
@@ -414,7 +458,7 @@ export class ScienceService {
       conditions: cond ? { pct: -cond.totalPct, main: worst ? worst.label.toLowerCase() : null } : null,
       level: trail ? null : { ffa: ffaGrade(sex, distM, sec)?.level ?? null, world: worldPct(sex, distM, sec) },
       doses: this.qualities(a).doses,
-      recoveryDays: recoveryDays(trail ? kmEffort(a) : distM / 1000),
+      recoveryDays: raceRecovery(a, goal).days,
     });
     return { review, goal };
   }
@@ -469,6 +513,8 @@ export class ScienceService {
   planReview(from: string, to: string, effect = false): PlanReview | null {
     const match = this.planMatch();
     if (!match) return null;
+    // Rien à juger au-delà des jours synchronisés
+    if (to > this.known()) to = this.known();
     const base = this.qualityBase();
     const { rates, easy } = this.plannedRates();
     const calendar = new Map(this.planCalendar().map((p) => [sessionKey(p.date, p.name), p]));

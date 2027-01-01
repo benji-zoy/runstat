@@ -1,4 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { mergePlan } from '../../../engine/plan/plan';
 import { AiExportService } from '../../core/ai-export.service';
 import { AiDetail } from '../../core/ai/context';
 import {
@@ -8,11 +9,17 @@ import {
 import { SyncService } from '../../core/sync.service';
 import { DataService } from '../../core/data.service';
 import { EntriesService } from '../../core/entries.service';
-import { GoalEvaluation } from '../../core/goals';
+import { GoalEvaluation, realisticTime } from '../../core/goals';
 import { WEEKDAYS } from '../../core/insights';
 import { PeriodService } from '../../core/period.service';
-import { ambitiousAdvised, bandOf, currentWeekly, recommendedSessions, recommendedVolume, volumeBands, VolumeBand } from '../../core/plan';
-import { secondaryChecks } from '../../core/plan-checks';
+import {
+  AMBITIOUS_MIN_KM, RECENT_PAIN_DAYS, VolumeBand, ambitiousAdvised, bandOf, currentSessions, currentWeekly, cycleLastDay, painSummary, planWeeks, recentPains, recommendedSessions,
+  recommendedVolume, toPlanned, volumeBands,
+} from '../../core/plan';
+import { currentRecovery, secondaryChecks } from '../../core/plan-checks';
+import { injuriesOf } from '../../core/pause';
+import { withWork } from '../../core/plain-words';
+import { SIMPLE_REFUSAL, simpleCovers, simplePlan } from '../../core/simple-plan';
 import { FOCUS, FOCUS_ORDER, TEST_DISTANCES, cycleId, cycleName, cycleTest, cycleVolume, nextMonday } from '../../core/cycle';
 import { Cycle, CycleFocus, Goal } from '../../core/models';
 import { addDays, isoDay, parseDay } from '../../core/stats';
@@ -24,8 +31,9 @@ import { GoalFormComponent } from './goal-form';
 import { errorList } from './form-dialog';
 import { canCopy, canShare, copyDoc, downloadDoc, shareDoc } from './md-delivery';
 
-type Step = 'but' | 'secondaires' | 'volume' | 'seances' | 'terrain' | 'mode' | 'renfo' | 'recap';
-const COMMON: { id: Step; title: string }[] = [
+type Step = 'but' | 'choix' | 'jours' | 'apercu' | 'secondaires' | 'volume' | 'seances' | 'terrain' | 'mode' | 'renfo' | 'recap';
+type StepDef = { id: Step; title: string };
+const COMMON: StepDef[] = [
   { id: 'volume', title: 'Volume' },
   { id: 'seances', title: 'Séances' },
   { id: 'terrain', title: 'Terrain' },
@@ -34,8 +42,11 @@ const COMMON: { id: Step; title: string }[] = [
   { id: 'recap', title: 'Récapitulatif' },
 ];
 /** Plan vers une course : courses de préparation d'abord ; cycle sans course : son but d'abord */
-const GOAL_STEPS = [{ id: 'secondaires' as Step, title: 'Courses de préparation' }, ...COMMON];
-const CYCLE_STEPS = [{ id: 'but' as Step, title: 'Ton but' }, ...COMMON];
+const GOAL_STEPS: StepDef[] = [{ id: 'secondaires', title: 'Courses de préparation' }, ...COMMON];
+const AIM: StepDef = { id: 'but', title: 'Ton but' };
+/** Plan simple fait par RunStat (core/simple-plan.ts), proposé d'abord quand il couvre le cas */
+const CHOICE: StepDef = { id: 'choix', title: 'Ton plan' };
+const SIMPLE_STEPS: StepDef[] = [{ id: 'jours', title: 'Tes jours' }, { id: 'apercu', title: 'Aperçu' }];
 const WEEK_CHOICES = [4, 6, 8, 10, 12, 16];
 
 /** Choix gardés sur l'appareil, par objectif (rouvrir l'assistant les retrouve) */
@@ -78,8 +89,8 @@ const read = (k: string) => {
 };
 
 /**
- * « Préparer mon plan » : écrans successifs (courses de préparation, volume, séances, intensité, renfo, récapitulatif) puis
- * le texte à donner à une IA. Rien n'est envoyé par RunStat ; le plan rendu par l'IA s'importe ensuite (plan-import.ts).
+ * « Préparer mon plan » : plan simple fait ici (jours, aperçu, enregistrement) quand le cas s'y prête ; sinon, ou au choix,
+ * écrans successifs (courses de préparation, volume, séances, intensité, renfo, récapitulatif) puis le texte à donner à une IA. Rien n'est envoyé par RunStat ; le plan rendu par l'IA s'importe ensuite (plan-import.ts).
  */
 @Component({
   selector: 'app-plan-wizard',
@@ -101,7 +112,69 @@ const read = (k: string) => {
           <div class="progress" aria-hidden="true"><span [style.width.%]="((index() + 1) / steps().length) * 100"></span></div>
 
           <div class="body">
+            @if (refusal(); as r) {
+              <p class="muted small">{{ r }}</p>
+            }
             @switch (step()) {
+              @case ('choix') {
+                @if (simpleOffered()) {
+                  <p class="q">Comment préparer ton plan ?</p>
+                  <div class="options" role="radiogroup" aria-label="Façon de préparer le plan">
+                    <button type="button" class="opt card-opt" role="radio" [class.active]="way() === 'simple'" [attr.aria-checked]="way() === 'simple'" (click)="way.set('simple')">
+                      <span><b>Plan simple, fait ici</b><span class="tag">Conseillé</span></span>
+                      <small class="muted">Deux ou trois séances par semaine, en aisance, qui s'allongent doucement. Prêt en deux écrans.</small>
+                    </button>
+                    @if (kind() === 'cycle' || live()) {
+                      <button type="button" class="opt card-opt" role="radio" [class.active]="way() === 'ai'" [attr.aria-checked]="way() === 'ai'" (click)="way.set('ai')">
+                        <span><b>Avec une IA</b></span>
+                        <small class="muted">RunStat prépare un texte à donner à l'IA de ton choix, puis tu importes sa réponse.</small>
+                      </button>
+                    }
+                  </div>
+                }
+              }
+              @case ('jours') {
+                <p class="q">Quels jours peux-tu courir ?</p>
+                <div class="field">
+                  <div class="chips" role="group" aria-label="Jours où tu peux courir">
+                    @for (d of weekdays; track $index) {
+                      <button type="button" class="chip" [class.active]="days().includes($index)" [attr.aria-pressed]="days().includes($index)" (click)="toggle(days, $index)">{{ d.slice(0, 3) }}</button>
+                    }
+                  </div>
+                  <span class="hint">{{ days().length === 1 ? 'Choisis au moins deux jours.' : 'Aucun choisi : RunStat espace les séances au mieux.' }}</span>
+                </div>
+                <label class="check">
+                  <input type="checkbox" [checked]="sore()" (change)="sore.set($any($event.target).checked)" />
+                  <span>J'ai une gêne, ou je reviens de blessure <small class="muted">Le plan part plus bas et reste tout en douceur.</small></span>
+                </label>
+              }
+              @case ('apercu') {
+                @if (simple(); as p) {
+                  @if (p.sessions.length) {
+                    <p class="q">Ton plan, semaine par semaine</p>
+                    <p class="muted small">Tout se court en aisance : tu dois pouvoir parler.{{ previewWeeks().length > 3 ? ' Une semaine sur quatre est plus légère.' : '' }}</p>
+                  }
+                  @for (n of simpleNotes(); track n) {
+                    <p class="alert warn">{{ n }}</p>
+                  }
+                  @if (replaced(); as n) {
+                    <p class="alert">En l'enregistrant, tu remplaces {{ n > 1 ? 'les ' + n + ' séances' : 'la séance' }} de ton plan actuel à partir du {{ longDay(p.sessions[0].date) }}.</p>
+                  }
+                  @for (w of previewWeeks(); track w.start) {
+                    <details class="week" [open]="$first">
+                      <summary>Semaine {{ $index + 1 }} <span class="muted">{{ w.line }}</span></summary>
+                      <ul class="list small">
+                        @for (s of w.sessions; track s.day) {
+                          <li><b>{{ s.day }}</b> : {{ s.name }} <span class="muted">{{ s.line }}</span></li>
+                        }
+                      </ul>
+                    </details>
+                  }
+                }
+                @if (error(); as err) {
+                  <p class="alert warn" role="alert">{{ err }}</p>
+                }
+              }
               @case ('but') {
                 <p class="q">Quel est ton but pour ce cycle ?</p>
                 <div class="options" role="radiogroup" aria-label="But du cycle">
@@ -122,7 +195,7 @@ const read = (k: string) => {
                 </div>
                 <label class="field">Début
                   <input type="date" [value]="start()" (change)="start.set($any($event.target).value || start())" />
-                  <span class="hint">Jusqu'au {{ lastDay() }}.{{ corosReady() ? ' Pour l’envoyer dans COROS, le cycle doit commencer dans les 14 jours.' : '' }}</span>
+                  <span class="hint">Jusqu'au {{ longDay(lastDay()) }}.{{ corosReady() ? ' Pour l’envoyer dans COROS, le cycle doit commencer dans les 14 jours.' : '' }}</span>
                 </label>
                 <div class="field">Test chronométré la dernière semaine
                   <div class="chips" role="group" aria-label="Test de fin de cycle">
@@ -182,6 +255,9 @@ const read = (k: string) => {
                     </button>
                   }
                 </div>
+                @if (volumeWarning(); as w) {
+                  <p class="alert warn">{{ w }}</p>
+                }
               }
               @case ('seances') {
                 <p class="q">Combien de séances de course par semaine ?</p>
@@ -211,6 +287,9 @@ const read = (k: string) => {
                     }
                   </div>
                 </div>
+                @if (loadWarning(); as w) {
+                  <p class="alert warn">{{ w }}</p>
+                }
                 @if (sessionsWarning(); as w) {
                   <p class="alert">{{ w }}</p>
                 }
@@ -281,13 +360,20 @@ const read = (k: string) => {
                   </button>
                 </div>
                 @if (live(); as e) {
-                  @if (e.probability !== null) {
+                  @if (e.probability !== null && !sci.pause()) {
                     @let p = e.withoutPlan?.probability ?? e.probability;
                     <p class="muted small">{{ e.goal.targetSec ? 'Objectif' : 'Barrière' }} {{ clock(e.goal.targetSec ?? e.goal.cutoffSec!) }} : {{ num(p! * 100) }} % de chances si tu continues comme ces 4 dernières semaines.
-                      {{ advisedAmbitious() ? 'Le mode ambitieux t’aide à combler l’écart.' : 'Le mode normal suffit pour le tenir.' }}</p>
+                      @if (p! < 0.5) {
+                        {{ e.goal.targetSec ? 'C’est ton chrono qui est ambitieux : t’entraîner plus dur ne comble pas l’écart et augmente le risque de blessure. Un chrono plus réaliste : ' + clock(realistic(e)) + ' (à changer dans l’objectif).' : 'Un entraînement régulier et prudent t’aidera plus qu’un plan plus dur.' }}
+                      } @else {
+                        Le mode normal suffit pour le tenir.
+                      }</p>
                   }
                 } @else {
-                  <p class="muted small">{{ advisedAmbitious() ? 'Pour gagner en vitesse, le mode ambitieux est conseillé.' : 'Pour ce but, le mode normal est conseillé.' }}</p>
+                  <p class="muted small">{{ advisedAmbitious() ? 'Pour gagner en vitesse, le mode ambitieux est conseillé.' : 'Le mode normal est conseillé.' }}</p>
+                }
+                @if (ambitiousWarning(); as w) {
+                  <p class="alert warn">{{ w }}</p>
                 }
               }
               @case ('renfo') {
@@ -369,8 +455,10 @@ const read = (k: string) => {
               @if (canCopy) {
                 <button type="button" class="btn primary act" (click)="copy()"><app-icon name="copy" />Copier</button>
               }
-            } @else {
-              <button type="submit" class="btn primary" [disabled]="entries.saving()">Suivant</button>
+            } @else if (step() === 'apercu') {
+              <button type="submit" class="btn primary" [disabled]="entries.saving() || !simple()?.sessions?.length">{{ entries.saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+            } @else if (step() !== 'choix' || simpleOffered()) {
+              <button type="submit" class="btn primary" [disabled]="entries.saving() || (step() === 'jours' && days().length === 1)">Suivant</button>
             }
           </footer>
         </form>
@@ -390,6 +478,10 @@ const read = (k: string) => {
     .add { justify-self: start; }
     .alert { margin: 0; padding: 0.55rem 0.7rem; border-radius: var(--radius-s); background: var(--surface-2); border-left: 3px solid var(--border); font-size: var(--fs-m); line-height: 1.4; }
     .alert.warn { border-left-color: var(--warning); }
+    .week { border-top: 1px solid var(--border); }
+    .week summary { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6rem; font-weight: 600; font-size: var(--fs-m); cursor: pointer; }
+    .week summary .muted { font-weight: 400; }
+    .week .list { padding-bottom: 0.7rem; line-height: 1.45; }
     .options { display: grid; gap: 0.45rem; }
     .opt {
       display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; min-height: 48px; padding: 0.6rem 0.85rem;
@@ -431,7 +523,7 @@ const read = (k: string) => {
 export class PlanWizardComponent {
   protected readonly ai = inject(AiExportService);
   protected readonly entries = inject(EntriesService);
-  private readonly sci = inject(ScienceService);
+  protected readonly sci = inject(ScienceService);
   private readonly data = inject(DataService);
   private readonly sync = inject(SyncService);
   /** COROS connecté : ses limites (16 semaines, envoi) valent d'être dites */
@@ -476,9 +568,27 @@ export class PlanWizardComponent {
   protected readonly active = signal(false);
   /** Objectif ouvert : relu dans les évaluations à jour (un objectif secondaire ajouté change tout) */
   private readonly goalId = signal<string | null>(null);
-  private readonly ev = signal<GoalEvaluation | null>(null);
-  protected readonly live = computed(() => (this.kind() === 'goal' ? (this.sci.evaluation(this.goalId() ?? '')() ?? this.ev()) : null));
-  protected readonly steps = computed(() => (this.kind() === 'cycle' ? CYCLE_STEPS : GOAL_STEPS));
+  protected readonly live = computed(() => (this.kind() === 'goal' ? this.sci.evaluation(this.goalId() ?? '')() : null));
+  private readonly goal = computed(() => (this.kind() === 'goal' ? (this.data.data()?.goals?.find((g) => g.id === this.goalId()) ?? null) : null));
+  /** Le plan simple de RunStat couvre ce cas (jamais pendant une pause) */
+  protected readonly simpleOffered = computed(() => {
+    const g = this.goal();
+    if (!this.entries.available() || this.sci.pause() || (this.kind() === 'goal' && !g)) return false;
+    return simpleCovers(g ? { goal: g, goals: this.data.data()?.goals ?? [] } : { cycle: { focus: this.focus() } }, this.data.activities(), isoDay(this.today));
+  });
+  /** Pourquoi il n'est pas proposé, dit une fois, sur le premier écran après le but */
+  protected readonly refusal = computed(() => {
+    if (this.simpleOffered() || !this.entries.available() || this.index() !== (this.kind() === 'cycle' ? 1 : 0)) return null;
+    return this.sci.pause() ? 'Tu es en pause : le plan simple de RunStat se fera quand tu reprendras.' : SIMPLE_REFUSAL;
+  });
+  protected readonly way = signal<'simple' | 'ai'>('simple');
+  protected readonly steps = computed<StepDef[]>(() => {
+    const cycle = this.kind() === 'cycle';
+    const ai = cycle ? COMMON : GOAL_STEPS;
+    const rest = this.simpleOffered() ? [CHOICE, ...(this.way() === 'simple' ? SIMPLE_STEPS : ai)]
+      : cycle || this.live() ? ai : [CHOICE]; // ni plan simple, ni évaluation à donner à une IA
+    return cycle ? [AIM, ...rest] : rest;
+  });
   protected readonly index = signal(0);
   protected readonly step = computed(() => this.steps()[this.index()].id);
 
@@ -489,9 +599,11 @@ export class PlanWizardComponent {
   protected readonly start = signal('');
   protected readonly testKm = signal<number | null>(10);
   private readonly previous = signal<string | null>(null);
+  /** « 14 février 2027 » */
+  protected longDay = (iso: string) => (iso ? parseDay(iso).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '');
   protected readonly lastDay = computed(() => (this.start() ? isoDay(addDays(parseDay(this.start()), this.weeks() * 7 - 1)) : ''));
   private readonly cycle = computed(() => this.sci.cycles().find((c) => c.id === this.cycleKey()) ?? null);
-  protected readonly heading = computed(() => (this.kind() === 'cycle' ? cycleName(this.focus(), this.start() || isoDay(this.today)) : `Plan pour ${this.live()?.goal.name ?? ''}`));
+  protected readonly heading = computed(() => (this.kind() === 'cycle' ? cycleName(this.focus(), this.start() || isoDay(this.today)) : `Plan pour ${this.goal()?.name ?? ''}`));
   protected readonly error = signal<string | null>(null);
   protected readonly status = signal<string | null>(null);
 
@@ -553,9 +665,32 @@ export class PlanWizardComponent {
   private readonly chosenBand = computed<VolumeBand | null>(() => this.bands()[this.band() ?? this.recommendedBand()] ?? null);
   protected readonly recommendedCount = computed(() => {
     const b = this.chosenBand();
-    return recommendedSessions(b ? (b.max ?? b.min + 20) - 10 : this.recommended());
+    return recommendedSessions(b ? (b.max === null ? b.min + 10 : (b.min + b.max) / 2) : this.recommended(), this.weeklySessions());
   });
-  protected readonly advisedAmbitious = computed(() => (this.kind() === 'cycle' ? this.focus() === 'speed' : ambitiousAdvised(this.live()?.withoutPlan?.probability ?? this.live()?.probability ?? null)));
+  protected readonly advisedAmbitious = computed(() => this.ambitiousFor(this.kind() === 'cycle' && this.focus() === 'speed'));
+  private ambitiousFor = (speedCycle: boolean) => ambitiousAdvised(speedCycle, this.weekly(), this.recentPain());
+  private readonly weeklySessions = computed(() => currentSessions(this.data.activities(), this.today));
+  private readonly recentPain = computed(() => recentPains(this.data.activities(), this.today).length > 0);
+  /** Gênes notées ces 60 derniers jours : préremplissent le récapitulatif */
+  private readonly painText = computed(() => painSummary(this.data.activities(), this.today));
+  protected realistic = (e: GoalEvaluation) => realisticTime(e.withoutPlan?.predicted ?? e.predicted);
+
+  /** Choix nettement au-dessus de ce que tu fais et du conseil */
+  protected readonly volumeWarning = computed(() => {
+    const b = this.band() === null ? null : this.bands()[this.band()!];
+    if (!b || b.min <= Math.max(this.recommended(), this.weekly()) * 1.1) return null;
+    return `C'est beaucoup face à tes ${num(this.weekly())} km par semaine d'aujourd'hui : le risque de blessure monte vite. Vise plutôt ≈ ${num(this.recommended())} km.`;
+  });
+  protected readonly loadWarning = computed(() => {
+    const now = this.weeklySessions(), max = Math.max(0, ...this.sessions());
+    if (max <= Math.max(2, now + 1)) return null;
+    return now ? `Tu cours ${now} fois par semaine en ce moment : ajoute une séance à la fois, pas plus.` : 'Tu ne cours presque pas en ce moment : commence par deux séances par semaine.';
+  });
+  protected readonly ambitiousWarning = computed(() => {
+    if (this.mode() !== 'ambitious') return null;
+    if (this.recentPain()) return 'Tu as noté une gêne ces deux derniers mois : reste en mode normal.';
+    return this.weekly() < AMBITIOUS_MIN_KM ? `À ${num(this.weekly())} km par semaine, le volume d'abord : le mode normal te fera plus progresser.` : null;
+  });
 
   /** Objectifs à venir avant celui-ci, sauf ceux qui préparent un autre objectif principal ou en ont eux-mêmes */
   protected readonly candidates = computed(() => {
@@ -606,7 +741,8 @@ export class PlanWizardComponent {
       mode: this.mode(),
       strength: this.strength(),
       vision: this.vision(),
-      injuries: this.injuries(),
+      // Sans la santé, les gênes notées dans RunStat ne sortent pas ; ce que tu as écrit toi-même, oui
+      injuries: !this.health() && this.injuries() === this.painText() ? '' : this.injuries(),
       terrain: this.terrain(),
       secondaries: this.secondaries(),
       checks: this.checks(),
@@ -647,30 +783,98 @@ export class PlanWizardComponent {
     return parts.filter(Boolean).join(' · ');
   });
 
-  open(e: GoalEvaluation): void {
+  // --- Plan simple, fait ici ------------------------------------------------
+
+  protected readonly sore = signal(false);
+  private readonly plan = computed(() => (this.kind() === 'cycle' ? this.cycle()?.plan : this.goal()?.plan) ?? null);
+  protected readonly simple = computed(() => {
+    const today = isoDay(this.today);
+    const c = this.kind() === 'cycle' ? this.cycle() : null;
+    const g = c ? cycleTest(c, this.data.data()?.goals ?? []) : this.goal();
+    if (this.step() !== 'apercu' || (!c && !g)) return null;
+    const acts = this.data.activities();
+    return simplePlan({
+      today,
+      start: c ? (c.start > today ? c.start : today) : nextMonday(this.today),
+      end: c ? cycleLastDay(c) : g!.date,
+      race: g ? { name: g.name, km: g.distanceKm, timed: !!g.targetSec } : null,
+      restart: c?.focus === 'restart',
+      acts,
+      days: this.days(),
+      easyPace: this.sci.loadRates().easyPace,
+      sore: this.sore(),
+      stopDays: this.sci.comeback()?.days ?? null,
+      calmUntil: currentRecovery(acts, this.sci.types(), this.data.data()?.goals ?? [], today)?.until,
+    });
+  });
+  protected readonly simpleNotes = computed(() => {
+    const p = this.simple();
+    if (!p) return [];
+    const e = this.live();
+    const alerts = this.sci.planAlerts(p.sessions.map((s) => toPlanned(s, this.sci.loadRates())), this.goal());
+    return [
+      ...p.notes,
+      // Le chrono reste le choix de la personne : on dit seulement qu'il est loin
+      ...(p.ready && e?.goal.targetSec && e.probability !== null && e.probability < 0.3
+        ? [`Ton chrono visé est loin de ton niveau d'aujourd'hui, et le plan ne force pas pour l'atteindre. Plus réaliste : ${clock(this.realistic(e))}, à changer dans l'objectif.`] : []),
+      ...alerts.map((a) => `${a.title}. ${a.text}`),
+    ];
+  });
+  protected readonly previewWeeks = computed(() => {
+    const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
+    return planWeeks(this.simple()?.sessions ?? [], this.sci.loadRates()).map((w) => {
+      const runs = w.sessions.filter((s) => s.kind !== 'race');
+      const min = runs.reduce((t, s) => t + (s.durationMin ?? 0), 0);
+      return {
+        start: w.start,
+        line: [runs.length ? `${runs.length} séance${runs.length > 1 ? 's' : ''}, ${min} min` : null, w.phase === 'Semaine légère' ? 'plus légère' : null, runs.length < w.sessions.length ? 'le jour J' : null].filter(Boolean).join(' · '),
+        sessions: w.sessions.map((s) => ({ day: day.format(parseDay(s.date)), name: s.name, line: s.kind === 'race' ? `${num(s.distanceKm!, s.distanceKm! % 1 ? 1 : 0)} km` : withWork(`${s.durationMin} min`, s) })),
+      };
+    });
+  });
+  /** Séances du plan actuel que celui-ci remplace */
+  protected readonly replaced = computed(() => {
+    const first = this.simple()?.sessions[0]?.date;
+    return first ? (this.plan()?.sessions.filter((s) => s.date >= first).length ?? 0) : 0;
+  });
+
+  private async saveSimple(): Promise<void> {
+    const sessions = this.simple()?.sessions;
+    const id = this.kind() === 'cycle' ? this.cycleKey() : this.goalId();
+    if (!sessions?.length || !id) return;
+    const old = this.plan();
+    this.error.set(null);
+    try {
+      await this.entries.savePlan(mergePlan(old && { ...old, sessions: old.sessions.filter((s) => s.date < sessions[0].date) }, id, sessions));
+      this.close();
+    } catch (e) {
+      this.error.set(errorList(e).join(' ; '));
+    }
+  }
+
+  open(goal: Goal): void {
     this.kind.set('goal');
-    this.ev.set(e);
-    this.goalId.set(e.goal.id);
-    this.restore(e.goal.id, ambitiousAdvised(e.withoutPlan?.probability ?? e.probability));
+    this.goalId.set(goal.id);
+    this.restore(goal.id, false);
   }
 
   /** Cycle sans course : `cycle` à modifier, ou null pour un nouveau ; `previous` : cycle dont il prend la suite */
-  openCycle(cycle: Cycle | null, { previous }: { previous?: string } = {}): void {
+  openCycle(cycle: Cycle | null, { previous, focus: wanted }: { previous?: string; focus?: CycleFocus } = {}): void {
     this.kind.set('cycle');
-    this.ev.set(null);
     this.goalId.set(null);
     this.cycleKey.set(cycle?.id ?? null);
     const goals = this.data.data()?.goals ?? [];
     const prev = previous ? this.sci.cycles().find((c) => c.id === previous) : null;
     // Un cycle suivant commence le lendemain du précédent (ou au prochain lundi s'il est déjà passé)
     const after = prev ? isoDay(addDays(parseDay(this.sci.cycleState(prev).end), 1)) : null;
-    const focus = cycle?.focus ?? prev?.focus ?? 'endurance';
+    // Après un arrêt de deux semaines ou plus, reprendre d'abord
+    const focus = cycle?.focus ?? wanted ?? (this.sci.comeback() || this.sci.pause() ? 'restart' : (prev?.focus ?? 'endurance'));
     this.focus.set(focus);
     this.weeks.set(cycle?.weeks ?? FOCUS[focus].weeks);
-    this.start.set(cycle?.start ?? (after && after >= isoDay(this.today) ? after : nextMonday(this.today)));
+    this.start.set(cycle?.start ?? (after && after >= isoDay(this.today) ? after : wanted === 'restart' ? isoDay(this.today) : nextMonday(this.today)));
     this.testKm.set(cycle ? (cycleTest(cycle, goals)?.distanceKm ?? null) : FOCUS[focus].testKm);
     this.previous.set(cycle?.previous ?? previous ?? null);
-    this.restore(cycle?.id ?? 'nouveau-cycle', focus === 'speed');
+    this.restore(cycle?.id ?? 'nouveau-cycle', this.ambitiousFor(focus === 'speed'));
   }
 
   private restore(key: string, ambitious: boolean): void {
@@ -682,7 +886,10 @@ export class PlanWizardComponent {
     this.mode.set(s.mode ?? (ambitious ? 'ambitious' : 'normal'));
     this.strength.set(s.strength ?? null);
     this.vision.set(s.vision ?? '');
-    this.injuries.set(s.injuries ?? '');
+    this.injuries.set(s.injuries || this.painText());
+    this.way.set('simple');
+    const since = isoDay(addDays(this.today, -RECENT_PAIN_DAYS));
+    this.sore.set(this.recentPain() || injuriesOf(this.data.data()?.pauses ?? []).some((p) => !p.until || p.until >= since));
     this.index.set(0);
     this.error.set(null);
     this.status.set(null);
@@ -693,7 +900,6 @@ export class PlanWizardComponent {
 
   protected closed(): void {
     this.active.set(false);
-    this.ev.set(null);
   }
 
   /** Change de but : durée et test conseillés pour ce but */
@@ -702,7 +908,7 @@ export class PlanWizardComponent {
     if (!this.cycle()) {
       this.weeks.set(FOCUS[f].weeks);
       this.testKm.set(FOCUS[f].testKm);
-      this.mode.set(f === 'speed' ? 'ambitious' : 'normal');
+      this.mode.set(this.ambitiousFor(f === 'speed') ? 'ambitious' : 'normal');
     }
   }
 
@@ -712,6 +918,8 @@ export class PlanWizardComponent {
   }
 
   protected async next(): Promise<void> {
+    if (this.step() === 'apercu') return this.saveSimple();
+    if (this.step() === 'jours' && this.days().length === 1) return;
     if (this.step() === 'but' && !(await this.saveCycle())) return;
     this.save();
     if (this.step() === 'seances' && !this.sessions().length) this.sessions.set([this.recommendedCount()]);
@@ -800,7 +1008,8 @@ export class PlanWizardComponent {
       mode: this.mode(),
       strength: this.strength(),
       vision: this.vision(),
-      injuries: this.injuries(),
+      // Le texte prérempli n'est pas gardé : il suit les gênes notées
+      injuries: this.injuries() === this.painText() ? '' : this.injuries(),
     });
   }
 

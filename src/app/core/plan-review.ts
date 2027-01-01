@@ -102,7 +102,7 @@ const fr = (x: number, d = 0) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleStr
 const isRunning = (m: SessionMatch) => m.kind !== 'strength' && m.kind !== 'other';
 const isDone = (m: SessionMatch) => m.state === 'done' || m.state === 'adapted';
 /** Échue : la date est passée (une séance « en retard » de la semaine en cours, ou pas encore synchronisée, ne l'est pas) */
-const isDue = (m: SessionMatch, to: string) => m.date <= to && !['upcoming', 'late', 'unsynced'].includes(m.state);
+const isDue = (m: SessionMatch, to: string) => m.date <= to && !['upcoming', 'late', 'unsynced', 'paused'].includes(m.state);
 const HARD_TYPES: SessionType[] = ['interval', 'tempo', 'race', 'long'];
 const HILL_NAME = /c[oô]tes?\b|hill|mont[ée]es?|d[ée]nivel/i;
 const FATIGUE = /fatigu|cr[eè]v|[ée]puis|malade|douleur|bless|gêne|gene|lourd/i;
@@ -119,9 +119,9 @@ export function planReview(i: ReviewInput): PlanReview {
   const runsOf = (m: SessionMatch) => m.runs.map((id) => byId.get(id)).filter((a): a is Activity => !!a);
 
   // Prévu jusqu'au dernier jour jugé, face au fait ; la séance du jour pas encore faite ne compte pas
-  const plannedSoFar = sessions.filter((m) => m.date <= to && !(m.date === i.today && m.state === 'upcoming'));
+  const plannedSoFar = sessions.filter((m) => m.date <= to && m.state !== 'paused' && !(m.date === i.today && m.state === 'upcoming'));
   const plannedKm = (list: SessionMatch[]) =>
-    list.filter(isRunning).reduce((t, m) => {
+    list.filter((m) => isRunning(m) && m.state !== 'paused').reduce((t, m) => {
       const p = i.calendar.get(m.key);
       return t + (p?.distanceKm ?? (p?.durationSec ? p.durationSec / i.easyPace : 0));
     }, 0);
@@ -189,17 +189,20 @@ export function planReview(i: ReviewInput): PlanReview {
     break;
   }
 
-  // Séance manquée après une semaine chargée, ou pour fatigue
+  // Séance manquée après une semaine chargée, ou pour fatigue ou douleur (sans invoquer la charge si elle n'y est pour rien)
   for (const m of due.filter((m) => m.state === 'missed' || m.state === 'skipped')) {
     const before = isoDay(addDays(parseDay(m.date), -7));
     const prev = (d: string) => d >= before && d < m.date;
     const doneKm = i.acts.filter((a) => prev(day(a))).reduce((t, a) => t + a.distanceKm, 0);
     const planKm = plannedKm(i.match.sessions.filter((s) => prev(s.date)));
     const tired = m.reason && FATIGUE.test(m.reason);
-    if (tired || (planKm >= 10 && doneKm >= 1.2 * planKm)) {
-      const proof = (why: string) => `${m.name} du ${when(m.date)}${why}, après ${fr(doneKm)} km sur ${fr(planKm)} prévus les 7 jours d'avant`;
+    const loaded = planKm >= 10 && doneKm >= 1.2 * planKm;
+    if (tired || loaded) {
+      const after = loaded ? `, après ${fr(doneKm)} km sur ${fr(planKm)} prévus les 7 jours d'avant` : '';
+      const proof = (why: string) => `${m.name} du ${when(m.date)}${why}${after}`;
       fix.push({
-        rank: 4, id: 'missed-after-load', text: 'Séance manquée après une semaine chargée : allège la semaine d\'avant',
+        rank: 4, id: 'missed-after-load',
+        text: loaded ? 'Séance manquée après une semaine chargée : allège la semaine d\'avant' : m.state === 'skipped' ? 'Séance passée' : 'Séance non faite',
         ...(tired ? { proof: proof(` (« ${m.reason} »)`), proofNoReason: proof('') } : { proof: proof('') }),
       });
       break;
@@ -237,7 +240,7 @@ export function planReview(i: ReviewInput): PlanReview {
   }
   const fade = worst as { m: SessionMatch; drop: number } | null;
   if (fade) {
-    fix.push({ rank: 7, id: 'reps-fade', text: 'Des fractions qui s\'effondrent en fin de séance', proof: `${fade.m.name} du ${when(fade.m.date)} : la dernière ${fr(100 * fade.drop)} % plus lente que les premières` });
+    fix.push({ rank: 7, id: 'reps-fade', text: 'Les dernières fractions un peu plus lentes', proof: `${fade.m.name} du ${when(fade.m.date)} : la dernière ${fr(100 * fade.drop)} % plus lente que les premières` });
   } else if (measured >= 2) {
     keep.push({ rank: 4, id: 'reps-held', text: 'Fractions tenues jusqu\'au bout', proof: `${measured} séance${measured > 1 ? 's' : ''} sans baisse en fin de séance` });
   }

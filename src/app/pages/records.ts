@@ -154,7 +154,7 @@ const EFFORT_LABELS: Record<number, string> = {
         Temps mesurés sur la distance GPS de la montre, souvent 0,5 à 1 % trop longue en course : sur une course officielle,
         le passage est donc un peu flatteur par rapport au temps puce. {{ fitCount() }} sorties sur {{ total() }} ont leur
         fichier FIT{{ fitCount() < total() ? ' (les autres arrivent à 50 par jour)' : '' }} ; sans FIT, seuls comptent le
-        meilleur km Coros et l'allure moyenne d'une sortie de la distance (jusqu'à +5 %).
+        meilleur km de la montre et l'allure moyenne d'une sortie de la distance (jusqu'à +5 %).
       </p>
       }
     </section>
@@ -217,8 +217,8 @@ const EFFORT_LABELS: Record<number, string> = {
 })
 export class RecordsPage {
   protected readonly subtabs: SubTab[] = [
-    { id: 'sorties', label: 'Sorties' },
     { id: 'segments', label: 'Segments' },
+    { id: 'sorties', label: 'Sorties' },
     { id: 'annees', label: 'Par année' },
   ];
 
@@ -260,7 +260,7 @@ export class RecordsPage {
   );
   protected sourceLabel = (r: Effort & { activity: Activity }) =>
     r.source === 'segment' ? ` · sur ${num(r.activity.distanceKm, 1)} km`
-      : r.source === 'coros' ? ' · meilleur km Coros'
+      : r.source === 'coros' ? ' · meilleur km de la montre'
       : r.source === 'moyenne' ? ' · allure moyenne (sans FIT)'
       : '';
 

@@ -100,7 +100,7 @@ export class HighlightsComponent {
 
     const s = streaks(acts, this.today());
     if (s.longest > 1 && s.longestEnd) {
-      out.push({ icon: 'flame', label: 'Plus longue série', value: `${s.longest} jours`, detail: `d'affilée, jusqu'au ${day(s.longestEnd)}` });
+      out.push({ icon: 'flame', label: 'Plus longue série', value: `${s.longest} jour${s.longest > 1 ? 's' : ''}`, detail: `d'affilée, jusqu'au ${day(s.longestEnd)}` });
     }
     return out;
   });

@@ -155,7 +155,7 @@ export const ANALYSES: Analysis[] = [
   { id: 'classements-officiels', label: 'Classements officiels', topic: 'classements' },
   { id: 'bareme', label: 'Barème FFA complet', topic: 'classements' },
 
-  { id: 'records', label: 'Records personnels', topic: 'records' },
+  { id: 'records', label: 'Records personnels', topic: 'records', onglet: 'sorties' },
   { id: 'segments', label: 'Meilleurs efforts par segment', topic: 'records', onglet: 'segments' },
   { id: 'annees', label: 'Records année par année', topic: 'records', onglet: 'annees' },
   { id: 'profil-habitudes', label: 'Ton profil d\'habitudes', topic: 'habitudes' },

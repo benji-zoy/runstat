@@ -40,7 +40,7 @@ export function topPct(rank: number | null, count: number | null): number | null
         reprise par MyDataRun. Classements : relevés sur la page de résultats officielle de chaque course (seuls les
         effectifs sont gardés). Le « Top X % » se lit sur les arrivants de ta course, pas sur toute la France.
         <b class="txt">À recopier</b> : chronométreurs qui interdisent les robots (Chrono-Start, TimeTo) ; ouvre le lien et
-        reporte rang et effectifs avec « Saisir » (ou dans <code>data-raw/results/&lt;id&gt;.json</code>, puis <code>npm run data</code>).</p>
+        reporte rang et effectifs avec « Saisir ».</p>
       </details>
 
       @if (best().length) {

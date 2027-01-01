@@ -4,6 +4,7 @@ import { freshWords, nameInWords, stepsInWords, withWork } from './plain-words';
 
 describe('stepsInWords', () => {
   it.each([
+    ["8×(2' Z2 / 1' Z1)", '8 fois 2 min facile, 1 min de marche'],
     ["5×(600 m Z5 / 4' Z1)", '5 fois 600 m vite, 4 min de récupération'],
     ["20' Z2 + 6×(1000 m @ 4:15-4:25 / 2' Z1) + 10' Z1", '6 fois 1000 m entre 4:15 et 4:25 /km, 2 min de récupération'],
     ["15' Z2 + 3×(8' @ 4:20/km / 1'30 Z1) + 15' Z2", '3 fois 8 min à 4:20 /km, 1 min 30 de récupération'],
@@ -39,5 +40,5 @@ it('ligne d’une séance : le travail, sans répéter le nom ni dire un footing
 });
 
 it('chaque état de fraîcheur a ses mots', () => {
-  for (const tsb of [20, 10, 0, -20, -40]) expect(freshWords(freshnessState(tsb))).not.toBe(freshnessState(tsb).text);
+  for (const tsb of [30, 10, 0, -20, -40]) expect(freshWords(freshnessState(tsb))).not.toBe(freshnessState(tsb).text);
 });

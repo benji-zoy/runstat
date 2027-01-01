@@ -10,11 +10,8 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { usePageTitle } from '../core/page-title';
-import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, cycleTarget, goalTarget, hardNeighbour, planSessionByKey } from '../core/plan';
-import { STATE_LABELS, planWeekNumber, planWeekStarts, plannedBlocks, sessionAt, sessionLight, sessionLink, withLink, withoutLinks } from '../core/plan-view';
-import { healthNow, hrvStatus, readinessFor, rhrStatus, sleepDebt } from '../core/health';
-import { freshnessState, pmc } from '../core/insights';
-import { dataAge } from '../core/freshness';
+import { COROS_ONLY_NOTE, PLAN_KIND_LABELS, PlanTarget, hardNeighbour, planSessionByKey } from '../core/plan';
+import { STATE_LABELS, planWeekNumber, planWeekStarts, plannedBlocks, sessionAt, sessionLink, withLink, withoutLinks } from '../core/plan-view';
 import { SessionFormComponent } from '../ui/forms/session-form';
 import { clock, duration, num, pace } from '../core/format';
 import { addDays, isoDay, parseDay } from '../core/stats';
@@ -22,6 +19,7 @@ import { Activity } from '../core/models';
 import { IconComponent } from '../ui/icon';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
+import { WatchSheetComponent } from '../ui/watch-sheet';
 import { LinkDialogComponent } from '../ui/forms/link-dialog';
 import { errorList } from '../ui/forms/form-dialog';
 
@@ -34,7 +32,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
  */
 @Component({
   selector: 'app-session',
-  imports: [RouterLink, IconComponent, PlanBlocksComponent, SessionHintsComponent, LinkDialogComponent, SessionFormComponent],
+  imports: [RouterLink, IconComponent, PlanBlocksComponent, SessionHintsComponent, LinkDialogComponent, SessionFormComponent, WatchSheetComponent],
   template: `
     <button type="button" class="back" (click)="back()"><app-icon name="back" />Retour</button>
     <app-link-dialog #links />
@@ -90,6 +88,8 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
           </section>
         }
       }
+
+      @if (watch(); as w) { <app-watch-sheet [session]="w" /> }
 
       @if (entries.available()) {
         <div class="row-actions">
@@ -216,7 +216,7 @@ export class SessionPage {
   protected readonly target = computed<PlanTarget | null>(() => {
     const s = this.session();
     if (!s) return null;
-    const targets = [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)];
+    const targets = this.sci.planTargets();
     return targets.find((t) => planSessionByKey(t, s.key)) ?? null;
   });
   protected readonly corosNote = COROS_ONLY_NOTE;
@@ -273,34 +273,14 @@ export class SessionPage {
     const s = this.session();
     return !!s && s.state === 'upcoming' && s.date <= isoDay(addDays(this.period.today, 1));
   });
-  private readonly healthToday = computed(() => {
-    const h = this.data.data()?.health;
-    return h ? healthNow(h) : null;
-  });
-  private readonly healthStale = computed(() => {
-    const h = this.healthToday();
-    return h ? dataAge(h.date, this.period.today) : null;
-  });
-  protected readonly light = computed(() => {
-    const s = this.session();
-    if (!s || !this.lightDue() || this.healthStale()?.stale) return null;
-    const h = this.data.data()?.health;
-    const now = this.healthToday();
-    const tsb = pmc(this.data.activities(), this.period.today).at(-1)?.tsb ?? 0;
-    return sessionLight({
-      kind: s.kind,
-      fresh: freshnessState(tsb),
-      hrv: hrvStatus(now?.hrv)?.tone ?? null,
-      rhr: rhrStatus(now?.rhr)?.tone ?? null,
-      readiness: h && now ? (readinessFor(h, now.date)?.score ?? null) : null,
-      sleepAvg: h ? (sleepDebt(h, this.period.today)?.avg ?? null) : null,
-    });
-  });
+  /** Le même feu qu'Aujourd'hui, pour la nature de cette séance */
+  protected readonly light = computed(() => (this.lightDue() ? this.sci.lightFor(this.session()!.kind) : null));
   protected readonly lightNote = computed(() => {
     const s = this.session();
     if (!s || s.state !== 'upcoming') return null;
-    if (this.lightDue() && this.healthStale()?.stale) return `Données de santé ${this.healthStale()!.label ?? 'anciennes'} : synchronise pour le feu du jour.`;
-    return this.lightDue() ? null : 'Le feu (VFC, FC de repos, sommeil, fraîcheur) s’allume la veille de la séance.';
+    if (this.sci.pause()) return 'Tu es en pause : cette séance attendra ta reprise.';
+    if (!this.lightDue()) return 'Le feu (VFC, FC de repos, sommeil, fraîcheur) s’allume la veille de la séance.';
+    return this.sci.frozen() ? 'Données en retard : synchronise pour le feu du jour.' : null;
   });
   protected capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -313,6 +293,8 @@ export class SessionPage {
     const s = this.session();
     return !!s && !!this.planned() && s.kind !== 'strength' && s.kind !== 'other' && s.state === 'upcoming' && s.date >= this.today();
   });
+  /** Séance de course à venir que RunStat ne peut pas envoyer (toute source sauf COROS) */
+  protected readonly watch = computed(() => (this.sci.sources().activities !== 'coros' && this.hinted() ? this.planned() : null));
   protected readonly stepLines = computed(() => (this.planned()?.steps ?? '').split(/\s\+\s/).map((x) => x.trim()).filter(Boolean));
   protected readonly weekNumber = computed(() => {
     const m = this.sci.planMatch();

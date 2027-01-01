@@ -7,7 +7,7 @@ import { SyncService } from './sync.service';
 import { DeviceSyncService } from './device-sync.service';
 import { Activity, ActivitySource, Athlete, CorosData, Goal, HealthSource, RaceResult, TrainingPlan, Cycle } from './models';
 import type { RunnerCard, RunnerCardsFile } from '../../engine/runner-card';
-import type { RunNote, Shoe, ShoesFile } from '../../engine/journal';
+import type { CourseNamesFile, Pause, PauseFile, RunNote, Shoe, ShoesFile } from '../../engine/journal';
 import { remapPlanLinks, type PlanLinksFile } from '../../engine/plan/links';
 import { addSession, editSession, type PlanSession, type SessionPatch } from '../../engine/plan/plan';
 
@@ -149,6 +149,21 @@ export class EntriesService {
   async saveShoes(shoes: Shoe[]): Promise<void> {
     const saved = (await this.send('PUT', 'shoes', { v: 1, shoes })).saved as ShoesFile;
     this.patch((d) => ({ ...d, shoes: saved.shoes }));
+  }
+
+  /** Nom d'un parcours (`ids` : ses sorties, la première d'abord) ; vide : nom effacé */
+  async saveCourseName(ids: string[], name: string): Promise<void> {
+    const names = { ...this.store.data()?.courseNames };
+    for (const id of ids) delete names[id];
+    if (name.trim()) names[ids[0]] = name.trim();
+    const saved = (await this.send('PUT', 'course-names', { v: 1, names })).saved as CourseNamesFile;
+    this.patch((d) => ({ ...d, courseNames: saved.names }));
+  }
+
+  /** Arrêts déclarés (remplace toute la liste) */
+  async savePauses(pauses: Pause[]): Promise<void> {
+    const saved = (await this.send('PUT', 'pause', { v: 1, pauses })).saved as PauseFile;
+    this.patch((d) => ({ ...d, pauses: saved.pauses }));
   }
 
   /** Liens manuels séances prévues ↔ sorties (remplace toute la liste) : sans reconstruction, le rapprochement est calculé à l'affichage */

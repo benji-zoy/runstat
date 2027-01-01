@@ -1,4 +1,4 @@
-import { type PlanKind, type Step, type StepPart, parseSteps, targetText } from '../../engine/plan/plan';
+import { type PlanKind, type Step, type StepPart, isEasy, parseSteps, targetText } from '../../engine/plan/plan';
 import { duration } from './format';
 import type { Status } from './health';
 import type { Freshness } from './insights';
@@ -8,10 +8,10 @@ import type { Freshness } from './insights';
 const ZONE_WORDS = ['très facile', 'facile', 'à allure soutenue', 'assez vite', 'vite', 'très vite'];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function stepWords(s: Step, rest = false): string {
+function stepWords(s: Step, rest: string | null = null): string {
   const it = s.intensity;
   const size = s.target.type === 'time' && s.target.sec >= 3600 ? duration(s.target.sec) : targetText(s);
-  if (rest && (!it || (it.type === 'zone' && it.zone <= 2))) return `${size} de récupération`;
+  if (rest && (!it || (it.type === 'zone' && it.zone <= 2))) return `${size} de ${rest}`;
   if (!it) return size;
   if (it.type === 'zone') return `${size} ${ZONE_WORDS[it.zone - 1]}`;
   const say = it.type === 'pace' ? mmss : String;
@@ -21,7 +21,9 @@ function stepWords(s: Step, rest = false): string {
 
 function partWords(p: StepPart): string {
   if ('step' in p) return stepWords(p.step);
-  const list = p.steps.map((s, i) => stepWords(s, i > 0)).join(', ');
+  // Entre deux courses faciles, récupérer c'est marcher
+  const rest = p.steps.every(isEasy) ? 'marche' : 'récupération';
+  const list = p.steps.map((s, i) => stepWords(s, i > 0 ? rest : null)).join(', ');
   return `${p.repeat} fois ${p.steps.length > 2 ? `(${list})` : list}`;
 }
 

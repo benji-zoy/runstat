@@ -6,7 +6,7 @@ import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts
 import {
   CARD_ATTACKS, CARD_FORMS, CARD_GEAR, CARD_MOMENTS, CARD_SEASONS, CARD_SKIES, CARD_STAMPS, CARD_TRAITS, CARD_TYPES, type RunnerCardsFile,
 } from './runner-card.ts';
-import { LEGS, NO_SHOE, PAINS, RUN_TYPES, SHOES_MAX, SHOE_USES, type RunNote, type ShoesFile } from './journal.ts';
+import { LEGS, NO_SHOE, PAINS, PAUSES_MAX, RUN_TYPES, SHOES_MAX, SHOE_USES, type PauseFile, type RunNote, type ShoesFile, type CourseNamesFile } from './journal.ts';
 import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
@@ -106,15 +106,17 @@ function validateCourse(obj: unknown, prefix: string, errors: string[]) {
   if (!Array.isArray(ele) || ele.length < 2 || ele.length > MAX_COURSE_POINTS || ele.some((z) => typeof z !== 'number' || !(z >= -500 && z <= 9000)))
     errors.push(`${prefix}ele : 2 à ${MAX_COURSE_POINTS} altitudes (−500 à 9 000 m) attendues`);
   const length = Array.isArray(ele) && stepKm ? stepKm * (ele.length - 1) : 0;
-  let waypoints: { name: string; km: number }[] | undefined;
+  let waypoints: { name: string; km: number; cutoffSec?: number }[] | undefined;
   const wps = r.raw('waypoints');
   if (wps != null) {
     if (!Array.isArray(wps) || wps.length > 80) errors.push(`${prefix}waypoints : 80 points au plus`);
     else {
       waypoints = wps.map((w, i) => {
         const wr = reader(w, `${prefix}waypoints ${i + 1} · `, errors);
-        wr.unknown(['name', 'km']);
-        return clean({ name: wr.str('name', { required: true, max: 60 }), km: wr.num('km', { required: true, min: 0, max: Math.max(0, length + 0.5) }) });
+        wr.unknown(['name', 'km', 'cutoffSec']);
+        return clean({ name: wr.str('name', { required: true, max: 60 }), km: wr.num('km', { required: true, min: 0, max: Math.max(0, length + 0.5) }),
+          // Barrière au point : temps maximal depuis le départ
+          cutoffSec: wr.num('cutoffSec', { min: 60, max: 72 * 3600, int: true }) });
       });
     }
   }
@@ -142,7 +144,7 @@ export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
     elevLoss: r.num('elevLoss', { min: 0, max: 30000, int: true }),
     targetSec: r.num('targetSec', { min: 60, max: 72 * 3600, int: true }),
     stretchSec: r.num('stretchSec', { min: 60, max: 72 * 3600, int: true }),
-    // Barrière horaire d'un objectif « finir » : temps maximal pour finir
+    // Barrière horaire à l'arrivée : temps maximal pour finir (avec un chrono visé, sert à la marge)
     cutoffSec: r.num('cutoffSec', { min: 60, max: 72 * 3600, int: true }),
     kind: r.oneOf('kind', ['road', 'trail'], { required: true }),
     lat: r.num('lat', { min: -90, max: 90 }),
@@ -157,7 +159,6 @@ export function validateGoal(obj: unknown, prefix = '', errors: string[] = []) {
   if (goal.stretchSec != null && goal.targetSec == null) errors.push(`${prefix}stretchSec : chrono visé manquant`);
   if (goal.stretchSec != null && goal.targetSec != null && goal.stretchSec >= goal.targetSec)
     errors.push(`${prefix}stretchSec : doit être plus rapide que le chrono visé`);
-  if (goal.cutoffSec != null && goal.targetSec != null) errors.push(`${prefix}cutoffSec : réservée à un objectif « finir », sans chrono visé`);
   if ((goal.lat == null) !== (goal.lon == null)) errors.push(`${prefix}lat/lon : renseigner les deux ou aucun`);
   return goal;
 }
@@ -504,6 +505,50 @@ export function validateShoes(body: unknown): ShoesFile {
   });
   if (errors.length) throw new InvalidEntry(errors);
   return { v: 1, shoes } as ShoesFile;
+}
+
+/** Noms des parcours (data-raw/course-names.json) : la liste entière, clé = identifiant d'une sortie */
+export function validateCourseNames(body: unknown): CourseNamesFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'names']);
+  if (top.has('v') && top.raw('v') !== 1) errors.push('v : 1 attendu');
+  const raw: unknown = top.raw('names');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new InvalidEntry([...errors, 'noms attendus']);
+  const entries = Object.entries(raw);
+  if (entries.length > 500) throw new InvalidEntry(['500 noms au plus']);
+  const names = entries.map(([id, value]) => {
+    const name = typeof value === 'string' ? value.trim() : '';
+    if (!ACTIVITY_ID.test(id)) errors.push('identifiant de sortie invalide');
+    if (!name || name.length > 60 || /[<>]/.test(name)) errors.push('nom : 1 à 60 caractères, sans < ni >');
+    return [id, name] as const;
+  });
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, names: Object.fromEntries(names) };
+}
+
+/** Arrêts déclarés (data-raw/pause.json) : la liste entière, dans l'ordre, sans chevauchement ; seul le dernier peut être en cours */
+export function validatePauses(body: unknown): PauseFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'pauses']);
+  if (top.has('v') && top.raw('v') !== 1) errors.push('v : 1 attendu');
+  const list = top.raw('pauses');
+  if (!Array.isArray(list)) throw new InvalidEntry([...errors, 'liste de pauses attendue']);
+  if (list.length > PAUSES_MAX) throw new InvalidEntry([`${PAUSES_MAX} pauses au plus`]);
+  const pauses = list.map((x, i) => {
+    const p = `pause ${i + 1} · `;
+    const r = reader(x, p, errors);
+    r.unknown(['kind', 'since', 'until', 'zone']);
+    const since = r.str('since', { required: true, pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
+    const until = r.str('until', { pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
+    for (const d of [since, until]) if (d && !isRealDate(d)) errors.push(`${p}date inexistante`);
+    if (since && until && until < since) errors.push(`${p}until : avant le début`);
+    return clean({ kind: r.oneOf('kind', ['injury', 'break'] as const, { required: true }), since, until, zone: r.oneOf('zone', PAINS) });
+  });
+  for (let i = 1; i < pauses.length; i++) if (!pauses[i - 1].until || pauses[i].since <= pauses[i - 1].until) errors.push(`pause ${i + 1} · commence avant la fin de la précédente`);
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, pauses } as PauseFile;
 }
 
 /** Cartes de coureur générées (data-raw/runner-cards.json), une par année : champs connus seulement, choix de calques en liste fermée */

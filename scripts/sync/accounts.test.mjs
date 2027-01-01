@@ -246,10 +246,19 @@ test('API : note de sortie et chaussures de B (validées, cloisonnées, note vid
   const file = { v: 1, shoes: [{ id: 'tous-les-jours', name: 'Tous les jours', uses: ['daily', 'long'], startKm: 120, limitKm: 700, gear: 'Paire A', since: '2026-03-01', retired: true, until: '2026-09-01' }] };
   assert.deepEqual((await json(await put('/api/shoes', file))).body.saved, file);
   assert.deepEqual((await json(await api('tailnet', '/api/shoes', { login: 'alice@exemple.fr' }))).body, { v: 1, shoes: [] });
+  const pause = { v: 1, pauses: [{ kind: 'break', since: '2026-10-01', until: '2026-10-20' }, { kind: 'injury', since: '2026-11-11', zone: 'calf' }] };
+  assert.deepEqual((await json(await put('/api/pause', pause))).body.saved, pause);
+  assert.deepEqual((await json(await api('tailnet', '/api/pause', { login: 'alice@exemple.fr' }))).body, { v: 1, pauses: [] });
+  const [cut, hurt] = pause.pauses;
+  for (const pauses of [[hurt, cut], [cut, cut], [{ ...cut, until: '2026-09-01' }], [{ ...hurt, zone: 'coude' }], [{ ...hurt, since: '2026-02-30' }], [{ since: '2026-11-11' }]]) assert.equal((await put('/api/pause', { v: 1, pauses })).status, 400);
   // Ancien format, un seul usage : réécrit
   const { uses, ...old } = file.shoes[0];
   assert.deepEqual((await json(await put('/api/shoes', { v: 1, shoes: [{ ...old, use: 'speed' }] }))).body.saved.shoes[0].uses, ['speed']);
   for (const shoes of [[file.shoes[0], file.shoes[0]], [{ ...file.shoes[0], uses: ['plage'] }], [{ ...file.shoes[0], uses: [] }], [{ ...file.shoes[0], limitKm: 0 }], [{ ...file.shoes[0], since: 'hier' }]]) assert.equal((await put('/api/shoes', { v: 1, shoes })).status, 400);
+  const names = { v: 1, names: { 'strava:1': 'Tour du Lac' } };
+  assert.deepEqual((await json(await put('/api/course-names', names))).body.saved, names);
+  assert.deepEqual((await json(await api('tailnet', '/api/course-names', { login: 'alice@exemple.fr' }))).body, { v: 1, names: {} });
+  for (const bad of [{ a: 'x'.repeat(61) }, { a: '<b>' }, { a: ' ' }, { 'a b': 'x' }]) assert.equal((await put('/api/course-names', { v: 1, names: bad })).status, 400);
 });
 
 test('API : plan importé de B (écriture cloisonnée, suppression, envoi COROS en file)', async () => {
@@ -370,7 +379,7 @@ test('API : sur le réseau local, un nom de domaine public est refusé (DNS rebi
 
 test('API : /api/me et administration réservée au propriétaire par le tailnet', async () => {
   assert.deepEqual((await json(await api('tailnet', '/api/me', { login: 'bob@exemple.fr' }))).body,
-    { id: 'bob', name: 'Bob', role: 'member', mode: 'hosted', multi: true, admin: false, zone: 'tailnet' });
+    { id: 'bob', name: 'Bob', role: 'member', mode: 'hosted', multi: true, admin: false, zone: 'tailnet', consent: null });
   assert.equal((await json(await api('lan', '/api/me'))).body.admin, false);
   assert.equal((await json(await api('lan', '/api/me'))).body.zone, 'lan');
   assert.equal((await api('lan', '/api/admin/users')).status, 403);
@@ -406,6 +415,16 @@ test('API : /api/me et administration réservée au propriétaire par le tailnet
   // Retiré : plus d'accès (ses données restent sur le disque)
   assert.equal((await put(USERS)).status, 200);
   assert.equal((await api('tailnet', '/api/me', { login: 'dave@exemple.fr' })).status, 403);
+});
+
+test('API : accord d’un proche hébergé, daté et gardé dans son dossier ; rien pour le propriétaire', async () => {
+  const bob = { login: 'bob@exemple.fr' };
+  assert.equal((await api('tailnet', '/api/me/consent', { ...bob, method: 'POST' })).status, 204);
+  const { body } = await json(await api('tailnet', '/api/me', bob));
+  assert.match(body.consent, /^\d{4}-\d{2}-\d{2}T/);
+  assert.ok(existsSync(join(usersDir, 'bob', 'consent.json')));
+  assert.equal((await api('tailnet', '/api/me/consent', { login: 'alice@exemple.fr', method: 'POST' })).status, 404);
+  assert.equal((await json(await api('tailnet', '/api/me', { login: 'alice@exemple.fr' }))).body.consent, undefined);
 });
 
 test('API : chacun renomme son propre compte (PUT /api/me), rien d’autre', async () => {

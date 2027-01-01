@@ -73,3 +73,10 @@ it('formatSteps se relit à l’identique', () => {
     expect(parseSteps(formatSteps(parseSteps(t)!))).toEqual(parseSteps(t));
   }
 });
+
+describe('alléger sous feu rouge', () => {
+  it('une séance dure devient un footing facile', () => {
+    const r = lightenSession(plan(tempo), '2026-03-10|seuil 3 × 8 min', 360, 190, true)!;
+    expect(r.plan.sessions).toEqual([{ date: '2026-03-10', kind: 'easy', name: 'Footing facile 30 min', durationMin: 30 }]);
+  });
+});

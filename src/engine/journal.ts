@@ -9,6 +9,19 @@ export type Legs = (typeof LEGS)[number];
  */
 export const PAINS = ['foot', 'achilles', 'calf', 'shin', 'knee', 'thigh', 'hip', 'back'] as const;
 export type Pain = (typeof PAINS)[number];
+/** Arrêt déclaré (data-raw/pause.json) ; sans `until`, il est en cours */
+export interface Pause {
+  kind: 'injury' | 'break';
+  /** Premier et dernier jour de l'arrêt, compris (AAAA-MM-JJ) */
+  since: string;
+  until?: string;
+  zone?: Pain;
+}
+export const PAUSES_MAX = 200;
+export interface PauseFile {
+  v: 1;
+  pauses: Pause[];
+}
 /** Mêmes types que la classification automatique (core/science.ts) */
 export const RUN_TYPES = ['race', 'interval', 'tempo', 'long', 'trail', 'recovery', 'easy'] as const;
 export type RunType = (typeof RUN_TYPES)[number];
@@ -55,4 +68,10 @@ export const usesOf = (s: Pick<Shoe, 'uses' | 'use'>): ShoeUse[] => s.uses ?? (s
 export interface ShoesFile {
   v: 1;
   shoes: Shoe[];
+}
+
+/** Noms donnés aux parcours habituels (course-names.json), par identifiant de sortie */
+export interface CourseNamesFile {
+  v: 1;
+  names: Record<string, string>;
 }

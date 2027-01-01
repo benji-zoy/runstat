@@ -69,6 +69,10 @@ export function passOf(courses: readonly MyCourse[], id: string): { course: MyCo
   return null;
 }
 
+/** Nom d'un parcours : cherché sur toutes ses sorties, il survit à un passage plus ancien ajouté après coup */
+export const courseName = (c: MyCourse, names: Record<string, string> | undefined): string | null =>
+  c.passes.map((p) => names?.[p.id]).find(Boolean) ?? null;
+
 /** Passage à l'allure la plus rapide (la distance mesurée varie d'un passage à l'autre : le temps seul tromperait) */
 export const bestPass = (c: MyCourse): Activity =>
   c.passes.reduce((best, p) => (p.durationSec / p.distanceKm < best.durationSec / best.distanceKm ? p : best));

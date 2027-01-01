@@ -29,6 +29,14 @@ export function dataAge(date: Date | null | undefined, today: Date): DataAge | n
   return { days, stale: days > STALE_DAYS, label: days > 1 ? `au ${shortFmt.format(date)}` : null };
 }
 
+/** Clé Garmin expirée ou qui expire dans moins de 14 jours : la phrase à afficher, sinon null */
+export function garminKeyWarning(expiresOn: string | null | undefined, today: Date): string | null {
+  if (!expiresOn) return null;
+  const end = parseDay(expiresOn);
+  if (end < today) return 'Ta clé Garmin a expiré : crées-en une autre.';
+  return daysBetween(today, end) < 14 ? `Ta clé Garmin expire le ${shortFmt.format(end)} : crées-en une autre.` : null;
+}
+
 export interface KnownInput {
   /** Dernière synchro réussie de la source d'activités (ou dernier import d'archive), horodatage ISO */
   lastSuccess?: string | null;

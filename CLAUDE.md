@@ -389,6 +389,13 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   en refait une copie champ par champ (256 Kio au plus) et le serveur ne garde que les parties cochées (une partie décochée est
   retirée aussitôt). Publiée par `FriendsService` quand son empreinte change (`runstat-carte-<compte>`, calcul 1,5 s après le chargement).
   **En clair sur le NAS** (dit dans Confidentialité) ; pas dans l'export (à faire).
+- **Accès coach** (`src/engine/social/coach.ts`, `core/coach.ts`, `ui/coach-access.ts`, `ui/coach-follow.ts`) : éteint par défaut, accordé
+  ami par ami (`/moi/partage`, fiche de l'ami), case séparée pour ressenti et gênes. `PUT|DELETE /coach/<id> { health }`, `PUT /coach-data`
+  (409 sans accord), `GET /athletes`, `GET /friends/<id>/coach` (404 sans accord). Magasin `users/social/coach.json` + `coach/<compte>.json`,
+  distinct de la carte ; fichier effacé sans accord, ressenti retiré sans accord santé ; `unlink`, `forget`, `prune` ferment l'accès ; export
+  `coach` de `club.json`. `validateCoachCard` : copie stricte (8 semaines, 14 jours passés et à venir, prochaine course ; jamais lieu, nom ni
+  identifiant de sortie, FC, VFC, sommeil, poids, texte libre, heure). Publié par `FriendsService` quand il change (au plus tard le lendemain).
+  Lecture seule ; Club › Amis › « Mes athlètes » trié par `athleteStatus` (gêne récente, puis séances non faites). Tests : `core/coach.spec.ts`.
 - Pages : Club › Amis (`pages/friends.ts` : code, QR code `ui/qr.ts` maison, versions 1 à 10, correction M, sombre sur clair `--qr-dark`
   / `--qr-light` ; lien `<appli ou adresse ts.net>club/ajouter#ami=<code>`, `pages/club-add.ts`, fragment effacé, demande au bouton),
   fiche d'un ami `/club/amis/:id` (`pages/friend.ts` : sa carte face à toutes mes données, calculées sur l'appareil, `fullCard` ; « À ancienneté égale » : l'année de pratique n de chacun côte à côte, `core/career.ts`), `Moi › Partage avec mes amis` `/moi/partage` (`pages/sharing.ts` : parties cochées et « Mes courses partagées », qui ne sont plus dans Amis ; Amis = code, ajout, demandes, une carte par ami avec ses actions : fiche, défier, retirer),
@@ -428,6 +435,9 @@ Compte supprimé (`DELETE /api/account`, `DELETE /auth/account`) ou retiré (Pro
   (jamais envoyée). Tests : `social.test.mjs`, `engine/social/challenge.spec.ts`, `core/challenges.spec.ts`, `core/friend-card.spec.ts`.
 
 ### Confidentialité, export, suppression (RGPD)
+- Altitude (Open-Meteo) : rien n'est demandé pour une sortie à `fit.altMean` ; sinon case de 0,1° (anciennes clés à 0,01° d'`elevation.json` encore lues). Sans santé cochée : ni FC de repos ni VFC, y compris dans le score Physiologie (`withoutHealth` de `matrix.ts`, aussi pour la carte d'ami). Tracé masqué : distance publiée = partie visible (`sharedDistanceKm`).
+- Proche hébergé (`member`) : écran d'accord à la première ouverture (`pages/consent.ts`, « le propriétaire peut lire tes données »), daté dans `users/<id>/consent.json` (`POST /api/me/consent`, `consent` de `GET /api/me`) ; export, suppression et Confidentialité restent accessibles. Après suppression, les caches du service worker sont vidés.
+- Compte d'un proche : inscription coupée après la passkey → `AccountService.needsSetup` (session, pas de clé, aucune sauvegarde) ramène à la phrase de passe ; phrase oubliée → code de secours puis nouvelle phrase (`changePassphrase(…, 'recovery')`) ; plus rien → `resetBackup` (`DELETE /backup`, passkey redemandée, index local oublié ; les autres appareils doivent se déconnecter puis reconnecter). Phrase retapée sans majuscules ni accents acceptée (`unwrapKey`). `ui/lost-access.ts`, `ui/server-name.ts`.
 - Page publique `/confidentialite` (`pages/privacy.ts`, les deux constructions ; liens dans le pied de page, l'accord de `/rejoindre` et
   « Mes données ») : ce qui va où selon le mode, tiers contactés, durées, droits. **À tenir à jour** quand un flux change.
 - Export (portabilité) : zip « stocké » du moteur (`src/engine/archive/zip-writer.ts`, `zipStream`, sans zip64 : 4 Gio et 65 535 fichiers
@@ -543,6 +553,8 @@ travaillées : seuil, VO₂max, durabilité, spécifique, montée, descente en t
 longue, le D+, les km et le bloc à l'allure), expérience et sorties de nuit (trail), tenue en fin de sortie longue, régularité,
 récupération. Repères proportionnés à l'objectif face au niveau (`goalDemand` : ambition = chrono probable / chrono visé, « finir » =
 0,97 ; facteur ambition⁵ borné à [0,75 ; 1,5], d'après Tanda), dits en tête de la partie Préparation.
+« Finir » un 5 ou un 10 km sur route (`justFinish`) : ni volume ni qualités, mais « Courir assez longtemps » (plus longue sortie hors marche,
+80 % du temps de course, ou ce que le plan amène), régularité à 2 sorties par semaine et récupération.
 Projection sur le calendrier : seul ce qu'il dit est projeté (volumes, durées, nuit d'après le nom ; travail lu dans les étapes d'un
 plan importé, `plannedQualities`) ; une séance sans étapes (calendrier COROS) vaut la dose type de tes séances de même nature
 (`typicalRates`), le dénivelé aussi. Chaque critère porte `explain` (ce qu'il mesure, d'où vient sa cible), affiché dans « Comment la préparation pèse sur la
@@ -567,6 +579,8 @@ d'aujourd'hui (`base`, consensus des modèles) × entraînement d'ici l'affûtag
 - `withoutPlan` : la même évaluation en `trend` (« Sans le plan : … », ce que vaut le plan) ; `safe` / `bold` : chronos à 8 chances sur 10 et
   1 sur 4 ; `levers` : chaque piste simulée seule (volume atteignable à +10 %/sem, toutes les séances clés du plan, chaque critère porté à ce
   qui est atteignable), gardée dès 1 point de confiance, 4 au plus ; leurs conseils ne sont pas répétés dans `advice`.
+  « Monter vers… » est simulé par `evaluateWhatIf` (même gain que « Et si… ? » au même volume moyen). Petit volume (< 15 km/sem) ou « finir » : ni VMA ni sauts, sortie
+  longue allongée de 15 min au plus ; gêne récente : renfo sans sauts. `planGap` : phrase quand le plan n'apporte rien, avec ce qui lui manque.
 Ajustements : fraîcheur projetée, VFC/FC repos, Hadley, nuit **simulée sur le profil** (crépuscule civil `nightWindow`, `nightCost` : +3 % roulant,
 +8 % descente raide, +2 % de 2 h à 6 h), préparation spécifique. Incertitude log-normale : dispersion des modèles ⊕ jour de course (`daySd` : 2 % sur 5 km
 → 4 % au marathon, 6 % trail, 8 % ultra) ⊕ extrapolation en ultra (4 % × ln(durée / plus longue sortie de l'année)) ⊕ projection → probabilité.
@@ -587,13 +601,23 @@ la sortie d'un objectif passé l'est toujours, quel que soit son nom).
 
 ## Plan d'entraînement (`src/engine/plan/`, `core/plan.ts`, `core/plan-checks.ts`, `ui/forms/plan-wizard.ts`, `ui/forms/plan-import.ts`, `sections/training-plan.ts`)
 
-Partie Préparation de la fiche d'un objectif à venir. « Préparer mon plan avec une IA » : assistant en six écrans (courses de
+Partie Préparation de la fiche d'un objectif à venir (« Préparer mon plan »).
+- **Plan simple, sans IA** (`core/simple-plan.ts`, pur ; `simpleCovers`) : cycle « Reprendre » (toujours), cycle « Endurance », course sur route de 5 ou 10 km (ni préparation
+  d'une autre, ni avec des courses de préparation), sous 25 km/sem sur 4 semaines ; ailleurs, `SIMPLE_REFUSAL` en une phrase. Choix principal de l'assistant (`choix` → `jours` → `apercu`),
+  l'IA en second. En minutes, Z2 : départ du volume des 4 dernières semaines (40 min au moins), +10 %/sem (`reachableVolume`), 4e semaine allégée, 2 ou 3 séances, 7 derniers jours à moitié ;
+  course et marche (`LEVELS`, « 8×(2' Z2 / 1' Z1) ») sans sortie de 25 min d'affilée récente ou après un arrêt ; gêne = départ plus bas, sans lignes droites. Date trop proche : dit dans `notes`, jamais
+  forcé. Testé contre `loadChecks` sur une grille de profils. Enregistré comme un import (`savePlan`) ; remplace l'ancien plan à partir de sa première séance. Répétition toute en Z1-Z2 = course et
+  marche, pas du fractionné (`isEasy` : `plannedWork` rend null, « de marche » dans `stepsInWords`).
+- Course sans chrono probable (trop peu de sorties, `ScienceService.unratedGoals`) : listée dans Courses, fiche réduite au plan ; `planTargets` = tout ce qui porte un plan.
+
+« Avec une IA » : assistant en six écrans (courses de
 préparation, volume au plus fort par tranches de 20 km, séances par semaine : un nombre ou deux qui se suivent + jours possibles + un
 ou deux jours de sortie longue, le week-end par défaut, terrain : la plus longue côte près de chez soi (aucune, courte, moyenne, longue ;
 pente facultative ; longueur et dénivelé exacts facultatifs, `hillLengthM` / `hillGainM`, pente moyenne calculée, dits à l'IA par `hillText` ; une côte sert aussi aux répétitions plus courtes, dit `terrainPrompt`), et pour un trail l'accès au vallonné et à
 la montagne, gardés une fois pour toutes sur l'appareil (`runstat-plan-terrain`), mode normal / ambitieux, renfo par jour et zone du corps, récapitulatif avec
-vision, gênes et blessures), conseils de `core/plan.ts` (`recommendedVolume` = repère de l'indice borné à +10 %/semaine,
-`recommendedSessions`, ambitieux conseillé sous 50 % de chances), choix gardés par objectif dans `localStorage` (`runstat-plan-<id>`),
+vision, gênes et blessures), conseils de `core/plan.ts` (`recommendedVolume` = repère de l'indice borné par `reachableVolume` : +10 %/semaine, le double du
+volume réel au plus ; `recommendedSessions` : une séance de plus qu'aujourd'hui au maximum, deux au moins ; ambitieux conseillé seulement pour un cycle
+« vitesse », dès 30 km/sem et sans gêne depuis 60 jours ; sous 50 % de chances, un chrono plus réaliste est proposé ; gênes récentes préremplies par `painSummary`), choix gardés par objectif dans `localStorage` (`runstat-plan-<id>`),
 puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ```runstat-plan ```` (`PLAN_FORMAT`, une ligne par séance :
 `date | type | nom | durée | distance | étapes | phase` ; étapes « 15' Z1 + 6×(1000 m @ 4:10-4:15 / 2' Z1) + 10' Z1 », FC « @ FC 140-150 ») :
 **à garder en phase avec `parsePlanMarkdown`** (le test d'export relit son propre exemple).
@@ -601,6 +625,10 @@ puis `planExport` (`PlanRequest`). L'export impose à l'IA un bloc final ```` ``
   ou choisis dans le formulaire d'objectif ; supprimer l'objectif principal les détache. Alertes `secondaryChecks` (pendant l'affûtage,
   récupération ≈ `recoveryDays` qui mord sur la préparation, trop rapprochés, aussi longs que l'objectif, chrono < 25 %, plus de deux
   courses ≥ 21 km en 12 semaines), affichées dans l'assistant et écrites dans l'export.
+- **Surcharge** (`loadChecks` de `core/plan-checks.ts`, `ScienceService.planAlerts`, `ui/plan-alerts.ts`) : volume d'une semaine face aux quatre d'avant, jours durs
+  rapprochés, sortie longue face aux 30 jours d'avant, affûtage, séance dure avant la fin de la récupération d'une course (`raceRecovery`, même date que son bilan), allures des
+  étapes. Séances à venir seulement ; affichées dans l'aperçu d'import, Plan › Semaine et Préparation. Une alerte `serious` cache l'effet sur la confiance et demande
+  une confirmation à l'import, sans l'interdire.
 - Import : fichier .md / .txt ou texte collé, lu sur l'appareil, aperçu (séances, lignes ignorées, effet sur l'indice par
   `ScienceService.evaluate(goal, plan)`), `mergePlan` (les jours couverts par le nouveau plan remplacent l'ancien, le reste est gardé),
   `data-raw/plans/<goalId>.json` (`validatePlan`, 400 séances au plus ; `PUT|DELETE /api/plans/<id>` ou zone raw en local-first),
@@ -649,12 +677,12 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
   renfo coché), au rendez-vous à 90 %, en retrait sous 60 % ; trois constats au plus de chaque côté, chacun avec son chiffre : séances
   clés, footings au-dessus de LT1 plus d'un quart du temps (`zones3`), blocs hors cible (`completion.checks`), dernière fraction 4 %
   plus lente (`fadeOf`), sortie longue finie vite (`fastFinish`), deux séances dures d'affilée hors du plan, ACWR > 1,5 (hors 7 jours
-  après une course), séance manquée après une semaine chargée (> 120 % du prévu) ou pour fatigue, renfo coché ; effet (cycle, course) :
+  après une course), séance manquée après une semaine chargée (> 120 % du prévu), ou pour fatigue ou douleur (le motif seul si la semaine ne l'était pas), renfo coché ; effet (cycle, course) :
   EF des footings comparables. Affiché dans Plan › Semaine (Semaine / Tout le plan), la fiche d'un cycle, le bilan d'une course (du
   début de son plan à la veille, sinon 12 semaines) ; dans l'export IA (`review` de `PlanFollowDoc`, 4 dernières semaines, glossaire
   `bilan`). Tests : `core/plan-review.spec.ts`.
 - **Effets** : *confiance* (`planFollow` de `goals.ts`) : plan suivi depuis 3 semaines au moins, ce que le calendrier ajoute (volume, y compris dans le niveau projeté, doses des qualités des séances prévues) est multiplié par
-  l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1]), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
+  l'assiduité des séances clés des 4 dernières semaines (`adherence.keyLast4`, bornée à [0,6 ; 1] ; une absence isolée coûte 1 %, une séance passée exprès compte moitié moins), dit dans `explain` ; *export IA* (`followOf` / `followSection` de `core/ai/context.ts`, dans les exports plan, « Ajuster mon plan » et profil) :
   plan suivi, assiduité sur 4 semaines, séances manquées ou sautées avec la raison, complétion moyenne, jamais un nom de sortie ; *cycles* (`cycleTracking` prend les états du rapprochement ; seule une séance inconnue du rapprochement
   retombe sur « une sortie le même jour ») ; *Aujourd'hui* (séance du jour faite d'après le lien).
 - **Étapes COROS** : non lues. `queryScheduledWorkoutDetails` ne répond que pour une séance **isolée** (date + `idInPlan`), pas pour celles d'un plan (`queryTrainingPlanDetails`), qui sont le cas courant, et la forme de sa réponse n'est pas vérifiée : l'outil n'est pas dans `READ_TOOLS`.
@@ -665,7 +693,7 @@ sorties **côté client** (`ScienceService.planMatch`, jamais dans `buildSnapsho
 Tous les lots codés : pour chaque sortie, huit doses en minutes équivalentes, avec le détail qui les justifie,
 affichées sur la fiche d'une sortie (« Ce que cette sortie a travaillé ») ; cumulées par une mémoire (lot 3), elles forment la préparation
 de la confiance (lot 4) et le bilan du plan (lot 5, voir Suivi du plan). `ScienceService.qualities(a)` :
-repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
+repères = allure au seuil COROS (`fitness.thresholdPace`), sinon vitesse critique si des efforts intenses la font (`intenseEfforts`), sinon la FC ; un travail continu sous LT1 ne compte jamais en seuil ; `lt1Hr` / `lt2Hr` ; spécifique face au premier objectif
   à venir à la date de la sortie (chrono visé, sinon probable ; trail ramené au km-effort), absente sans course (Comprendre : allure
   probable d'un 10 km). En tête du bloc, plan ou course ou non : séance devinée et à quoi elle sert (`sessionPurpose` de `core/run-review.ts`).
 - Base aérobie : minutes sous LT2, au-delà pour moitié. Seuil : blocs (`fit.blocks`) à 92-106 % de la vitesse au seuil (85-92 % pour moitié),
@@ -722,11 +750,12 @@ focus, start, weeks, previous? }`, 4 à 16 semaines comme un plan COROS, identif
 `run.mjs` et `pushPlan` cherchent aussi dans `cycles.json`), recopiés dans `cycles` du snapshot.
 - Buts (`FOCUS`) : reprendre, endurance, vitesse, entretenir, trail ; chacun donne une durée et un test conseillés, une consigne à
   l'IA et le volume conseillé (`cycleVolume`). Assistant : `PlanWizardComponent.openCycle(cycle | null, { previous })`, premier écran
-  « Ton but » (but, durée, début, test 3 / 5 / 10 km), enregistré en passant à l'écran suivant ; puis les écrans communs ; export
+  « Ton but » (but, durée, début, test 3 / 5 / 10 km, aucun conseillé pour « Reprendre »), enregistré en passant à l'écran suivant ; puis le plan simple ou les écrans communs ; export
   `cycleExport` (`CycleRequest`, bilan du cycle précédent).
 - Test de fin de cycle = un objectif ordinaire rattaché par `cycle` (le dernier jour) : chrono probable, bilan ; il suit le plan
   du cycle (`planOf`), n'apparaît pas comme « Prochaine course » sur l'accueil.
-- Une course prend le relais (`cycleRelay`) : la première séance du plan d'une course pendant le cycle en marque la fin (veille) ;
+- Un cycle « Reprendre » n'est jamais coupé : il passe **avant** le plan de course, dont les séances tombées dedans sont ignorées partout (`withRestart`, `corosOutside` de
+  `core/plan.ts`, séances COROS `fromPlan` comprises), et l'accueil montre sa carte à la place de la course. Pour les autres buts, une course prend le relais (`cycleRelay`) : la première séance du plan d'une course pendant le cycle en marque la fin (veille) ;
   les séances du cycle à partir de ce jour sont ignorées (séance du jour, suivi). Sans plan propre, un objectif prend les séances
   des cycles pour l'indice.
 - Suivi (`cycleTracking`) : séances de course prévues jusqu'à hier et faites (une sortie le même jour), volume semaine par semaine,
@@ -746,7 +775,8 @@ d'entraînement (`/courses/:id`, assistant à part, voir Plan d'entraînement), 
   Elles reçoivent les calculs de l'interface (`GoalEvaluation`, `RaceDebrief`, `RunnerMatrix`, `ConditionsReport`).
 - Confidentialité : ni coordonnées, ni lieu, ni nom de sortie (type de séance à la place ; seul le nom d'une épreuve ou d'un objectif),
   ni nom de tiers ; sans la santé : ni poids, ni taille, ni VFC / FC de repos / sommeil (critère et ajustement « Récupération » masqués,
-  métriques `rhr` / `hrv` de la Runner Matrix retirées). Texte saisi ramené à une ligne (`inline`). Page Confidentialité à jour.
+  métriques `rhr` / `hrv` de la Runner Matrix retirées). Pause et reprise dites dans tous les exports, avec une consigne de reprise progressive
+  (`stopNote` ; la blessure et sa zone seulement avec la santé). Texte saisi ramené à une ligne (`inline`). Page Confidentialité à jour.
 - Glossaire à tenir à jour si un calcul change. Tests : `core/ai/exports.spec.ts` (snapshot fictif des fixtures du moteur).
 
 ## Coût des conditions (fiche d'une sortie et Aujourd'hui, `src/app/core/conditions.ts`, `ui/conditions-card.ts`)
@@ -812,7 +842,14 @@ Chaque écran se vérifie dans trois cas : tout rempli ; ni course, ni plan, ni 
 la source le fournit (`ScienceService.caps()`).
 - **Sans plan** (`core/free-week.ts`, `sections/free-week.ts`) : semaine courue face à la moyenne des 4 dernières, météo des jours à venir, idée du jour,
   calendrier des sorties faites. « Ajouter une séance » n'existe pas : une séance appartient au plan d'une course ou d'un cycle.
-- **Feu du jour** (`core/light.ts`) : santé, fraîcheur et ressenti → vert, orange, rouge, avec sa raison. Même règle que le feu d'une séance (`sessionLight`).
+- **Feu du jour** (`core/light.ts`) : santé, fraîcheur et ressenti → vert, orange, rouge, avec sa raison. `ScienceService.lightFor(nature)` sert
+  l'accueil, la fiche d'une séance et « Ajuster ». Une gêne suivie d'un arrêt reste active jusqu'à une sortie notée sans gêne ou la fin de la pause ; une gêne qui
+  revient = rouge à elle seule (`stop`). La préparation estimée par RunStat ne freine pas un footing si VFC et cœur au repos sont normaux.
+- **Blessure, coupure, reprise** (`core/pause.ts` pur, `ui/pause-card.ts`) : `data-raw/pause.json` (`{ v: 1, pauses: [{ kind: injury|break, since, until?, zone? }] }`,
+  sans `until` = en cours ; `GET|PUT /api/pause` ; `pauses` du snapshot). Blessure : séances `paused` dans le rapprochement (ni manquées, ni dues), ni séance, ni feu, ni
+  confiance, chances ou leviers nulle part (`ScienceService.pauseText` à la place ; Jour J et Stratégie restent). « Je reprends » ouvre l'assistant sur « Reprendre ». 14 jours sans sortie, données à jour : « coupure, blessure ? »
+  (`unexplainedStop`, redemandé 14 jours après la réponse ; une coupure ne rend pas les séances neutres). Reprise (`comeback` : moitié de l'arrêt, 14 jours au plus) :
+  footing de 30 min à la place d'une séance dure ou longue (`softened`), feu orange au mieux ; « Ajuster » propose d'abord « Passer », « Alléger » en fait un footing.
 - **Données en retard** (`core/freshness.ts`, `ui/stale-banner.ts`) : plus de 3 jours sans synchro réussie → calculs figés à `ScienceService.asOf()` (jamais
   « aujourd'hui » dans un calcul de forme ou de confiance), raison réelle et bouton qui répare ; archive importée = une invitation, pas une panne.
 - **Ressenti et type** (`src/engine/journal.ts`, `/sortie/:id/ressenti`, `/sortie/:id/type`) : `data-raw/run-notes/<clé>.json` (`GET|PUT /api/run-notes/<id>`),
@@ -826,9 +863,13 @@ la source le fournit (`ScienceService.caps()`).
   première sortie, mais toute sortie du parcours ouvre la fiche. Calcul par tranches de 25 ms, gardé en mémoire. Jamais un nom de lieu. Tendance
   (`courseTrend`) : endurance et trail avec cardio et météo, allure standard (`conditions.ts`) ramenée à la même FC ; verdict dès 6 passages sur 42 jours,
   au-delà de 2 % et du bruit.
-- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss`), sans réseau
+- **Jour de course** (`core/race-day.ts` pur, `pages/race-day.ts`, `/courses/:id/jour-j`) : plein écran sombre (`.always-dark` de `styles.scss` ; bouton soleil : `.always-light`, mémorisé `runstat-ecran-jour-j`), sans réseau
   ni position. « Je pars », puis « Passé » à chaque point : l'écart constaté est reporté tel quel sur les suivants (`raceState`). Départ, passages et **plan figé
   au départ** dans `localStorage` `runstat-jour-j-<id>`. Tous les temps viennent de `racePlan` (`checkpoints`, `gels`, `gelEverySec`), jamais d'un second calcul.
+  Barrières : `cutoffSec` (arrivée, chrono visé ou non ; la confiance reste celle du chrono) et `course.waypoints[].cutoffSec`, en temps depuis le départ ; la prochaine et sa marge
+  en gros. Un point attendu et pas validé compte en retard (pas pour les gels au km). Passage à moins de 60 % du temps prévu et arrivée : confirmation (`doubtfulPass`).
+  Gel affiché jusqu'à « Gel pris » (vibration) ; « J'arrête la course » garde les passages ; ils s'affichent dans Bilan (`ui/race-splits.ts`, plan figé, sur l'appareil seulement).
+  Points GPX à moins de 200 m fusionnés (`courseWaypoints`) ; 10 km et moins : un point par km. « À emporter » (`takeaway`) au-dessus du bracelet.
   Bracelet d'allures (`paceBand`, `ui/pace-band.ts`, fiche › Stratégie) : image pour l'écran verrouillé, 30 % libres en haut, 16 lignes au plus.
   Mode d'emploi dans l'écran (« Comment ça marche ») et sous le bracelet (« Comment l'utiliser ») : à tenir à jour avec le comportement.
 - **Mots courants** (`core/plain-words.ts`) : l'accueil dit la conséquence d'abord, le terme technique ensuite. `stepsInWords` / `nameInWords` lisent les
@@ -837,13 +878,20 @@ la source le fournit (`ScienceService.caps()`).
   reçoit ses mots dans `plain-words.ts`.
 - **Ajuster une séance** (`/seance/:date/:n/ajuster`, `core/adjust.ts`) : décaler, alléger, passer, chacun avec la confiance qui suivrait ; séance venue du seul
   calendrier COROS : passer seulement. **« Et si… ? »** (`/courses/:id/et-si`, `ScienceService.goalInputs`) : chrono, volume, assiduité ; seul le chrono s'enregistre (bouton visible une fois bougé), un volume essayé mène au plan (`?partie=preparation#plan`).
-- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
+- **Barrière horaire** (`cutoffSec` d'un objectif, facultative) : sans chrono visé, la confiance devient la probabilité de finir avant, par la même loi. « Finir » sans barrière :
   un mot (`confidenceText`), jamais un nombre ; tester `probability !== null` avant d'afficher un %.
 - **Météo de la semaine** (`src/engine/week-forecast.ts`, `weather/week.json`) : prévision au lieu de sortie habituel, plus affichée après 24 h.
 - **Chaussures** (`core/shoes.ts`, `/chaussures`, `ui/run-shoe.ts`) : `shoes.json` (`PUT /api/shoes`) et `gear.json` (paire de la montre COROS ou de Strava,
   étape non bloquante ; Garmin n'en donne pas). Paire d'une sortie : choix à la main (`NO_SHOE` = aucune) > source > seule paire de cet usage depuis son
   ajout (`since`), jamais entre deux. Plusieurs usages par paire (`uses`, `usesOf` relit l'ancien `use`). Conseil : footing → Tous les jours ; récupération → Récupération sinon Tous les jours ; longue → Sortie longue sinon Tous les jours ;
   seuil, fractionné → Vitesse ; côte (d'après le nom) → Côte sinon Vitesse ; course → Course sinon Vitesse ; trail → Trail ; paire retirée (`retired`, « Remettre ») : jamais ; la moins portée récemment ; plus conseillée 50 km avant sa limite, sauf si c'est la seule ; aucune paire adaptée : rien.
+- **Début d'année** : tant que l'année en cours est vide, périodes (`openingDay`, sans `?vue` ni `?date`) et cartes d'Aujourd'hui montrent la dernière
+  année remplie ; projection de fin d'année = rythme de l'année pondéré par son avancement, reste sur les 12 derniers mois.
+- **Synchro en échec** : `ui/sync-alert.ts` sur Aujourd'hui dit tout de suite la cause et le geste (aussi clé Garmin à moins de 14 jours, `garminKeyWarning`).
+  Désentraînement seulement au-delà d'une fraîcheur de +25. `planReview` ne juge rien après le dernier jour synchronisé.
+- **Pour le plaisir** (Moi, `DisplayService.pleasure`, `localStorage` `runstat-plaisir` : `oui` / `non`, absent = jamais choisi) : plus d'invitation à préparer une course ou un cycle (accueil, reprise comprise ; Plan › Semaine : un seul lien discret), accueil sans « Forme du jour » mais avec la météo, Comprendre sans verdict (`entrainementAnswer` / `viserAnswer`, « En bref » séances et chronos, sous-onglet Qualités seulement sur demande). Courses et plans inscrits restent. Proposé une fois sur l'accueil (ni course, ni plan, ni cycle, 20 sorties). Pour tous : « Il y a un an » (`yearAgo`, ± 3 jours, jamais le lieu).
+- **Nom d'une boucle** : `course-names.json` (`{ v: 1, names }` par identifiant de sortie, `GET|PUT /api/course-names`, `courseNames` du snapshot) ; `courseName` cherche sur toutes les sorties du parcours. Jamais dans l'export IA ni la carte d'ami.
+- **Recopier sur la montre** (`core/watch.ts`, `ui/watch-sheet.ts`, fiche d'une séance à venir, source autre que COROS) : étapes dans l'ordre de Garmin Connect, copier / partager, `.ics` (RFC 5545) produit sur l'appareil. Aucun envoi.
 - **Accueil** (`pages/welcome.ts`) : montre, connexion, résultats, aucune montre choisie d'avance ; données d'exemple inventées (`src/engine/demo.ts`).
 - **Défi « tous ensemble »** (`together`, `teamProgress` de `core/challenges.ts`) : un total, sans rang ; parts non partagées dites, jamais comptées zéro.
 - **Notifications** (`scripts/sync/push.mjs`, `/moi/notifications`, `GET|PUT|DELETE /api/push`) : comptes hébergés, éteintes par défaut ; sortie analysée, bilan
@@ -892,11 +940,11 @@ barre du haut sur tablette, barre du bas au pouce sur téléphone (`app.html`, `
 - **Comprendre** (`pages/understand.ts`, `core/answers.ts`) : cinq questions (forme, progrès, entraînement, objectif, niveau), chacune une réponse en
   quelques mots, sa raison et ses chiffres ; le détail dans `/comprendre/<id>` (`pages/topic.ts`). « Toutes les analyses » (`/comprendre/analyses`) :
   inventaire `ANALYSES` de `core/topics.ts`, dont un test vérifie que chaque ancre existe : **toute nouvelle analyse s'y déclare**. Moi › Affichage
-  Simple / Expert (`core/display.service.ts`) : Simple s'arrête à la réponse et ses chiffres (« Voir l'analyse complète » ouvre la suite) et cache les analyses `expert`, toujours accessibles par l'inventaire.
+  Simple / Expert (`core/display.service.ts`) : Simple s'arrête à la réponse et ses chiffres (« Voir l'analyse complète » ouvre la suite) et cache les analyses `expert`, toujours accessibles par l'inventaire. Simple par défaut (choix gardé sur l'appareil).
 - **Nom affiché** (`core/profile.service.ts`, au lieu de « Moi » dans l'en-tête et Moi) : nom du compte (`users.json`, hébergé ou
   local-first, relu à l'ouverture par `GET /auth/session`), sinon `name` d'`athlete.json` (sans compte), sinon prénom Strava ; modifiable
   par le crayon de Moi, vu du propriétaire dans Proches (et des amis, à venir).
-- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Album (`pages/memories.ts`, `/album`, ancienne adresse `/souvenirs` redirigée : Récap, Carte, Badges, Jalons, Équivalences ; carte de coureur, voir ci-dessous ; badges dans `core/badges.ts`, filtre Tous / Obtenus / À gagner, ceux d'une sortie sur sa fiche (`runBadges`, `ui/run-badges.ts` : premières fois et regagnés), contexte facultatif `BadgeContext` : objectifs pour les courses déclarées (Dossard, Negative split) et « Objectif tenu », `routes.json` pour « Tourniquet » : tours de piste de n'importe quelle longueur repérés sur le tracé par `core/track-laps.ts`, boucles fermées de 150 à 450 m, de même longueur à ± 20 %, rondes (pas un aller-retour en côte), dans le même sens ; récap `pages/recap.ts` façon story, une carte graphite par diapositive sur un fond de couleur, tailles en `cqw`/`cqh`, ouvert en décembre sur l'année en cours, sinon sur la dernière année complète, `defaultRecapYear` de `core/recap-stats.ts` ; records de l'année (`yearRecords` : meilleurs passages, sans le 3 km, passage dans un ultra compris, « PR » s'ils battent les années d'avant), badges remportés dans l'année (`yearBadges` : évalués sur les seules sorties de l'année, « nouveau » si jamais obtenus) dont une sélection nommée en écussons (`highlightBadges` : un par famille, premières fois d'abord) ; carte bilan = chiffres, quatre records (`summaryRecords` : les PR de l'année parmi 1 km, 5 km, 10 km, semi, marathon, les quatre plus longs) et badges ; « Partager » = image 1080 px de large ou autocollant à fond transparent, faite sur l'appareil par `ui/snapshot.ts` (`shareImage`, aussi pour la carte de coureur) : clone aux styles calculés dans un SVG `foreignObject`, polices latines embarquées, `data-noexport` retiré, valeur finale des chiffres qui défilent, jamais de pseudo-éléments dans une carte),
+- **Moi** (`pages/me.ts`, `/moi`) : niveau et distance, lien vers les amis (Club), profil pour une IA, Album (`pages/memories.ts`, `/album`, ancienne adresse `/souvenirs` redirigée : Récap, Carte, Badges, Jalons, Équivalences ; carte de coureur, voir ci-dessous ; badges dans `core/badges.ts`, filtre Tous / Obtenus / À gagner, ceux d'une sortie sur sa fiche (`runBadges`, `ui/run-badges.ts` : premières fois, et regagnés jusqu'à la 10e fois), contexte facultatif `BadgeContext` : objectifs pour les courses déclarées (Dossard, Negative split) et « Objectif tenu », `routes.json` pour « Tourniquet » : tours de piste de n'importe quelle longueur repérés sur le tracé par `core/track-laps.ts`, boucles fermées de 150 à 450 m, de même longueur à ± 20 %, rondes (pas un aller-retour en côte), dans le même sens ; récap `pages/recap.ts` façon story, une carte graphite par diapositive sur un fond de couleur, tailles en `cqw`/`cqh`, ouvert en décembre sur l'année en cours, sinon sur la dernière année complète, `defaultRecapYear` de `core/recap-stats.ts` ; records de l'année (`yearRecords` : meilleurs passages, sans le 3 km, passage dans un ultra compris, « PR » s'ils battent les années d'avant), badges remportés dans l'année (`yearBadges` : évalués sur les seules sorties de l'année, « nouveau » si jamais obtenus) dont une sélection nommée en écussons (`highlightBadges` : un par famille, premières fois d'abord) ; carte bilan = chiffres, quatre records (`summaryRecords` : les PR de l'année parmi 1 km, 5 km, 10 km, semi, marathon, les quatre plus longs) et badges ; « Partager » = image 1080 px de large ou autocollant à fond transparent, faite sur l'appareil par `ui/snapshot.ts` (`shareImage`, aussi pour la carte de coureur) : clone aux styles calculés dans un SVG `foreignObject`, polices latines embarquées, `data-noexport` retiré, valeur finale des chiffres qui défilent, jamais de pseudo-éléments dans une carte),
   réglages : athlète et sources, compte et sauvegarde, proches, apparence, confidentialité. Les fenêtres de saisie restent dans `app.html`
   et s'ouvrent par `ShellService.open('athlete' | 'users' | 'account')`.
 

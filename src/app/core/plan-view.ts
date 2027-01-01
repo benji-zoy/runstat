@@ -14,10 +14,11 @@ export const STATE_LABELS: Record<SessionState, string> = {
   done: 'Faite',
   adapted: 'Adaptée',
   upcoming: 'À venir',
-  late: 'À rattraper',
+  late: 'Pas encore faite',
   missed: 'Manquée',
   skipped: 'Sautée',
   unsynced: 'Pas encore synchronisée',
+  paused: 'En pause',
 };
 
 /** Couleur d'une note de complétion : vert dès 80, jaune dès 50, sinon orange */
@@ -105,7 +106,8 @@ export function planWeek(
 ): PlanWeekView {
   const end = plusDays(start, 6);
   const sessions = match.sessions.filter((m) => m.date >= start && m.date <= end);
-  const running = sessions.filter(isRunning);
+  // Une séance tombée pendant une blessure n'est pas à faire
+  const running = sessions.filter((m) => isRunning(m) && m.state !== 'paused');
   const byId = new Map(acts.map((a) => [a.id, a]));
   const weekRuns = acts.filter((a) => a.date >= start && a.date <= end);
   const unplannedIds = new Set(match.unplanned);
@@ -341,7 +343,7 @@ export interface LightInput {
   /** Sommeil moyen des 7 dernières nuits (min) */
   sleepAvg?: number | null;
   /** Signaux du ressenti des derniers jours (core/light.ts) */
-  notes?: { strong: string[]; weak: string[] } | null;
+  notes?: { strong: string[]; weak: string[]; stop?: boolean } | null;
 }
 
 export interface SessionLight {
@@ -381,7 +383,7 @@ const PLAN_B: Partial<Record<PlanKind, Record<'orange' | 'red', string>>> = {
 };
 
 /**
- * Feu d'une séance (spec § 11) : rouge si deux signaux nets se cumulent ou si la VFC s'effondre, orange sur un signal,
+ * Feu d'une séance (spec § 11) : rouge si deux signaux nets se cumulent, si la VFC s'effondre ou si une gêne revient, orange sur un signal,
  * vert sinon. Signaux : VFC sous la base, FC de repos en hausse, préparation basse, sommeil court, surcharge. Sans santé,
  * la fraîcheur seule décide (et c'est dit).
  */
@@ -402,14 +404,14 @@ export function sessionLight(i: LightInput): SessionLight {
   if (i.fresh.tone === 'critical') weak.push('beaucoup de fatigue d’entraînement');
   const freshOnly = i.hrv == null && i.rhr == null && i.readiness == null && i.sleepAvg == null;
   const color: LightColor =
-    i.hrv === 'critical' || strong.length >= 2 || (strong.length && weak.length) ? 'red' : strong.length || weak.length ? 'orange' : 'green';
+    i.notes?.stop || i.hrv === 'critical' || strong.length >= 2 || (strong.length && weak.length) ? 'red' : strong.length || weak.length ? 'orange' : 'green';
   const reasons = [...strong, ...weak];
   if (color === 'green') reasons.push(freshOnly ? `fraîcheur : ${i.fresh.label.toLowerCase()}` : 'VFC, FC de repos et sommeil dans ta plage habituelle');
   return {
     color,
-    title: color === 'green' ? 'Feu vert : fais la séance comme prévue' : color === 'orange' ? 'Feu orange : allège la séance' : 'Feu rouge : récupère d’abord',
+    title: i.notes?.stop ? 'Feu rouge : arrête-toi quelques jours' : color === 'green' ? 'Feu vert : fais la séance comme prévue' : color === 'orange' ? 'Feu orange : allège la séance' : 'Feu rouge : récupère d’abord',
     reasons,
-    planB: color === 'green' ? null : (PLAN_B[i.kind]?.[color] ?? null),
+    planB: i.notes?.stop ? 'Arrête de courir quelques jours. Si la douleur dure ou revient encore, vois un professionnel de santé.' : color === 'green' ? null : (PLAN_B[i.kind]?.[color] ?? null),
     freshOnly,
   };
 }

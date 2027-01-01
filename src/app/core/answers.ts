@@ -5,13 +5,14 @@
  */
 import { Injectable, computed, inject } from '@angular/core';
 import { DataService } from './data.service';
+import { DisplayService } from './display.service';
 import { HistoryService } from './history.service';
 import { Activity, Athlete, Health } from './models';
 import { PeriodService } from './period.service';
 import { ScienceService } from './science.service';
 import { EfPoint, SessionType, acwr, dailyLoads, efSeries, theilSen, vo2maxCurve } from './science';
 import { AcwrReading, acwrReading, dataAge, dayVerdict } from './freshness';
-import { Status, baselineSeries, healthNow, hrvStatus, readinessFor, rhrStatus } from './health';
+import { Status, baselineSeries, estimateOverruled, healthNow, hrvStatus, readinessFor, rhrStatus } from './health';
 import { freshnessState, pmc } from './insights';
 import { PredictionPoint, REFERENCE_DISTANCES, predictionPoint, sampleDates } from './history';
 import { FFA_DISTANCE_LABELS, confirmedLevel, ffaTier, levelRank, racePerformances } from './ffa';
@@ -74,7 +75,8 @@ export function formeAnswer(i: { acts: Activity[]; health: Health | null; genera
   const tsb = days.at(-1)?.tsb ?? null;
   const fresh = freshnessState(tsb ?? 0);
   const hrv = hrvStatus(now?.hrv), rhr = rhrStatus(now?.rhr);
-  const readiness = now ? readinessFor(i.health!, now.date)?.score ?? null : null;
+  const ready = now && readinessFor(i.health!, now.date);
+  const readiness = ready && !estimateOverruled(ready, hrv, rhr) ? ready.score : null;
   const age = now ? dataAge(now.date, i.today) : i.generatedAt ? dataAge(new Date(i.generatedAt), i.today) : null;
   const v = dayVerdict({
     age, freshLabel: fresh.label, freshTone: fresh.tone, freshText: fresh.text, hrvTone: hrv?.tone, rhrTone: rhr?.tone, readiness,
@@ -165,9 +167,11 @@ export function progresAnswer(i: { acts: Activity[]; types: Map<string, SessionT
     : state === 'stable'
       ? 'À cardio égal, ton allure bouge à peine d\'un trimestre à l\'autre.'
       : `À cardio égal, ≈ ${perKm} s/km ${state === 'up' ? 'plus vite' : 'plus lent'} à chaque trimestre.`;
+  // La vitesse à cardio égal et l'indice de forme, affichés côte à côte, disent l'inverse : le titre ne tranche pas
+  const mixed = ef !== null && form !== null && ((state === 'up' && form < -0.2) || (state === 'down' && form > 0.2));
   return {
-    title: state === 'up' ? ((ef ?? 0) >= 2 ? 'Oui, nettement' : 'Oui, doucement') : state === 'down' ? 'Pas en ce moment' : 'Tu te maintiens',
-    reason, known: true, ...(state === 'down' ? { warning: true as const } : {}), facts: list, spark: ef !== null ? efSpark : formSpark,
+    title: mixed ? 'C’est partagé' : state === 'up' ? ((ef ?? 0) >= 2 ? 'Oui, nettement' : 'Oui, doucement') : state === 'down' ? 'Un peu plus lent' : 'Tu te maintiens',
+    reason: mixed ? `${reason} Mais ton indice de forme ${form! < 0 ? 'recule' : 'monte'} depuis six mois.` : reason, known: true, ...(state === 'down' ? { warning: true as const } : {}), facts: list, spark: ef !== null ? efSpark : formSpark,
   };
 }
 
@@ -197,6 +201,8 @@ function aboveLt1(easy: Activity[], min = 3): number | null {
 
 export function entrainementAnswer(i: {
   acts: Activity[]; types: Map<string, SessionType>; today: Date; lt1: number; qualities: { overall: number; goal: string | null } | null;
+  /** Mode « Pour le plaisir » : les faits, sans verdict ni manque */
+  pleasure?: boolean;
 }): Answer {
   const { recent, hard, pct, dose } = intensityOf(i.acts, i.types, i.today);
   const isEasy = (a: Activity) => ['easy', 'recovery'].includes(i.types.get(a.id) ?? 'easy');
@@ -208,13 +214,18 @@ export function entrainementAnswer(i: {
     recent.length ? { label: 'Séances intenses', value: `${num(pct)} %`, note: sessions } : null,
     i.qualities ? { label: 'Qualités travaillées', value: `${num(i.qualities.overall * 100)} %`, note: i.qualities.goal ? `de ce que demande ${i.qualities.goal}` : 'des repères d\'un 10 km' } : null,
   );
+  if (i.pleasure && recent.length) {
+    const plain = list.filter((f) => f.label !== 'Qualités travaillées')
+      .map((f) => (f.spark ? { ...f, note: `du temps au-dessus de ${i.lt1} bpm`, spark: { values: weeks, color: C.s4 } } : f));
+    return { title: `${recent.length} sortie${recent.length > 1 ? 's' : ''} en 8 semaines`, reason: `${hard} intense${hard > 1 ? 's' : ''}, ${recent.length - hard} en endurance.`, known: true, facts: plain };
+  }
   if (recent.length < 4) return unknown('Trop peu de sorties', `${recent.length} sortie${recent.length > 1 ? 's' : ''} en 8 semaines : il en faut au moins quatre pour juger.`, list);
   const base = { known: true, facts: list, ...(above !== null ? { spark: list[0].spark } : {}) };
   if (above !== null && above > EASY_ABOVE_LT1) {
     return { ...base, title: 'Footings trop rapides', reason: `${num(above * 100)} % de leur temps au-dessus de ton premier seuil.`, warning: true };
   }
   if (dose === 'high') return { ...base, title: 'Beaucoup d\'intensité', reason: `${sessions} : garde des jours vraiment faciles autour.`, warning: true };
-  if (dose === 'low') return { ...base, title: 'Il manque du rythme', reason: `${sessions} : une par semaine suffirait à progresser.`, warning: true };
+  if (dose === 'low') return { ...base, title: 'Surtout de l\'endurance', reason: `${sessions}. Une par semaine aiderait à gagner en vitesse.`, warning: true };
   return { ...base, title: 'Oui, bon dosage', reason: `${sessions}${above !== null && above <= EASY_OK ? ', et des footings vraiment faciles' : ''}.` };
 }
 
@@ -222,7 +233,9 @@ export function entrainementAnswer(i: {
 // Que puis-je viser ? Consensus des modèles d'aujourd'hui (la courbe des chronos estimés de Courses)
 // ---------------------------------------------------------------------------
 
-export function viserAnswer(now: PredictionPoint['times'], history: PredictionPoint[] | null): Answer {
+export function viserAnswer(now: PredictionPoint['times'], history: PredictionPoint[] | null, pleasure = false): Answer {
+  // « Pour le plaisir » : le niveau du jour seul, sans le comparer
+  if (pleasure) history = null;
   const list = facts(...REFERENCE_DISTANCES.filter((d) => d.key !== '5k').map((d): Fact | null => {
     const sec = now[d.key];
     if (!sec) return null;
@@ -232,7 +245,7 @@ export function viserAnswer(now: PredictionPoint['times'], history: PredictionPo
     const delta = first !== null && past.length > 1 ? first - sec : null;
     const note = delta === null ? 'Ton niveau d\'aujourd\'hui' : Math.abs(delta) < sec * 0.005 ? 'Comme il y a six mois' : `${clock(Math.abs(delta))} de ${delta > 0 ? 'mieux' : 'plus'} qu'il y a six mois`;
     // Plus rapide en haut
-    return { label: d.label, value: clock(sec), note, spark: { values: past.map((x) => (x === null ? null : -x)), color: C.s2 } };
+    return { label: d.label, value: clock(sec), note, ...(pleasure ? {} : { spark: { values: past.map((x) => (x === null ? null : -x)), color: C.s2 } }) };
   }));
   const ten = now['10k'];
   if (!ten) return unknown('Pas encore d\'estimation', 'Il faut une course ou un effort soutenu récent pour estimer tes chronos.', list);
@@ -273,6 +286,7 @@ export class AnswersService {
   private readonly store = inject(DataService);
   private readonly sci = inject(ScienceService);
   private readonly hist = inject(HistoryService);
+  private readonly display = inject(DisplayService);
   private readonly today = inject(PeriodService).today;
   private readonly acts = this.store.activities;
 
@@ -287,10 +301,10 @@ export class AnswersService {
     const q = this.sci.qualityLoad();
     return entrainementAnswer({
       acts: this.acts(), types: this.sci.types(), today: this.today, lt1: this.sci.hrLimits().lt1,
-      qualities: q && { overall: q.report.overall, goal: q.goal?.name ?? null },
+      qualities: q && { overall: q.report.overall, goal: q.goal?.name ?? null }, pleasure: this.display.pleasure(),
     });
   });
-  private readonly viser = computed(() => viserAnswer(this.times(), this.hist.predictions(sampleDates(addDays(this.today, -182), this.today))));
+  private readonly viser = computed(() => viserAnswer(this.times(), this.hist.predictions(sampleDates(addDays(this.today, -182), this.today)), this.display.pleasure()));
   private readonly situer = computed(() =>
     situerAnswer({ acts: this.acts(), types: this.sci.types(), sex: this.sci.athlete().sex, chip: this.sci.chip(), today: this.today }));
 

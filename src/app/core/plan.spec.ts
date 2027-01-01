@@ -1,8 +1,9 @@
-import { Goal, PlanSession, PlannedCalendar } from './models';
+import { Activity, Goal, PlanSession, PlannedCalendar, PlannedSession } from './models';
 import { GoalEvaluation } from './goals';
-import { bandOf, goalPlanned, mergeCalendars, planCalendar, recommendedSessions, recommendedVolume, toPlanned, upcomingPlanned, volumeBands } from './plan';
-import { recoveryDays, secondaryChecks } from './plan-checks';
-import { parseDay } from './stats';
+import { ambitiousAdvised, bandOf, goalPlanned, painSummary, mergeCalendars, planCalendar, recommendedSessions, recommendedVolume, toPlanned, upcomingPlanned, volumeBands } from './plan';
+import { LoadCheckInput, loadChecks, recoveryDays, secondaryChecks } from './plan-checks';
+import { SessionType } from './science';
+import { addDays, isoDay, parseDay } from './stats';
 
 const ref = parseDay('2026-11-11');
 const rates = { easy: 1, quality: 1.6, race: 2, easyPace: 360 };
@@ -14,6 +15,9 @@ const coros = (dates: string[], fetchedAt = '2026-11-10T06:00:00Z'): PlannedCale
   to: '2027-03-10',
   sessions: dates.map((date) => ({ date, name: `COROS ${date}`, distanceKm: 10, durationSec: 3600, load: 60, fromPlan: true })),
 });
+
+const run = (date: string, distanceKm: number, extra: Partial<Activity> = {}): Activity =>
+  ({ id: date, sportType: 100, kind: 'road', date, name: 'Sortie', start: null, durationSec: distanceKm * 360, distanceKm, avgHr: null, calories: null, lat: null, lon: null, ...extra });
 
 describe('plan importé et calendrier COROS', () => {
   it('estime la charge et la distance d’une séance du plan', () => {
@@ -81,7 +85,75 @@ describe('plan importé et calendrier COROS', () => {
     const bands = volumeBands(72, 40);
     expect(bands.at(-1)).toEqual({ min: 100, max: null });
     expect(bandOf(bands, 72)).toBe(3);
-    expect([recommendedSessions(15), recommendedSessions(35), recommendedSessions(60), recommendedSessions(90)]).toEqual([3, 4, 5, 6]);
+    expect([recommendedSessions(15, 6), recommendedSessions(35, 6), recommendedSessions(60, 6), recommendedSessions(90, 6)]).toEqual([3, 4, 5, 6]);
+  });
+
+  it('part de ce que tu fais : petit volume, peu de séances, gêne récente', () => {
+    const ten: Goal = { id: 't', name: '10 km du Lac', date: '2027-02-07', distanceKm: 10, kind: 'road' };
+    // 7 km par semaine : le double au plus, pas les 25 km du repère
+    expect(recommendedVolume(ten, 7, ref)).toBeCloseTo(14, 0);
+    expect(recommendedVolume(ten, 0, ref)).toBeCloseTo(10, 0);
+    expect(volumeBands(14, 7)[1]).toEqual({ min: 10, max: 20 });
+    expect([recommendedSessions(15, 2), recommendedSessions(35, 2), recommendedSessions(8, 1), recommendedSessions(8, 0)]).toEqual([3, 3, 2, 2]);
+    expect([ambitiousAdvised(true, 45, false), ambitiousAdvised(true, 45, true), ambitiousAdvised(true, 12, false), ambitiousAdvised(false, 45, false)]).toEqual([true, false, false, false]);
+    const sore = [run('2026-08-01', 8, { journal: { pain: 'calf' } }), run('2026-11-02', 8, { journal: { pain: 'knee' } }), run('2026-11-05', 8)];
+    expect(painSummary(sore, ref)).toBe('Gêne notée au genou (le 2 nov.)');
+    expect(painSummary([], ref)).toBe('');
+  });
+});
+
+describe('charge du plan', () => {
+  const at = (n: number) => isoDay(addDays(ref, n)); // ref : un mercredi
+  // 10 semaines à ≈ 41 km : 8, 8, 10 et 15 km
+  const acts = Array.from({ length: 70 }, (_, i) => 70 - i).flatMap((n) => {
+    const km = [15, 0, 8, 0, 8, 0, 10][(parseDay(at(-n)).getDay() + 7) % 7];
+    return km ? [run(at(-n), km)] : [];
+  });
+  const race: Goal = { id: 'm', name: 'Marathon du Lac', date: '2027-01-24', distanceKm: 42.195, kind: 'road' };
+  const p = (date: string, kind: PlannedSession['kind'], km: number, steps?: string): PlannedSession => ({ date, name: `${kind} ${date}`, kind, distanceKm: km, durationSec: km * 360, load: null, ...(steps ? { steps } : {}) });
+  /** Plan sur `weeks` semaines à partir du lundi 16 novembre : [jour, nature, km] */
+  const plan = (weeks: number, week: (w: number) => [number, PlannedSession['kind'], number][]) =>
+    Array.from({ length: weeks }, (_, w) => week(w).map(([d, k, km]) => p(at(5 + 7 * w + d), k, km))).flat();
+  const check = (sessions: PlannedSession[], extra: Partial<LoadCheckInput> = {}) =>
+    loadChecks({ sessions, today: isoDay(ref), acts, types: new Map<string, SessionType>(), race, goals: [], thresholdSpeed: null, ...extra });
+
+  it('ne dit rien d’un plan raisonnable, affûtage compris', () => {
+    const km = [42, 45, 48, 36, 50, 54, 58, 42, 40, 20];
+    const good = plan(10, (w) => [[1, 'easy', km[w] * 0.2], [3, 'quality', km[w] * 0.2], [4, 'easy', km[w] * 0.25], [6, w === 9 ? 'easy' : 'long', w === 9 ? 0 : km[w] * 0.35]]);
+    expect(check(good)).toEqual([]);
+  });
+
+  it('arrête un plan à 149 km par semaine, quatre séances dures, 35 puis 40 km, sans affûtage', () => {
+    const wild = plan(10, () => [[0, 'easy', 20], [1, 'quality', 18], [3, 'quality', 18], [4, 'easy', 18], [5, 'long', 35], [6, 'long', 40]]);
+    const out = check(wild);
+    expect(out.map((c) => [c.level, c.title])).toEqual([
+      ['serious', 'Le volume monte trop vite'], ['serious', 'Trop de jours durs rapprochés'],
+      ['serious', 'Une sortie bien plus longue que d’habitude'], ['serious', 'Pas d’affûtage avant la course'],
+    ]);
+    expect(out[0].text).toContain('149 km, contre ≈ 41 km');
+    expect(out.every((c) => c.ask)).toBe(true);
+    // Le passé ne s'alerte plus
+    expect(check(wild.map((s) => ({ ...s, date: isoDay(addDays(parseDay(s.date), -120)) })))).toEqual([]);
+  });
+
+  it('récupération d’une course : même date que son bilan, grave au début, simple rappel sans séance dure', () => {
+    const ultra = run(at(-14), 100, { name: 'Trail du Lac', kind: 'trail', elevGain: 0 });
+    const types = new Map<string, SessionType>([[ultra.id, 'race']]);
+    const end = isoDay(addDays(parseDay(ultra.date), recoveryDays(100)));
+    const at16 = check([p(at(2), 'quality', 10)], { acts: [...acts, ultra], types }).find((c) => c.title.startsWith('Encore'))!;
+    expect(at16.level).toBe('serious');
+    expect(at16.ask).toContain(parseDay(end).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }));
+    const easy = check([p(at(2), 'easy', 8)], { acts: [...acts, ultra], types });
+    expect(easy.map((c) => c.level)).toEqual(['info']);
+    // Course finie de digérer : rien
+    expect(check([p(at(40), 'quality', 10)], { acts: [...acts, run(at(-12), 10, { name: '10 km du Lac' })], types: new Map([[at(-12), 'race']]) }).some((c) => c.title.startsWith('Encore'))).toBe(false);
+  });
+
+  it('compare les allures des étapes au niveau actuel, selon la durée', () => {
+    const thr = 1000 / 300; // 5:00 /km
+    const with_ = (steps: string) => check([p(at(5), 'quality', 10, steps)], { thresholdSpeed: thr }).filter((c) => c.title.startsWith('Des allures'));
+    expect(with_("15' Z1 + 6×(400 m @ 4:25-4:30 / 2' Z1) + 10' Z1")).toEqual([]);
+    expect(with_("15' Z1 + 2×(20' @ 4:10-4:15 / 3' Z1)")[0].level).toBe('serious');
   });
 });
 

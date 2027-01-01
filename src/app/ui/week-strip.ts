@@ -4,7 +4,7 @@ import { isRunning } from '../core/plan-view';
 import { addDays, isoDay, parseDay, startOfWeek } from '../core/stats';
 import { IconComponent } from './icon';
 
-/** Un jour de la semaine : couru, séance à faire, à rattraper, sans séance, ou pas encore synchronisé (ni fait, ni manqué) */
+/** Un jour de la semaine : couru, séance à faire, pas encore faite, sans séance, ou pas encore synchronisé (ni fait, ni manqué) */
 export type DayState = 'done' | 'todo' | 'late' | 'rest' | 'unknown';
 export interface WeekDay {
   date: string;
@@ -27,7 +27,7 @@ export function weekDays(match: PlanMatch | null, runDates: ReadonlySet<string>,
   });
 }
 
-const LABELS: Record<DayState, string> = { done: 'couru', todo: 'séance prévue', late: 'séance à rattraper', rest: 'rien de prévu', unknown: 'pas encore synchronisé' };
+const LABELS: Record<DayState, string> = { done: 'couru', todo: 'séance prévue', late: 'séance pas encore faite', rest: 'rien de prévu', unknown: 'pas encore synchronisé' };
 const dayName = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' });
 
 @Component({

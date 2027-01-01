@@ -7,13 +7,14 @@ import { EntriesService } from '../core/entries.service';
 import { PeriodService } from '../core/period.service';
 import { ScienceService } from '../core/science.service';
 import { STATE_LABELS, plannedBlocks, scoreColor, planWeek, planWeekNumber, planWeekStarts, sessionLink, sessionTarget, withLink, withoutLinks } from '../core/plan-view';
-import { PlanTarget, cycleLastDay, cycleTarget, goalTarget, planSessionByKey } from '../core/plan';
+import { PlanTarget, cycleLastDay, planSessionByKey } from '../core/plan';
 import { alignSteps } from '../core/plan-slots';
 import { confidenceText } from '../core/goals';
 import { clock, duration, num, pace } from '../core/format';
 import { isoDay, parseDay } from '../core/stats';
 import { Activity, PlannedSession } from '../core/models';
 import { IconComponent } from '../ui/icon';
+import { PlanAlertsComponent } from '../ui/plan-alerts';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
 import { SessionFormComponent } from '../ui/forms/session-form';
@@ -37,7 +38,7 @@ const plusDays = (iso: string, n: number) => {
  */
 @Component({
   selector: 'app-plan',
-  imports: [RouterLink, IconComponent, LinkDialogComponent, PlanReviewComponent, PlanBlocksComponent, SessionHintsComponent, SessionFormComponent, FreeWeekComponent],
+  imports: [RouterLink, IconComponent, PlanAlertsComponent, LinkDialogComponent, PlanReviewComponent, PlanBlocksComponent, SessionHintsComponent, SessionFormComponent, FreeWeekComponent],
   template: `
     <app-link-dialog #links />
     <app-session-form #editor />
@@ -60,6 +61,8 @@ const plusDays = (iso: string, n: number) => {
           }
         </div>
       </section>
+
+      <app-plan-alerts [checks]="sci.upcomingAlerts()" />
 
       <div class="days">
         @for (d of days(); track d.date) {
@@ -127,7 +130,7 @@ const plusDays = (iso: string, n: number) => {
         <button type="button" class="btn add" (click)="editor.open(t, null, newDate())"><app-icon name="plus" />Ajouter une séance</button>
       }
       @if (hasShoes()) {
-        <p class="muted small foot shoes"><app-icon name="shoe" />Paire conseillée selon la séance. Tu choisis la vraie sur ta montre.</p>
+        <p class="muted small foot shoes"><app-icon name="shoe" />Paire conseillée selon la séance. {{ coros() ? 'Tu choisis la vraie sur ta montre.' : 'Tu choisis la vraie sur la fiche de la sortie.' }}</p>
       }
 
       <div class="desk">
@@ -151,8 +154,12 @@ const plusDays = (iso: string, n: number) => {
               <span class="display">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
               <div><b>{{ e.goal.name }}</b><span class="muted small">{{ raceDate(e.goal.date) }}{{ e.goal.targetSec ? ' · objectif ' + clock(e.goal.targetSec) : '' }}</span></div>
             </div>
-            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-            <div class="card-head small"><span><b>{{ confidenceText(e) }}</b> de confiance</span><b [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</b></div>
+            @if (sci.pauseText(); as t) {
+              <p class="muted small">{{ t }}</p>
+            } @else {
+              <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+              <div class="card-head small"><span><b>{{ confidenceText(e) }}</b> de confiance</span><b [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</b></div>
+            }
           </section>
         }
       </div>
@@ -270,7 +277,7 @@ const plusDays = (iso: string, n: number) => {
     .error { color: var(--bad); margin: 0; }
 
     @media (min-width: 1024px) {
-      .head { grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 2.5rem; padding-right: 13rem; }
+      .head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 2.5rem; padding-right: 13rem; }
       .title { min-width: 17rem; }
       .wide { display: inline; }
       .totals { gap: 2rem; }
@@ -295,6 +302,7 @@ export class PlanPage {
   protected readonly sci = inject(ScienceService);
   protected readonly entries = inject(EntriesService);
   private readonly data = inject(DataService);
+  protected readonly coros = computed(() => this.sci.sources().activities === 'coros');
   private readonly period = inject(PeriodService);
   protected readonly links = viewChild.required<LinkDialogComponent>('links');
 
@@ -360,7 +368,7 @@ export class PlanPage {
     return r && (r.due || r.qualities.length) ? r : null;
   });
 
-  private readonly targets = computed<PlanTarget[]>(() => [...this.sci.goals().map(goalTarget), ...this.sci.cycles().map(cycleTarget)]);
+  private readonly targets = this.sci.planTargets;
   /** Plan importé (objectif ou cycle) de la semaine affichée : celui qui contient ses séances */
   private readonly weekTarget = computed(() => this.targets().find((t) => this.week()?.sessions.some((s) => planSessionByKey(t, s.key))) ?? null);
   /** Plan qui reçoit une séance ajoutée : celui de la semaine, sinon un plan importé encore en cours */

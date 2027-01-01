@@ -1,6 +1,7 @@
 // Routes de l'API du site (/api/…), pour une zone de confiance (accounts.mjs) : chaque requête est d'abord rattachée à un
 // compte, puis ne touche qu'aux dossiers de ce compte (userPaths). server.mjs monte une instance par port d'écoute.
-//   GET  /api/me    → { id, name, role, mode, multi, admin } (compte de la requête)
+//   GET  /api/me    → { id, name, role, mode, multi, admin, consent? } (compte de la requête)
+//   POST /api/me/consent → accord daté d'un proche hébergé (users/<id>/consent.json)
 //   GET  /api/data/coros.json | routes.json → instantané du compte (nginx y renvoie /data/)
 //   GET  /api/data/timelines/<clé>.json.gz → chronologie d'une sortie du compte (gzip, comparaison de tracés) : 200 | 404
 //   GET  /api/sync  → { running, queued, startedAt, nextAt, state (sync-state.json), log (fin du dernier run),
@@ -13,6 +14,8 @@
 //   GET|PUT /api/goals, GET|PUT /api/athlete, GET|PUT /api/sources, GET|PUT|DELETE /api/results/<id>[?replaces=date-….json]
 //     → saisie depuis le site (scripts/sync/entries.mjs), puis reconstruction seule (run.mjs --rebuild) : 200 | 400 | 404
 //   GET|PUT /api/plan-links → liens manuels séances prévues ↔ sorties (data-raw/plan-links.json), sans reconstruction
+//   GET|PUT /api/pause        → arrêts déclarés (data-raw/pause.json), puis reconstruction
+//   GET|PUT /api/course-names → noms des parcours (data-raw/course-names.json), puis reconstruction
 //   GET|PUT /api/shoes        → paires de chaussures (data-raw/shoes.json), puis reconstruction
 //   GET|PUT /api/run-notes/<id> → ressenti, type corrigé et paire d'une sortie (data-raw/run-notes/), puis reconstruction
 //   GET|PUT /api/runner-cards → cartes de coureur générées, une par année (data-raw/runner-cards.json), puis reconstruction
@@ -36,7 +39,7 @@ import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, 
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCycles, validateGoals, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources,
+  ACTIVITY_ID, GOAL_ID, InvalidEntry, deleteResult, readJsonFile, saveResult, validateAthlete, validateCourseNames, validateCycles, validateGoals, validatePauses, validatePlan, validatePlanLinks, validateRunNote, validateRunnerCards, validateShoes, validateSources,
   writeJsonAtomic,
 } from './entries.mjs';
 import { fileKey, readSources } from './sources.mjs';
@@ -58,7 +61,7 @@ const SIZE_TTL_MS = 60_000;
 const DATA_FILES = new Set(['coros.json', 'routes.json']);
 /** Chronologie d'une sortie (zone snapshot, src/engine/snapshot/build.ts) : clé de fichier de l'identifiant (fileKey) */
 const TIMELINE_FILE = /^timelines\/(\d{1,30}|(?:strava|garmin)-\d{1,30})\.json\.gz$/;
-const ENTRY = /^\/api\/(goals|cycles|plan-links|runner-cards|shoes|athlete|sources|run-notes\/[^/]+|results\/[^/]+|plans\/[^/]+)$/;
+const ENTRY = /^\/api\/(goals|cycles|plan-links|runner-cards|shoes|course-names|pause|athlete|sources|run-notes\/[^/]+|results\/[^/]+|plans\/[^/]+)$/;
 const PLAN_COROS = /^\/api\/plans\/([^/]+)\/coros$/;
 const STRAVA_NAV = ['/api/strava/connect', CALLBACK_PATH];
 const LAN_LOCKED = ['/api/export', '/api/strava/client', '/api/garmin/key', '/api/strava/archive', '/api/strava/connect', '/api/coros/connect', '/api/google/connect'];
@@ -220,6 +223,8 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       if (path === '/api/cycles') return send(res, 200, readJsonFile(join(raw, 'cycles.json'), []));
       if (path === '/api/plan-links') return send(res, 200, readJsonFile(join(raw, 'plan-links.json'), { v: 1, links: [] }));
       if (path === '/api/runner-cards') return send(res, 200, readJsonFile(join(raw, 'runner-cards.json'), { v: 1, cards: [] }));
+      if (path === '/api/pause') return send(res, 200, readJsonFile(join(raw, 'pause.json'), { v: 1, pauses: [] }));
+      if (path === '/api/course-names') return send(res, 200, readJsonFile(join(raw, 'course-names.json'), { v: 1, names: {} }));
       if (path === '/api/shoes') return send(res, 200, readJsonFile(join(raw, 'shoes.json'), { v: 1, shoes: [] }));
       if (note) return send(res, 200, readJsonFile(noteFile, {}));
       if (path === '/api/athlete') return send(res, 200, readJsonFile(athleteFile, null));
@@ -241,6 +246,8 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
           writeJsonAtomic(join(raw, 'cycles.json'), (saved = validateCycles(body, readJsonFile(goalsFile, []).map((g) => g.id))));
         else if (path === '/api/plan-links') writeJsonAtomic(join(raw, 'plan-links.json'), (saved = validatePlanLinks(body)));
         else if (path === '/api/runner-cards') writeJsonAtomic(join(raw, 'runner-cards.json'), (saved = validateRunnerCards(body)));
+        else if (path === '/api/pause') writeJsonAtomic(join(raw, 'pause.json'), (saved = validatePauses(body)));
+        else if (path === '/api/course-names') writeJsonAtomic(join(raw, 'course-names.json'), (saved = validateCourseNames(body)));
         else if (path === '/api/shoes') writeJsonAtomic(join(raw, 'shoes.json'), (saved = validateShoes(body)));
         else if (note) {
           saved = validateRunNote(note[1], body);
@@ -519,8 +526,16 @@ export function createApp({ zone, accounts, queue, strava, oauth, appUrl = null,
       // En-tête propre au site : une page d'un autre domaine ne peut pas l'envoyer sans pré-vérification CORS (refusée)
       if (req.headers['x-runstat'] !== 'sync') return send(res, 403, { error: 'en-tête X-RunStat manquant' });
     }
+    if (path === '/api/me/consent') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'méthode non autorisée' });
+      if (!acc.multi || user.role !== 'member') return send(res, 404, { error: 'aucun accord demandé pour ce compte' });
+      writeJsonAtomic(join(paths.base, 'consent.json'), { at: new Date(now()).toISOString() });
+      return res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+    }
     if (path === '/api/me') {
-      const me = (u) => ({ id: u.id, name: u.name, role: u.role, mode: u.mode, multi: acc.multi, admin: who.admin, zone });
+      // Accord daté d'un proche hébergé (le propriétaire du NAS peut lire ses données) : dans son dossier, effacé avec lui
+      const consent = () => join(paths.base, 'consent.json');
+      const me = (u) => ({ id: u.id, name: u.name, role: u.role, mode: u.mode, multi: acc.multi, admin: who.admin, zone, ...(acc.multi && u.role === 'member' && { consent: readJsonFile(consent(), null)?.at ?? null }) });
       if (req.method === 'GET') return send(res, 200, me(user));
       if (req.method !== 'PUT') return send(res, 405, { error: 'méthode non autorisée' });
       // Nom affiché (au lieu de « Moi ») : le compte de la requête seulement, aucun autre champ

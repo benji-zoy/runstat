@@ -46,8 +46,21 @@ describe('dayLight', () => {
   });
   it('après une coupure : peu de fatigue si une séance est prévue, reprise en douceur sinon', () => {
     const acts = steady().filter((a) => a.date < isoDay(addDays(today, -16)));
-    expect(light({ acts })!.reason).toBe('Séance normale : peu de fatigue accumulée.');
+    expect(light({ acts })).toMatchObject({ color: 'orange', title: 'Feu orange : reprends en douceur', reason: 'Reprends en douceur : 18 jours d’arrêt.' });
     expect(light({ acts, kind: null })!.reason).toBe('Reprends en douceur : tu as levé le pied.');
+  });
+});
+
+describe('dayLight, gêne et note estimée', () => {
+  it('une gêne qui revient : rouge à elle seule, avec le conseil de s’arrêter', () => {
+    const l = light({ kind: 'easy', acts: steady([run(3, { pain: 'calf' }), run(1, { pain: 'calf' })]) })!;
+    expect(l).toMatchObject({ color: 'red', reason: 'Arrête-toi quelques jours : gêne au mollet qui revient.' });
+    expect(l.planB).toContain('professionnel de santé');
+  });
+  it('un footing ne passe pas orange sur la seule préparation estimée', () => {
+    const h = health({ hrv: 58.5, rhr: 52, sleepMin: 365 });
+    expect(light({ kind: 'quality', health: h })!.reasons.join()).toContain('/100');
+    expect(light({ kind: 'easy', health: h })!.color).toBe('green');
   });
 });
 
@@ -60,6 +73,16 @@ describe('noteSignals', () => {
   it('seule la dernière note compte, trois jours au plus', () => {
     expect(s(run(2, { pain: 'foot' }), run(1, { rpe: 4 }))).toMatchObject({ strong: [], weak: [] });
     expect(s(run(5, { legs: 'empty' }))).toBeNull();
+  });
+  it('une gêne suivie d’un arrêt reste active jusqu’à une sortie notée sans gêne ou la fin de la pause', () => {
+    const hurt = [run(50, { pain: 'calf' }), run(47, { pain: 'calf' }), run(44, { pain: 'calf', rpe: 8 })];
+    expect(s(...hurt)).toMatchObject({ strong: ['gêne au mollet qui revient'], weak: [], stop: true });
+    expect(s(...hurt, run(2))!.stop).toBe(true);
+    expect(s(...hurt, run(20))).toBeNull();
+    expect(s(...hurt, run(2, { rpe: 3 }))).toMatchObject({ strong: [], stop: false });
+    const since = isoDay(addDays(today, -43));
+    expect(noteSignals(hurt, types, today, [{ kind: 'injury', since, until: isoDay(addDays(today, -1)) }])).toBeNull();
+    expect(noteSignals(hurt, types, today, [{ kind: 'injury', since }])!.stop).toBe(true);
   });
   it('un footing noté dur est un signal, pas une séance de seuil', () => {
     expect(s(run(1, { rpe: 8 }))!.weak).toEqual(['footing ressenti dur hier (8/10)']);

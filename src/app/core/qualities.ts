@@ -66,6 +66,8 @@ const TEMPO_LOW = 0.85;
 const VO2_FACTOR = 1.5;
 /** Au-delà de 8 min, un effort ne se tient plus à la VO₂max : il compte pour le seuil */
 const VO2_MAX_SEC = 480;
+/** Travail continu (s) : au-delà, la FC dit l'effort */
+const STEADY_SEC = 300;
 /** Durabilité : à partir de 75 min ; bonus d'une fin plus rapide, × 1,3 au plus */
 const LONG_FROM_MIN = 75;
 const FINISH_MAX = 0.3;
@@ -245,6 +247,8 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
     }
     if (b.dur < 30 || b.dist < 150) { strides++; continue; }
     if (!ctx.thresholdSpeed || trail) continue;
+    // Cinq minutes et plus sous LT1 : le cardio a eu le temps de monter, c'est du facile quelle que soit l'allure
+    if (b.dur >= STEADY_SEC && b.hr != null && b.hr < ctx.lt1) continue;
     const r = flatSpeed(b) / ctx.thresholdSpeed;
     if (r >= THRESHOLD_HIGH && b.dur <= VO2_MAX_SEC) { vo2 += b.dur; vo2N++; if (b.dur < SHORT_REP_SEC) vo2Short += b.dur; }
     else if (r >= THRESHOLD_LOW) { thr += b.dur; thrN++; }
@@ -271,6 +275,7 @@ export function sessionQualities(a: Activity, ctx: QualityContext): SessionQuali
       for (const k of a.km) {
         const gap = k[5], sec = k[1];
         if (!gap || !sec || (k[0] ?? 0) < 500) continue;
+        if (k[2] && k[2] < ctx.lt1) continue;
         const r = 1000 / gap / ctx.thresholdSpeed;
         if (r >= THRESHOLD_LOW) kThr += sec; else if (r >= TEMPO_LOW) kTempo += sec;
       }
@@ -359,6 +364,20 @@ function finish(out: Map<Quality, { dose: number; parts: string[] }>, hill: Sess
     hill,
     estimated,
   };
+}
+
+/**
+ * La vitesse critique vaut une allure au seuil seulement si la moitié au moins des efforts qui la font (2 à 25 min) viennent de
+ * sorties vraiment intenses : 3 min au-delà de LT2, ou une FC moyenne au-dessus ; sans cardio, une course ou une séance de qualité.
+ * Calculée sur des footings, elle prendrait un footing pour du seuil.
+ */
+export function intenseEfforts(efforts: Map<number, { time: number; activity: Activity }>, types: Map<string, SessionType>, lt2: number): boolean {
+  const used = [...efforts.values()].filter((e) => e.time >= 120 && e.time <= 1500);
+  const intense = ({ activity: a }: { activity: Activity }) =>
+    (a.avgHr ?? 0) > 0
+      ? a.avgHr! >= lt2 || (a.fit?.zones3?.[2] ?? 0) >= 180
+      : ['race', 'interval', 'tempo'].includes(types.get(a.id) ?? '');
+  return used.length > 0 && 2 * used.filter(intense).length >= used.length;
 }
 
 /** « 4:22 » → vitesse (m/s) */
