@@ -58,7 +58,8 @@ import { IconComponent } from './icon';
       <details class="method">
         <summary>Méthode</summary>
         <p>Les séances échues sont celles dont le jour est passé ; une séance adaptée compte comme faite. Prévu par qualité : la dose des
-          séances du plan d'après leurs étapes (sinon la dose type de tes séances de même nature), jusqu'au dernier jour jugé ; fait :
+          séances du plan d'après leurs étapes (sinon la dose type de tes séances de même nature), jusqu'au dernier jour jugé, sans celle
+          d'aujourd'hui tant qu'elle n'est pas faite ; fait :
           la dose de toutes tes sorties de la période, et le renfo coché. Une qualité est au rendez-vous à 90 % du prévu, en retrait
           sous 60 %. Constats : séances clés, footings au-dessus de ta FC LT1 plus d'un quart du temps, fractions hors cible ou qui
           ralentissent de plus de 4 % en fin de séance, sortie longue finie vite, deux séances dures d'affilée hors du plan, ratio de
