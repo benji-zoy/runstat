@@ -7,7 +7,7 @@ import { isoDay, parseDay } from './stats';
 
 /** Ce que dit l'écran Aujourd'hui selon le moment : fonctions pures autour des calculs existants. */
 
-export type Moment = 'stale' | 'before' | 'after' | 'sunday';
+export type Moment = 'stale' | 'before' | 'after' | 'sunday' | 'paused' | 'stopped';
 
 export interface MomentInput {
   /** Données en retard (ScienceService.frozen) */
@@ -21,11 +21,16 @@ export interface MomentInput {
   left: boolean;
   /** La semaine a des séances de course prévues */
   planned: boolean;
+  /** Blessure en cours ; longue absence pas encore expliquée (core/pause.ts) */
+  paused?: boolean;
+  stopped?: boolean;
 }
 
 /** Une course faite le dimanche garde son verdict : le bilan de la semaine attend dans Plan */
 export function momentOf(i: MomentInput): Moment {
+  if (i.paused) return 'paused';
   if (i.frozen) return 'stale';
+  if (i.stopped) return 'stopped';
   if (i.sunday && !i.left && i.planned && !i.race) return 'sunday';
   return i.ran && (i.linked || !i.left) ? 'after' : 'before';
 }

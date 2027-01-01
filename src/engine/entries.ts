@@ -6,7 +6,7 @@ import { PLAN_KINDS, PLAN_MAX_SESSIONS, type TrainingPlan } from './plan/plan.ts
 import {
   CARD_ATTACKS, CARD_FORMS, CARD_GEAR, CARD_MOMENTS, CARD_SEASONS, CARD_SKIES, CARD_STAMPS, CARD_TRAITS, CARD_TYPES, type RunnerCardsFile,
 } from './runner-card.ts';
-import { LEGS, NO_SHOE, PAINS, RUN_TYPES, SHOES_MAX, SHOE_USES, type RunNote, type ShoesFile } from './journal.ts';
+import { LEGS, NO_SHOE, PAINS, PAUSES_MAX, RUN_TYPES, SHOES_MAX, SHOE_USES, type PauseFile, type RunNote, type ShoesFile } from './journal.ts';
 import { BLOCK_ROLES_MAX, PLAN_LINKS_MAX, type PlanLinksFile } from './plan/links.ts';
 
 export class InvalidEntry extends Error {
@@ -505,6 +505,30 @@ export function validateShoes(body: unknown): ShoesFile {
   });
   if (errors.length) throw new InvalidEntry(errors);
   return { v: 1, shoes } as ShoesFile;
+}
+
+/** Arrêts déclarés (data-raw/pause.json) : la liste entière, dans l'ordre, sans chevauchement ; seul le dernier peut être en cours */
+export function validatePauses(body: unknown): PauseFile {
+  const errors: string[] = [];
+  const top = reader(body, '', errors);
+  top.unknown(['v', 'pauses']);
+  if (top.has('v') && top.raw('v') !== 1) errors.push('v : 1 attendu');
+  const list = top.raw('pauses');
+  if (!Array.isArray(list)) throw new InvalidEntry([...errors, 'liste de pauses attendue']);
+  if (list.length > PAUSES_MAX) throw new InvalidEntry([`${PAUSES_MAX} pauses au plus`]);
+  const pauses = list.map((x, i) => {
+    const p = `pause ${i + 1} · `;
+    const r = reader(x, p, errors);
+    r.unknown(['kind', 'since', 'until', 'zone']);
+    const since = r.str('since', { required: true, pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
+    const until = r.str('until', { pattern: DATE, msg: 'date AAAA-MM-JJ attendue' });
+    for (const d of [since, until]) if (d && !isRealDate(d)) errors.push(`${p}date inexistante`);
+    if (since && until && until < since) errors.push(`${p}until : avant le début`);
+    return clean({ kind: r.oneOf('kind', ['injury', 'break'] as const, { required: true }), since, until, zone: r.oneOf('zone', PAINS) });
+  });
+  for (let i = 1; i < pauses.length; i++) if (!pauses[i - 1].until || pauses[i].since <= pauses[i - 1].until) errors.push(`pause ${i + 1} · commence avant la fin de la précédente`);
+  if (errors.length) throw new InvalidEntry(errors);
+  return { v: 1, pauses } as PauseFile;
 }
 
 /** Cartes de coureur générées (data-raw/runner-cards.json), une par année : champs connus seulement, choix de calques en liste fermée */

@@ -154,8 +154,12 @@ const plusDays = (iso: string, n: number) => {
               <span class="display">{{ e.daysLeft ? 'J-' + e.daysLeft : 'Jour J' }}</span>
               <div><b>{{ e.goal.name }}</b><span class="muted small">{{ raceDate(e.goal.date) }}{{ e.goal.targetSec ? ' · objectif ' + clock(e.goal.targetSec) : '' }}</span></div>
             </div>
-            <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
-            <div class="card-head small"><span><b>{{ confidenceText(e) }}</b> de confiance</span><b [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</b></div>
+            @if (sci.pauseText(); as t) {
+              <p class="muted small">{{ t }}</p>
+            } @else {
+              <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
+              <div class="card-head small"><span><b>{{ confidenceText(e) }}</b> de confiance</span><b [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</b></div>
+            }
           </section>
         }
       </div>

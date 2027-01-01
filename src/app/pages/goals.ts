@@ -53,15 +53,19 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
             @if (e.goal.targetSec ?? e.goal.cutoffSec; as t) {
               <div><span class="v">{{ clock(t) }}</span><span class="muted">{{ e.goal.targetSec ? 'ton objectif' : 'barrière horaire' }}</span></div>
             }
-            <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable le jour J</span></div>
-            <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
+            @if (!sci.pause()) {
+              <div><span class="v">{{ clock(e.predicted) }}</span><span class="muted">probable le jour J</span></div>
+              <div><span class="v tone" [class.word]="e.probability === null">{{ confidenceText(e) }}</span><span class="muted">{{ e.probability === null ? 'pour finir' : e.goal.targetSec ? 'de confiance' : 'finir à temps' }}</span></div>
+            }
           </div>
-          @if (e.probability !== null) {
+          @if (sci.pauseText(); as t) {
+            <p class="muted">{{ t }}</p>
+          } @else if (e.probability !== null) {
             <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div>
           }
           <div class="two">
             <a class="btn primary" [routerLink]="['/courses', e.goal.id]" [queryParams]="{ partie: 'strategie' }">Stratégie</a>
-            <a class="btn" [routerLink]="['/courses', e.goal.id, 'et-si']">Et si… ?</a>
+            @if (!sci.pause()) { <a class="btn" [routerLink]="['/courses', e.goal.id, 'et-si']">Et si… ?</a> }
           </div>
         </article>
       } @else {
@@ -80,7 +84,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
           <a class="card row" [routerLink]="['/courses', e.goal.id]" [style.--tone]="tone(e)" [appMorph]="'goal:' + e.goal.id">
             <span class="days display">{{ countdown(e) }}</span>
             <span class="who"><b>{{ e.goal.name }}</b><span class="muted">{{ shortDay(e.goal.date) }} · {{ e.goal.targetSec ? clock(e.goal.targetSec) : num(e.goal.distanceKm, e.goal.distanceKm % 1 ? 1 : 0) + ' km' }}{{ mainOf(e.goal.parent) ? ' · prépare ' + mainOf(e.goal.parent) : '' }}</span></span>
-            <span class="conf"><b [class.word]="e.probability === null">{{ confidenceText(e) }}</b><span [class.tone]="e.probability !== null" [class.muted]="e.probability === null">{{ confidenceNote(e) }}</span></span>
+            @if (sci.pause()) { <span class="conf muted">En pause</span> } @else { <span class="conf"><b [class.word]="e.probability === null">{{ confidenceText(e) }}</b><span [class.tone]="e.probability !== null" [class.muted]="e.probability === null">{{ confidenceNote(e) }}</span></span> }
           </a>
         }
         @if (entries.available()) {
@@ -287,7 +291,7 @@ export class GoalsPage {
     return REFERENCE_DISTANCES.find((r) => r.km * 1000 === d)?.key ?? null;
   });
 
-  protected tone = (e: GoalEvaluation) => TONE[e.verdict.tone];
+  protected tone = (e: GoalEvaluation) => (this.sci.pause() ? null : TONE[e.verdict.tone]);
   protected readonly confidenceText = confidenceText;
   protected readonly confidenceNote = confidenceNote;
   protected countdown = (e: GoalEvaluation) => (e.daysLeft > 0 ? `J-${e.daysLeft}` : 'Jour J');

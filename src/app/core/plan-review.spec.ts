@@ -95,7 +95,9 @@ describe('bilan du plan', () => {
     ];
     const r = planReview(input(s, []));
     expect(r.fix.find((f) => f.id === 'missed-after-load')?.proof).toContain('« trop fatigué »');
-    expect(r.fix.find((f) => f.id === 'missed-after-load')?.proofNoReason).toMatch(/^Footing du [^«]+, après/);
+    expect(r.fix.find((f) => f.id === 'missed-after-load')?.proofNoReason).toMatch(/^Footing du [^«,]+$/);
+    // La semaine d'avant n'était pas chargée : le motif seul
+    expect(r.fix.find((f) => f.id === 'missed-after-load')?.text).toBe('Séance passée');
     expect(r.fix.find((f) => f.id === 'strength')?.proof).toBe('0 sur 2 séances cochées');
   });
 

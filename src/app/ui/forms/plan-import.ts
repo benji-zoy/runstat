@@ -205,7 +205,7 @@ export class PlanImportComponent {
     // Effet sur la confiance : seulement pour une course (un cycle n'en a pas)
     const e = this.target()?.ev;
     const m = this.merged();
-    if (!e || !m || this.serious()) return null;
+    if (!e || !m || this.serious() || this.sci.pause()) return null;
     const next = this.sci.evaluate(e.goal, m);
     if (!next) return null;
     return { before: confidenceText(e), after: confidenceText(next) };

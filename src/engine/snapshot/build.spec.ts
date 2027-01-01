@@ -72,10 +72,12 @@ describe('snapshot COROS + Google Health', () => {
     await storage.raw.write(`run-notes/${id}.json`, JSON.stringify({ rpe: 7, type: 'tempo' }));
     await storage.raw.write('gear.json', JSON.stringify({ [id]: 'Paire A', autre: null }));
     await storage.raw.write('shoes.json', JSON.stringify({ v: 1, shoes: [{ id: 'a', name: 'A', use: 'daily', limitKm: 700, gear: 'Paire A' }] }));
+    await storage.raw.write('pause.json', JSON.stringify({ v: 1, pauses: [{ kind: 'injury', since: '2026-12-01', zone: 'calf' }] }));
     await storage.raw.write('weather/week.json', JSON.stringify({ fetchedAt: '2026-12-29T06:00:00Z', hours: [['2026-12-29T18', 7, 25, 0]] }));
     const { coros: snapshot } = await rebuild(storage);
     expect(snapshot.activities[0]).toMatchObject({ journal: { rpe: 7, type: 'tempo' }, gear: 'Paire A' });
     expect(snapshot.shoes).toHaveLength(1);
+    expect(snapshot.pauses).toEqual([{ kind: 'injury', since: '2026-12-01', zone: 'calf' }]);
     expect(snapshot.weekForecast?.hours).toHaveLength(1);
   });
 

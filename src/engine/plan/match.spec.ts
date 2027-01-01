@@ -12,6 +12,14 @@ const at = '2026-12-14T08:00:00Z';
 const byKey = (m: ReturnType<typeof matchPlan>, s: MatchSession) => m.sessions.find((x) => x.key === sessionKey(s.date, s.name))!;
 
 describe('matchPlan', () => {
+  it('blessure déclarée : séances en pause, ni manquées ni dans l’assiduité, même passées ou sautées à la main', () => {
+    const before = ses('2026-12-01', 'quality', 45), miss = ses('2026-12-08', 'quality', 45), skip = ses('2026-12-10', 'easy', 45), now = ses('2026-12-14', 'easy', 45), next = ses('2026-12-16', 'easy', 45);
+    const links = [{ session: sessionKey(skip.date, skip.name), skipped: true as const, reason: 'douleur', at: '2026-12-10T08:00:00Z' }];
+    const m = matchPlan([before, miss, skip, now, next], [], links, '2026-12-14', undefined, undefined, [{ since: '2026-12-07' }]);
+    expect([before, miss, skip, now, next].map((x) => byKey(m, x).state)).toEqual(['missed', 'paused', 'paused', 'paused', 'upcoming']);
+    expect(m.adherence.all).toEqual({ done: 0, due: 1, pct: 0 });
+  });
+
   it('semaine faite dans l’ordre : chaque sortie sur sa séance, sans doute', () => {
     const s = [ses('2026-12-08', 'quality', 60), ses('2026-12-09', 'easy', 45), ses('2026-12-13', 'long', 100)];
     const r = [run('2026-12-08', 'interval', 59), run('2026-12-09', 'easy', 46), run('2026-12-13', 'long', 98)];

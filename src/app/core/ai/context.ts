@@ -11,9 +11,10 @@ import {
 import { freshnessState, pmc } from '../insights';
 import { baselineSeries, hrvStatus, rhrStatus, sleepDebt } from '../health';
 import { addDays, isoDay, parseDay, startOfWeek } from '../stats';
-import { feelingText, hasFeeling } from '../feeling';
+import { PAIN_AT, feelingText, hasFeeling } from '../feeling';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace } from './md';
 import type { PlanMatch } from '../../../engine/plan/match';
+import type { Pause } from '../../../engine/journal';
 
 const DAY_MS = 86_400_000;
 const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY_MS);
@@ -35,6 +36,27 @@ export interface AiInput {
   reviewOf?: (a: Activity) => RunReviewDoc | null;
   /** Qualités acquises face à la prochaine course (core/quality-load.ts) */
   qualityLevels?: QualityLevelsDoc | null;
+  /** Blessure en cours, et reprise après un arrêt (core/pause.ts) */
+  pause?: Pause | null;
+  comeback?: { days: number } | null;
+}
+
+/**
+ * Pause en cours ou retour récent : ce qu'on en dit, et la consigne qui passe avant les autres. La blessure et sa zone sont des données
+ * de santé : sans elles, « entraînement en pause », sans motif.
+ */
+export function stopNote({ pause, comeback }: AiInput, health: boolean): { fact: string; ask: string } | null {
+  if (pause) {
+    const why = health ? ` : blessure${pause.zone ? `, gêne ${PAIN_AT[pause.zone]}` : ''}` : '';
+    return {
+      fact: `Entraînement en pause depuis le ${dayLabel(pause.since)}${why}. Les chronos et la confiance calculés par RunStat n'en tiennent pas compte.`,
+      ask: 'Mon entraînement est en pause : ne prévois aucune séance tant que je n\'ai pas repris, puis une reprise progressive (footings courts et faciles, volume qui remonte par paliers, pas de séance dure ni de sortie longue au début). Cette consigne passe avant les autres.',
+    };
+  }
+  return comeback ? {
+    fact: `Je reprends tout juste la course, après ${comeback.days} jours d'arrêt.`,
+    ask: 'Je reviens d\'un arrêt : prévois une reprise progressive (footings courts et faciles, volume qui remonte par paliers, pas de séance dure ni de sortie longue au début). Cette consigne passe avant les autres.',
+  } : null;
 }
 
 type RatioDoc = { done: number; due: number; pct: number | null };
@@ -90,7 +112,7 @@ export interface PlanFollowDoc {
   last4: RatioDoc;
   keyLast4: RatioDoc;
   streak: number;
-  /** Séances prévues des 4 dernières semaines qui n'ont pas de sortie : manquée, sautée (avec motif), à rattraper */
+  /** Séances prévues des 4 dernières semaines qui n'ont pas de sortie : manquée, sautée (avec motif), pas encore faite */
   missed: { date: string; name: string; kind: string; state: 'missed' | 'skipped' | 'late'; reason?: string }[];
   /** Séances faites ou adaptées des 4 dernières semaines */
   completion: { n: number; adapted: number; volume: number | null; intensity: number | null; global: number | null };
@@ -135,7 +157,7 @@ export function followOf(match: PlanMatch | null, today: Date, name: string | nu
 }
 
 const KIND_NAME: Record<string, string> = { easy: 'facile', quality: 'qualité', long: 'sortie longue', race: 'course' };
-const STATE_NAME = { missed: 'manquée', skipped: 'sautée volontairement', late: 'à rattraper' } as const;
+const STATE_NAME = { missed: 'manquée', skipped: 'sautée volontairement', late: 'pas encore faite' } as const;
 
 /**
  * Plan suivi : assiduité sur 4 semaines, séances manquées ou sautées et complétion (rien si pas de plan suivi). Le motif d'une séance

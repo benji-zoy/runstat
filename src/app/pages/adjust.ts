@@ -138,7 +138,9 @@ export class AdjustPage {
   });
 
   /** Feu du jour : il ne dit rien d'une séance d'un autre jour */
-  protected readonly light = computed(() => (this.session()?.date === this.today ? this.sci.light() : null));
+  protected readonly light = computed(() => (this.session()?.date === this.today ? this.sci.lightFor(this.session()!.kind) : null));
+  /** Feu rouge ou reprise après un arrêt : passer d'abord, alléger aussi l'intensité, décaler en dernier */
+  private readonly gentle = computed(() => this.light()?.color === 'red' || !!this.sci.comeback());
 
   /** Plan importé qui contient la séance ; null : calendrier COROS */
   private readonly target = computed(() => {
@@ -154,7 +156,7 @@ export class AdjustPage {
   });
   private readonly lighten = computed(() => {
     const [s, t] = [this.session(), this.target()];
-    return s && t?.plan ? lightenSession(t.plan, s.key, this.sci.loadRates().easyPace, this.sci.athlete().hrMax) : null;
+    return s && t?.plan ? lightenSession(t.plan, s.key, this.sci.loadRates().easyPace, this.sci.athlete().hrMax, this.gentle()) : null;
   });
 
   protected readonly options = computed((): Option[] => {
@@ -174,10 +176,11 @@ export class AdjustPage {
     if (less) {
       out.push({
         id: 'lighten', title: 'Alléger', change: less, key: less.moved[0]?.to ?? s.key,
-        text: `${less.what}. ${s.kind === 'quality' ? 'Tu gardes la qualité, avec moins de fatigue.' : 'Même allure, moins de fatigue.'}`,
+        text: `${less.what}. ${this.gentle() && s.kind !== 'easy' ? 'Tu bouges sans forcer.' : s.kind === 'quality' ? 'Tu gardes la qualité, avec moins de fatigue.' : 'Même allure, moins de fatigue.'}`,
       });
     }
-    return [...out, { id: 'skip', title: 'Passer', key: s.key, text: 'La séance est sautée et comptée comme telle.' }];
+    const skip: Option = { id: 'skip', title: 'Passer', key: s.key, text: 'La séance est sautée et comptée comme telle.' };
+    return this.gentle() ? [skip, ...out.reverse()] : [...out, skip];
   });
   protected readonly choice = computed(() => this.options().find((o) => o.id === this.picked()) ?? this.options()[0]);
 
@@ -199,7 +202,7 @@ export class AdjustPage {
   /** Prochaine course après la séance : celle dont la confiance peut changer */
   protected readonly race = computed(() => {
     const s = this.session();
-    return s ? this.sci.firstUpcoming((g) => g.date > s.date) : null;
+    return s && !this.sci.pause() ? this.sci.firstUpcoming((g) => g.date > s.date) : null;
   });
 
   private links(): PlanLinksFile {

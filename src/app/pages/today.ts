@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { sessionKey } from '../../engine/plan/links';
 import { SessionMatch, weekOf } from '../../engine/plan/match';
@@ -11,6 +11,7 @@ import { dayIdea, freeWeek, weekTitleFree } from '../core/free-week';
 import { FriendsService } from '../core/friends.service';
 import { confidenceNote, confidenceText } from '../core/goals';
 import { PlannedSession } from '../core/models';
+import { restartCycle, softened } from '../core/pause';
 import { PeriodService } from '../core/period.service';
 import { alignSteps } from '../core/plan-slots';
 import { doneSteps, isRunning, planWeek, planWeekNumber, planWeekStarts, plannedBlocks, sessionLink } from '../core/plan-view';
@@ -26,6 +27,7 @@ import { PlanWizardComponent } from '../ui/forms/plan-wizard';
 import { errorList } from '../ui/forms/form-dialog';
 import { IconComponent } from '../ui/icon';
 import { MorphDirective } from '../ui/motion';
+import { PauseCardComponent } from '../ui/pause-card';
 import { PlanBlocksComponent } from '../ui/plan-blocks';
 import { SessionHintsComponent } from '../ui/session-hints';
 import { StaleBannerComponent } from '../ui/stale-banner';
@@ -44,7 +46,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 @Component({
   selector: 'app-today',
   imports: [
-    RouterLink, IconComponent, MorphDirective, PlanWizardComponent, PlanBlocksComponent, SessionHintsComponent, StaleBannerComponent,
+    RouterLink, IconComponent, MorphDirective, PauseCardComponent, PlanWizardComponent, PlanBlocksComponent, SessionHintsComponent, StaleBannerComponent,
     TermComponent, TodayOverviewComponent, WeekStripComponent, SyncAlertComponent,
   ],
   template: `
@@ -59,8 +61,8 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
         <span><b>Jour de course</b><span>{{ g.name }}</span></span><app-icon name="arrow" />
       </a>
     }
-    @if (moment() !== 'stale') { <app-sync-alert class="top" /> }
-    @if (moment() === 'stale') {
+    @if (!sci.frozen()) { <app-sync-alert class="top" /> }
+    @if (sci.frozen()) {
       @if (pwa.online()) { <app-stale-banner class="top" /> }
     } @else if (review(); as y) {
       <a class="year top" routerLink="/album">
@@ -108,6 +110,8 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               </section>
             }
           }
+          @case ('paused') { <app-pause-card [resumed]="prepareRestart" /> }
+          @case ('stopped') { <app-pause-card /> }
           @default {
             <section class="card">
               @if (moment() === 'stale') {
@@ -120,6 +124,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
                   <h2 class="kicker">{{ first ? 'Séance du jour' : 'Aussi aujourd’hui' }}</h2>
                   <p class="display title">{{ nameInWords(s.p.name) }}</p>
                   @if (s.line) { <p class="line">{{ s.line }}</p> }
+                  @if (s.instead) { <p class="line">Tu reprends après un arrêt : en douceur, à la place de « {{ s.instead }} ».</p> }
                   @if (s.slots; as slots) { <app-plan-blocks [slots]="slots" [bare]="true" /> }
                   <app-session-hints [session]="s.p" />
                   @if (first && moment() !== 'stale') {
@@ -151,6 +156,15 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               }
             </section>
           }
+        }
+
+        @if (moment() === 'paused' || moment() === 'stopped') {
+          @for (a of ranToday(); track a.id) { <a class="go start" [routerLink]="['/sortie', a.id]">Couru aujourd’hui : {{ num(a.distanceKm, 1) }} km <app-icon name="arrow" /></a> }
+        } @else {
+          @if (sci.comeback() && !restart() && entries.available() && moment() !== 'stale') {
+            <button type="button" class="btn start" (click)="prepareRestart()"><app-icon name="training" />Préparer ma reprise</button>
+          }
+          <app-pause-card />
         }
 
         @if (feeling(); as f) {
@@ -193,7 +207,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
       </div>
 
       <div class="col side">
-        @if (nextGoal(); as e) {
+        @if (!restart() && nextGoal(); as e) {
           <section class="card race" [class.frozen]="sci.frozen()">
             <div class="head"><h2 class="label">Prochaine course</h2><a class="go" [routerLink]="['/courses', e.goal.id]" [queryParams]="{ partie: 'strategie' }">Stratégie <app-icon name="arrow" /></a></div>
             <a class="race-id" [routerLink]="['/courses', e.goal.id]" [appMorph]="'goal:' + e.goal.id">
@@ -201,10 +215,14 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
               <span class="who"><b>{{ e.goal.name }}</b>
                 <span class="muted small">{{ fmtRace(e.goal.date) }} · {{ e.goal.targetSec ? 'objectif ' + clock(e.goal.targetSec) : 'temps probable ' + clock(e.predicted) }}</span></span>
             </a>
+            @if (sci.pause(); as p) {
+              <p class="muted small">Confiance en pause depuis le {{ fmtDay(p.since) }}</p>
+            } @else {
             @if (e.probability !== null) { <div class="progress" aria-hidden="true"><span [style.width.%]="e.index"></span></div> }
             <div class="head small"><span class="muted">@if (e.probability !== null) { <b>{{ confidence(e) }}</b> de chances de réussir } @else { {{ note(e) }} }</span>
               @if (sci.frozen()) { <span class="muted strong-s">{{ frozenAt(sci.asOf()) }}</span> } @else { <span class="strong-s" [attr.data-tone]="e.verdict.tone">{{ e.verdict.label }}</span> }
             </div>
+            }
           </section>
         } @else if (cycleNow(); as x) {
           <section class="card race">
@@ -277,6 +295,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
     .small b { color: var(--text-primary); }
     .go { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 24px; font-size: var(--fs-m); font-weight: 600; color: var(--accent-text); text-decoration: none; }
     .go.start { justify-self: start; min-height: 32px; }
+    .btn.start { justify-self: start; min-height: 46px; }
 
     .year { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; border-radius: var(--radius); background: var(--accent-fill); color: var(--on-accent); text-decoration: none; }
     .year > span { display: grid; font-size: var(--fs-s); }
@@ -394,6 +413,8 @@ export class TodayPage {
   private readonly week = computed(() => this.weekAt(this.monday));
 
   protected readonly moment = computed(() => momentOf({
+    paused: this.sci.pause() !== null,
+    stopped: this.sci.unexplainedStop() !== null,
     frozen: this.sci.frozen(),
     sunday: this.today.getDay() === 0,
     ran: this.ranToday().length > 0,
@@ -407,6 +428,7 @@ export class TodayPage {
     const n = this.next();
     switch (this.moment()) {
       case 'stale': return null;
+      case 'paused': return 'Ta santé d’abord.';
       case 'sunday': return 'Ta semaine est finie : le bilan.';
       case 'after': return `${this.doneMatch() ? 'Séance' : this.sci.types().get(this.doneRuns()[0]?.id) === 'race' ? 'Course' : 'Sortie'} faite. ${n ? `Récupère, la prochaine est ${nextDay(n.p.date, this.today)}.` : 'Récupère bien.'}`;
     }
@@ -429,19 +451,33 @@ export class TodayPage {
 
   // --- Avant la séance ----------------------------------------------------
 
+  private readonly wizard = viewChild.required(PlanWizardComponent);
+  protected readonly prepareRestart = () => {
+    if (!this.restart()) this.wizard().openCycle(null, { focus: 'restart' });
+  };
+  /** Cycle « Reprendre » en cours : il passe avant le plan de course */
+  protected readonly restart = computed(() => restartCycle(this.sci.cycles(), this.iso));
+  /** Séances à venir ; pendant une reprise, un footing facile prend la place d'une séance dure ou trop longue (`instead`) */
+  private readonly upcoming = computed(() => {
+    const ease = !!this.sci.comeback() && !this.restart();
+    return this.sci.upcomingPlanned().map((p) => {
+      const soft = ease ? softened(p) : null;
+      return { p: soft ?? p, key: sessionKey(p.date, p.name), instead: soft ? nameInWords(p.name) : null };
+    });
+  });
+
   /** Séances du jour pas encore faites, la course d'abord, le renfo ensuite */
   protected readonly todo = computed(() => {
     const m = this.sci.planMatch();
     const states = this.sci.planStates();
     const { easyPace } = this.sci.loadRates();
-    return this.sci.upcomingPlanned()
-      .map((p) => ({ p, key: sessionKey(p.date, p.name) }))
+    return this.upcoming()
       .filter(({ p, key }) => p.date === this.iso && (states.get(key) ?? 'upcoming') === 'upcoming')
       .sort((a, b) => Number(a.p.kind === 'strength') - Number(b.p.kind === 'strength'))
-      .map(({ p, key }) => {
+      .map(({ p, key, instead }) => {
         const blocks = plannedBlocks(p, easyPace, this.sci.athlete().hrMax);
         return {
-          p, key,
+          p, key, instead,
           link: m ? sessionLink(m, key) : null,
           slots: blocks && blocks.length > 1 ? alignSteps(blocks, null, []) : null,
           line: withWork(what(p), p),
@@ -455,9 +491,9 @@ export class TodayPage {
   /** Prochaine séance de course, de demain à dans sept jours */
   protected readonly next = computed(() => {
     const states = this.sci.planStates();
-    const p = this.sci.upcomingPlanned()
-      .filter((s) => s.date > this.iso && s.date <= this.soon && s.kind !== 'strength' && s.kind !== 'other' && (states.get(sessionKey(s.date, s.name)) ?? 'upcoming') === 'upcoming')
-      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    const p = this.upcoming()
+      .filter(({ p: s, key }) => s.date > this.iso && s.date <= this.soon && s.kind !== 'strength' && s.kind !== 'other' && (states.get(key) ?? 'upcoming') === 'upcoming')
+      .sort((a, b) => a.p.date.localeCompare(b.p.date))[0]?.p;
     return p ? { p, text: `${capital(nextDay(p.date, this.today))} : ${short(p)}` } : null;
   });
 
@@ -518,7 +554,7 @@ export class TodayPage {
 
   protected readonly tomorrow = computed(() => {
     const date = isoDay(addDays(this.today, 1));
-    const list = this.sci.upcomingPlanned().filter((s) => s.date === date);
+    const list = this.upcoming().map((x) => x.p).filter((s) => s.date === date);
     const run = list.find((s) => s.kind !== 'strength') ?? list[0];
     return run ? { title: nameInWords(run.name), line: withWork(what(run), run), rest: false } : { title: 'Repos', line: this.next()?.text ?? '', rest: true };
   });
@@ -542,7 +578,7 @@ export class TodayPage {
 
   // Sans plan : la semaine face à ses habitudes, et une idée pour aujourd'hui
   private readonly free = computed(() => freeWeek(this.acts(), this.today));
-  protected readonly idea = computed(() => dayIdea(this.acts(), this.sci.types(), this.today, ['orange', 'red'].includes(this.sci.light()?.color ?? '')));
+  protected readonly idea = computed(() => dayIdea(this.acts(), this.sci.types(), this.today, !!this.sci.comeback() || ['orange', 'red'].includes(this.sci.light()?.color ?? '')));
 
   protected readonly weekReview = computed(() => {
     const w = this.week();
@@ -565,6 +601,8 @@ export class TodayPage {
   });
   protected readonly nextWeek = computed(() => {
     const w = this.weekAt(isoDay(addDays(parseDay(this.monday), 7)));
+    // Reprise : les séances dures du plan ne sont pas annoncées
+    if (this.sci.comeback() && !this.restart()) return null;
     if (!w?.rings.sessions.max) return null;
     const keys = w.sessions.filter((s) => s.isKey).slice(0, 3).map((s) => nameInWords(s.name));
     return {

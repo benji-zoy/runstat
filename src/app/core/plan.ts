@@ -108,9 +108,11 @@ export const cycleLastDay = (c: Cycle) => isoDay(addDays(parseDay(c.start), c.we
 
 /**
  * Une course prend le relais d'un cycle : la première séance d'un plan de course (hors test du cycle) tombée pendant le cycle
- * marque sa fin ; les séances du cycle à partir de ce jour sont ignorées. Null si aucun relais.
+ * marque sa fin ; les séances du cycle à partir de ce jour sont ignorées. Null si aucun relais ; jamais pour un cycle
+ * « Reprendre », qui passe avant le plan de course.
  */
 export function cycleRelay(c: Cycle, goals: Goal[]): { date: string; goal: Goal } | null {
+  if (c.focus === 'restart') return null;
   const last = cycleLastDay(c);
   let best: { date: string; goal: Goal } | null = null;
   for (const g of goals) {
@@ -127,14 +129,33 @@ export function cycleSessions(c: Cycle, goals: Goal[]): PlanSession[] {
   return (c.plan?.sessions ?? []).filter((s) => !relay || s.date < relay.date);
 }
 
+/** Cycle « Reprendre » qui couvre ce jour : les séances d'un plan de course y sont ignorées */
+const restartAt = (date: string, cycles: Cycle[]) => cycles.find((c) => c.focus === 'restart' && date >= c.start && date <= cycleLastDay(c));
+
+/** Plan d'une course, les cycles « Reprendre » prenant la place de ses séances */
+function withRestart(sessions: PlanSession[], goals: Goal[], cycles: Cycle[]): PlanSession[] {
+  const restarts = cycles.filter((c) => c.focus === 'restart');
+  if (!restarts.length || !sessions.length) return sessions;
+  const from = sessions[0].date;
+  return [...sessions.filter((s) => !restartAt(s.date, restarts)), ...restarts.flatMap((c) => cycleSessions(c, goals)).filter((s) => s.date >= from)]
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Calendrier COROS sans les séances de plan de course tombées dans un cycle « Reprendre » */
+function corosOutside(planned: PlannedCalendar | null | undefined, goals: Goal[], cycles: Cycle[]): PlannedCalendar | null | undefined {
+  if (!planned?.sessions || !cycles.some((c) => c.focus === 'restart')) return planned;
+  const race = new Set(goals.flatMap((g) => g.plan?.sessions ?? []).map((s) => sessionKey(s.date, s.name)));
+  return { ...planned, sessions: planned.sessions.filter((s) => !restartAt(s.date, cycles) || !(s.fromPlan || race.has(sessionKey(s.date, s.name)))) };
+}
+
 /**
  * Plan importé qui vaut pour un objectif : le sien, sinon celui de l'objectif principal qu'il prépare, sinon celui de son
  * cycle (test de fin de cycle) ; à défaut, les séances des cycles (avant la course, filtrées par goalCalendar).
  */
 export function planOf(goal: Goal, goals: Goal[], cycles: Cycle[] = []): PlanSession[] {
-  if (goal.plan?.sessions.length) return goal.plan.sessions;
+  if (goal.plan?.sessions.length) return withRestart(goal.plan.sessions, goals, cycles);
   const main = goal.parent ? goals.find((g) => g.id === goal.parent) : null;
-  if (main?.plan?.sessions.length) return main.plan.sessions;
+  if (main?.plan?.sessions.length) return withRestart(main.plan.sessions, goals, cycles);
   const own = goal.cycle ? cycles.find((c) => c.id === goal.cycle) : null;
   if (own) return cycleSessions(own, goals);
   return cycles.flatMap((c) => cycleSessions(c, goals));
@@ -142,7 +163,7 @@ export function planOf(goal: Goal, goals: Goal[], cycles: Cycle[] = []): PlanSes
 
 /** Calendrier projeté pour un objectif (indice de préparation) */
 export function goalPlanned(goal: Goal, goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedCalendar | null {
-  return mergeCalendars(planned, planOf(goal, goals, cycles), rates, ref);
+  return mergeCalendars(corosOutside(planned, goals, cycles), planOf(goal, goals, cycles), rates, ref);
 }
 
 /** Séances de plan de chaque objectif et cycle, sans doublon (même jour, même nom) ; `past` : aussi ceux déjà terminés */
@@ -156,7 +177,7 @@ function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: b
     }
   };
   // Les objectifs les plus proches d'abord : à jour égal, le plan du plus proche l'emporte
-  for (const g of [...goals].filter((g) => past || g.date >= today).sort((a, b) => a.date.localeCompare(b.date))) add(g.plan?.sessions ?? []);
+  for (const g of [...goals].filter((g) => past || g.date >= today).sort((a, b) => a.date.localeCompare(b.date))) add((g.plan?.sessions ?? []).filter((s) => (restartAt(s.date, cycles)?.id ?? g.cycle) === g.cycle));
   for (const c of cycles) if (past || cycleLastDay(c) >= today) add(cycleSessions(c, goals));
   imported.sort((a, b) => a.date.localeCompare(b.date));
   return imported;
@@ -168,7 +189,7 @@ function importedSessions(goals: Goal[], cycles: Cycle[], today: string, past: b
  */
 export function upcomingPlanned(goals: Goal[], planned: PlannedCalendar | null | undefined, rates: LoadRates, ref: Date, cycles: Cycle[] = []): PlannedSession[] {
   const imported = importedSessions(goals, cycles, isoDay(ref), false);
-  return mergeCalendars(planned, imported, rates, ref, { strength: true })?.sessions ?? [];
+  return mergeCalendars(corosOutside(planned, goals, cycles), imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /**
@@ -194,7 +215,7 @@ export function planCalendar(data: Pick<CorosData, 'goals' | 'planned' | 'cycles
     coros = { ...p, sessions, from: first && first < p.from ? first : p.from, fetchedAt: fresh ? p.fetchedAt : ref.toISOString() };
   }
   const imported = importedSessions(data.goals ?? [], data.cycles ?? [], today, true);
-  return mergeCalendars(coros, imported, rates, ref, { strength: true })?.sessions ?? [];
+  return mergeCalendars(corosOutside(coros, data.goals ?? [], data.cycles ?? []), imported, rates, ref, { strength: true })?.sessions ?? [];
 }
 
 /** Semaines d'un plan (lundi), avec volume et nombre de séances, pour la liste de la fiche */

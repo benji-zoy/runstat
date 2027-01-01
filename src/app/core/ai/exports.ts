@@ -20,7 +20,7 @@ import { PlanKind, PlanSession, TrainingPlan } from '../../../engine/plan/plan';
 import { MdDoc, clock, dayLabel, hm, inline, n, pace, signedPct } from './md';
 import {
   AiInput, AiOptions, KIND_LABEL, RUN_HEAD, athleteSection, distLabel, feelingSection, healthSection, keySessions, levelSection, runRow, similarRuns,
-  followSection, qualityLevelsSection, runQualitiesSection, runReviewSection, thresholds, trainingSection, typeLabel, weeks,
+  followSection, qualityLevelsSection, runQualitiesSection, runReviewSection, thresholds, trainingSection, typeLabel, weeks, stopNote,
 } from './context';
 
 export type AiExportKind = 'run' | 'goal' | 'plan' | 'adjust' | 'debrief' | 'profile';
@@ -198,12 +198,14 @@ export function scrubNames(text: string, input: AiInput): string {
 /** Assemble titre, présentation, glossaire, contenu et consigne */
 function finish(doc: MdDoc, title: string, file: string, input: AiInput, prompt: string[], opts: AiOptions): AiDoc {
   const q = opts.question?.trim();
-  const consigne = ['## Ce que j\'attends de toi', prompt.map((p) => `- ${p}`).join('\n')];
+  const stop = stopNote(input, opts.health);
+  const consigne = ['## Ce que j\'attends de toi', [...(stop ? [stop.ask] : []), ...prompt].map((p) => `- ${p}`).join('\n')];
   if (q) consigne.push('### Ma question', q);
   const markdown = [
     `# ${title}`,
     `> ${INTRO}`,
     `Export du ${isoToday(input.today)}, niveau de détail : ${opts.detail === 'full' ? 'complet' : 'résumé'}${opts.health ? '' : ' ; données de santé non partagées'}.`,
+    stop && `## Ma situation\n\n${stop.fact}`,
     doc.glossary(),
     scrubNames(doc.body(), input),
     consigne.join('\n\n'),
